@@ -33,6 +33,10 @@ jobs:
       cancel-in-progress: false
     env:
       VERSION: ${{ inputs.version }}
+    # An explicit bash adds pipefail, so `deploy.sh | tee` fails the step when deploy.sh fails.
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Check version
         run: |
