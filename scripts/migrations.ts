@@ -32,11 +32,14 @@ export function hasContractHeader(sql: string): boolean {
   return CONTRACT_HEADER.test(sql.trimStart());
 }
 
+const TOKEN = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\/\*[\s\S]*?\*\/|--[^\n]*/g;
+
 export function withoutCommentsAndStrings(sql: string): string {
-  return sql
-    .replaceAll(/\/\*[\s\S]*?\*\//g, " ")
-    .replaceAll(/--[^\n]*/g, " ")
-    .replaceAll(/'(?:[^']|'')*'/g, "''");
+  return sql.replaceAll(TOKEN, (token) => {
+    if (token.startsWith('"')) return token;
+    if (token.startsWith("'")) return "''";
+    return " ";
+  });
 }
 
 export function v3Enums(baselineSql: string): string[] {

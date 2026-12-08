@@ -38,6 +38,15 @@ test.each([
   expect(forbiddenStatements(sql, enums)).toEqual([message]);
 });
 
+test("a comment marker inside a string does not hide the statements after it", () => {
+  const sql = [
+    `UPDATE "Merit" SET "reason" = '--';`,
+    `ALTER TABLE "Merit" DROP COLUMN "reason";`,
+    `UPDATE "User" SET "discordNickname" = 'member';`,
+  ].join("\n");
+  expect(forbiddenStatements(sql, enums)).toEqual(["drops a column"]);
+});
+
 test("additive statements, loosening, comments and strings pass", () => {
   const sql = [
     `-- We never DROP COLUMN here.`,
