@@ -52,6 +52,9 @@ export function countsText(counts: ReplacementCounts): string {
 
 const AWARD_EVENTS_SHOWN = 10;
 
+const BOTH_PENDING =
+  "Both accounts have a pending name change request; both stay pending after the move, so deny the one that no longer applies.";
+
 function overlapLines(overlaps: ReplacementOverlaps): string[] {
   const { memberships, attendance, decisions, awardEvents } = overlaps;
   const lines =
@@ -87,23 +90,25 @@ function roleLines(plan: RolePlan): string[] {
   }
   const oldAbsent = "oldAbsent" in plan;
   const roles = oldAbsent ? plan.oldAbsent : plan;
+  const above =
+    roles.aboveBot.length === 0
+      ? []
+      : [
+          `Above Arbiter's role, so they cannot be copied: ${roleNames(roles.aboveBot)}.`,
+        ];
   if (oldAbsent && roles.copy.length === 0) {
     return [
+      ...above,
       `The old account is not in the server: no roles are copied. ${BY_HAND}`,
     ];
   }
-  if (roles.copy.length === 0) return ["Roles to copy: none."];
-  const lines = [
+  if (roles.copy.length === 0) return [...above, "Roles to copy: none."];
+  return [
+    ...above,
     oldAbsent
       ? `The old account is not in the server. Roles of its divisions to copy: ${roleNames(roles.copy)}. ${BY_HAND}`
       : `Roles to copy: ${roleNames(roles.copy)}.`,
   ];
-  if (roles.aboveBot.length > 0) {
-    lines.push(
-      `Above Arbiter's role, so they cannot be copied: ${roleNames(roles.aboveBot)}.`,
-    );
-  }
-  return lines;
 }
 
 export function previewView(options: {
@@ -120,6 +125,10 @@ export function previewView(options: {
     lines.push(...blockers.map(blockerText), "Nothing will be moved.");
     return { content: clip(lines.join("\n")), components: [] };
   }
+  if (!preview.alreadyReplaced && preview.overlaps.pendingNames) {
+    lines.push(BOTH_PENDING);
+  }
+  lines.push(...roleLines(options.roles));
   if (preview.alreadyReplaced) {
     lines.push(
       `<@${old}> was already replaced by <@${next}>. Confirm moves ${plural(preview.counts.awards, "award")} written to the old account since, and runs the Discord steps again.`,
@@ -136,7 +145,6 @@ export function previewView(options: {
   }
   lines.push(
     `Merits: old account ${totals.old}, new account ${totals.new}; the new account will have ${totals.old + totals.new}.`,
-    ...roleLines(options.roles),
   );
   return {
     content: clip(lines.join("\n")),
@@ -174,3 +182,6 @@ export function replacedText(
     `Moved <@${old}>'s history to <@${next}>: ${countsText(result.counts)}.${nickname}${roles}`,
   );
 }
+
+export const newReplacedSince = (newId: string) =>
+  `History moved to <@${newId}>, but that account was itself replaced since, so I copied nothing more to it. Copy any roles it is missing by hand to the account the member uses now.`;

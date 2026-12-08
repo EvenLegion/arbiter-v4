@@ -3,18 +3,19 @@ import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { settleBadge } from "../badges/reconcile.ts";
 import { profile, settleDivisions } from "../members/actions.ts";
-import { ensureUsers } from "../members/store.ts";
+import { GaveUp } from "../../actions/errors.ts";
+import { isMergedAccount } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import { NicknameTooLong } from "../nicknames/policy.ts";
 import { settleNickname } from "../nicknames/reconcile.ts";
 import { rolesToCopy } from "./policy.ts";
 import {
   membershipRoleIds,
-  replaceAccount,
+  replaceWithNewAccount,
   type ReplacementPair,
 } from "./store.ts";
 import { capabilityRoleIds } from "../divisions/policy.ts";
-import { replacedText } from "./view.ts";
+import { newReplacedSince, replacedText } from "./view.ts";
 
 const snowflake = z.string().regex(/^\d{17,20}$/);
 
@@ -121,27 +122,28 @@ export const replaceMember = defineAction({
     });
     const result = await ctx.commit(
       "replace",
-      async (tx) => {
-        if (read.newMember !== null) await ensureUsers(tx, [read.newMember]);
-        return replaceAccount(tx, pair, ctx.clock.now());
-      },
+      (tx) => replaceWithNewAccount(tx, pair, read.newMember, ctx.clock.now()),
       { label: "History moved", result: replacement },
     );
+    const replacedSince = await isMergedAccount(ctx.db, newId);
     const reason = `Copied role from old account via /staff member migrate (${oldId} -> ${newId})`;
-    for (const role of read.copy) {
+    for (const role of replacedSince ? [] : read.copy) {
       await ctx.step(
         `role:${role.id}`,
         () => ctx.discord.addRole(newId, role.id, reason),
         { label: `Role ${role.name}`, required: false },
       );
     }
-    if (read.newMember !== null) await settleNewAccount(ctx, newId);
+    if (read.newMember !== null && !replacedSince) {
+      await settleNewAccount(ctx, newId);
+    }
     if (read.oldPresent) {
       await ctx.step("badge:old", () => settleBadge(ctx, oldId, totalOf(ctx)), {
         label: "Badge role (old account)",
         required: false,
       });
     }
+    if (replacedSince) throw new GaveUp(newReplacedSince(newId));
     const text = replacedText(pair, result, read.copy);
     const token = ctx.action.replyToken;
     await ctx.step(

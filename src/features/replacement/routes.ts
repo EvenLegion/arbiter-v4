@@ -3,20 +3,18 @@ import { UserError } from "../../actions/errors.ts";
 import type { App } from "../../app.ts";
 import { button, command, type Route } from "../../discord/routes.ts";
 import { meritTotals } from "../merits/store.ts";
-import { previewBlockers, rolesToCopy } from "./policy.ts";
+import { parseUserId, previewBlockers, rolesToCopy } from "./policy.ts";
 import { membershipRoleIds, previewReplacement } from "./store.ts";
 import { capabilityRoleIds } from "../divisions/policy.ts";
 import { previewView, type RolePlan } from "./view.ts";
-
-const USER_ID = /^(?:<@!?)?(\d{17,20})>?$/;
 
 async function preview(app: App, oldDiscordUserId: string, newId: string) {
   const pair = { oldDiscordUserId, newDiscordUserId: newId };
   const [found, totals, old, next, roles, memberships] = await Promise.all([
     previewReplacement(app.db, pair),
     meritTotals(app.db, [oldDiscordUserId, newId]),
-    app.discord.getMember(oldDiscordUserId),
-    app.discord.getMember(newId),
+    app.discord.fetchMember(oldDiscordUserId),
+    app.discord.fetchMember(newId),
     app.discord.listRoles(),
     membershipRoleIds(
       app.db,
@@ -72,8 +70,7 @@ export const replacementRoutes: readonly Route[] = [
     requires: "staff",
     kind: "ui",
     async run(ix, app) {
-      const raw = String(ix.options["old_id"] ?? "").trim();
-      const oldId = USER_ID.exec(raw)?.[1];
+      const oldId = parseUserId(String(ix.options["old_id"] ?? ""));
       if (oldId === undefined) {
         throw new UserError(
           "`old_id` must be a Discord user ID or a mention of one.",

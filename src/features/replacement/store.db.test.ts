@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { UserError } from "../../actions/errors.ts";
@@ -33,6 +34,7 @@ import { meritTotals } from "../merits/store.ts";
 import {
   previewReplacement,
   replaceAccount,
+  replaceWithNewAccount,
   USER_REFERENCES,
   type ReplacementPair,
 } from "./store.ts";
@@ -144,6 +146,7 @@ async function seedPair(db: Db) {
   await db.insert(nameChangeRequest).values([
     { ...request, requesterUserId: old.id, reviewerUserId: staff.id },
     { ...request, requesterUserId: staff.id, reviewerUserId: old.id },
+    { ...request, requesterUserId: next.id },
   ]);
   await db.insert(eventChannel).values({
     eventSessionId: shared,
@@ -186,6 +189,7 @@ test("an overlapping history moves to the new user: totals add up, both attendan
       memberships: 1,
       attendance: 2,
       decisions: 2,
+      pendingNames: true,
       awardEvents: [{ id: events.shared, name: expect.any(String) }],
     },
     copiedNickname: "Marcus",
@@ -427,4 +431,40 @@ test("replacing an account that has left gives the new account its division role
   );
   expect(kept).toHaveLength(2);
   bot.stop();
+});
+
+const lock = (tx: Pick<Db, "select">) => tx.select({ id: user.id }).from(user);
+
+test("a replacement locks both accounts before it saves the new account's row", async () => {
+  const { db } = database;
+  const [first, second] = [randomUUID(), randomUUID()].toSorted();
+  const [old, next] = await db
+    .insert(user)
+    .values([buildUser({ id: first }), buildUser({ id: second })])
+    .returning();
+  const pair = {
+    oldDiscordUserId: old!.discordUserId,
+    newDiscordUserId: next!.discordUserId,
+  };
+  const held = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const holder = db.transaction(async (tx) => {
+    await lock(tx).where(eq(user.id, old!.id)).for("update");
+    held.resolve();
+    await release.promise;
+  });
+  await held.promise;
+  const profile = buildMember({ userId: next!.discordUserId });
+  const replacing = db.transaction((tx) =>
+    replaceWithNewAccount(tx, pair, profile, now),
+  );
+  await untilWaitingOnLock(db);
+  const free = await db
+    .transaction((tx) =>
+      lock(tx).where(eq(user.id, next!.id)).for("update", { noWait: true }),
+    )
+    .finally(() => release.resolve());
+  expect(free).toHaveLength(1);
+  await holder;
+  expect((await replacing).kind).toBe("replaced");
 });

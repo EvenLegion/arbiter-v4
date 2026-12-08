@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { UserError } from "../../actions/errors.ts";
 import { insertAction } from "../../actions/store.ts";
@@ -157,4 +157,54 @@ test("a pending request whose thread was deleted is unlinked once, and the next 
   expect(await pendingReviewThread(db, requester.userId)).toBeUndefined();
   const again = await request(requester);
   expect(again).toMatchObject({ request: { id: created.id }, resumed: true });
+});
+
+async function untilWaitingOnLock(): Promise<void> {
+  const { rows } = await database.db.execute(sql`
+    select 1 from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'`);
+  if (rows.length === 0) await untilWaitingOnLock();
+}
+
+test("a request from a replaced account that waited on the surviving user's lock is refused", async () => {
+  const { db } = database;
+  const survivor = buildMember();
+  await request(survivor);
+  const [current] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.discordUserId, survivor.userId));
+  await db
+    .update(nameChangeRequest)
+    .set({ status: "DENIED" })
+    .where(eq(nameChangeRequest.requesterUserId, current!.id));
+  const replaced = buildMember();
+  await db.insert(user).values({
+    discordUserId: replaced.userId,
+    discordUsername: replaced.username,
+    discordNickname: "Replaced",
+    discordAvatarUrl: "",
+    mergedIntoUserId: current!.id,
+    mergedAt: now,
+  });
+  const saved = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const threadId = "300000000000000002";
+  const first = db.transaction(async (tx) => {
+    const { request: made } = await createNameRequest(tx, {
+      member: survivor,
+      requestedName: "Newer",
+      reason: "Typo",
+      actionId: 0,
+    });
+    await linkReviewThread(tx, made.id, threadId);
+    saved.resolve();
+    await gate.promise;
+  });
+  await saved.promise;
+  const second = request(replaced);
+  await untilWaitingOnLock();
+  gate.resolve();
+  await first;
+  await expect(second).rejects.toThrow(new UserError(alreadyPending(threadId)));
 });

@@ -135,7 +135,7 @@ test("cancel frees the channel, and a second cancel of the same draft is refused
   let before = database.db.statements();
   const first = await setup(host.userId, "Mining Op");
   await bot.app.actions.drain();
-  expect(database.db.statements() - before - drainClaim).toBe(17);
+  expect(database.db.statements() - before - drainClaim).toBe(18);
   expect(await load(first.id)).toMatchObject({ status: "SUCCEEDED" });
   const [draft] = await eventsOn(voice);
 

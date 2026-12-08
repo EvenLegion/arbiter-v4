@@ -21,6 +21,7 @@ import {
   nameChangeRequest,
   user,
 } from "../../db/schema/index.ts";
+import { ensureUsers, type Profile } from "../members/store.ts";
 import { uniteHistory } from "./unite.ts";
 import { blockerText } from "./view.ts";
 
@@ -86,6 +87,7 @@ export type ReplacementCounts = Readonly<
 export type ReplacementOverlaps = Readonly<
   Record<keyof typeof UNITED, number>
 > & {
+  readonly pendingNames: boolean;
   readonly awardEvents: readonly {
     readonly id: number;
     readonly name: string;
@@ -241,7 +243,7 @@ export async function previewReplacement(
     return {
       ...assessment,
       counts: NO_COUNTS,
-      overlaps: { ...NO_OVERLAPS, awardEvents: [] },
+      overlaps: { ...NO_OVERLAPS, pendingNames: false, awardEvents: [] },
       copiedNickname: null,
     };
   }
@@ -276,6 +278,10 @@ export async function previewReplacement(
         memberships: shared(UNITED.memberships),
         attendance: shared(UNITED.attendance),
         decisions: shared(UNITED.decisions),
+        pendingNames:
+          to === undefined
+            ? sql<boolean>`false`
+            : sql<boolean>`exists(${pending(db, from)}) and exists(${pending(db, to)})`,
       },
     })
     .from(user)
@@ -304,6 +310,33 @@ export async function previewReplacement(
   };
 }
 
+function pending(db: Tx, userId: string) {
+  return db
+    .select({ id: nameChangeRequest.id })
+    .from(nameChangeRequest)
+    .where(
+      and(
+        eq(nameChangeRequest.requesterUserId, userId),
+        eq(nameChangeRequest.status, "PENDING"),
+      ),
+    );
+}
+
+function lockPair(tx: Tx, pair: ReplacementPair) {
+  return accounts(tx, pair).for("update");
+}
+
+export async function replaceWithNewAccount(
+  tx: Tx,
+  pair: ReplacementPair,
+  newMember: Profile | null,
+  now: Date,
+): Promise<Replacement> {
+  await lockPair(tx, pair);
+  if (newMember !== null) await ensureUsers(tx, [newMember]);
+  return replaceAccount(tx, pair, now);
+}
+
 function awardEventIds(db: Tx, userId: string) {
   return db
     .select({ id: merit.eventSessionId })
@@ -316,7 +349,7 @@ export async function replaceAccount(
   pair: ReplacementPair,
   now: Date,
 ): Promise<Replacement> {
-  const rows = await accounts(tx, pair).for("update");
+  const rows = await lockPair(tx, pair);
   const assessment = await assess(tx, rows, pair);
   const { old, new: next } = assessment;
   if (old === undefined || next === undefined || assessment.blockers.length) {

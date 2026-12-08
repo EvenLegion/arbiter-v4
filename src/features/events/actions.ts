@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { GaveUp, UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
-import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import {
+  defineAction,
+  enteredFirstTime,
+  type ActionContext,
+} from "../../actions/steps.ts";
 import { eventSessionState } from "../../db/schema/index.ts";
 import type { Message } from "../../discord/port.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
@@ -72,16 +76,19 @@ async function findCaller(ctx: ActionContext, actorId: string) {
   return { channelId, host };
 }
 
+const THREAD_BEGUN = "Thread creation started";
+
 async function ensureThread(
   ctx: ActionContext,
   draft: { readonly eventId: number; readonly tierName: string },
   eventName: string,
   host: Pick<Host, "userId" | "username">,
+  recovering: boolean,
 ): Promise<string> {
   const { eventId, tierName } = draft;
   const parent = ctx.config.channels.eventTracking;
   const name = threadName(tierName, eventName);
-  const found = await ctx.discord.listThreads(parent, name);
+  const found = recovering ? await ctx.discord.listThreads(parent, name) : [];
   if (found.length > 0) {
     const claims = await threadClaims(ctx.db, found, eventId);
     const reusable = reusableThread(found, name, claims);
@@ -178,8 +185,9 @@ export const eventSetup = defineAction({
     );
     const { eventId } = draft;
     const reserved = { eventId, channelId };
+    const first = await enteredFirstTime(ctx, "thread-begun", THREAD_BEGUN);
     const threadId = await orCancel(ctx, reserved, () =>
-      ctx.step("thread", () => ensureThread(ctx, draft, name, host), {
+      ctx.step("thread", () => ensureThread(ctx, draft, name, host, !first), {
         label: "Event thread created",
         result: z.string(),
       }),
