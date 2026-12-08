@@ -12,7 +12,7 @@ import {
 } from "../../db/testing/test-database.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
 import { RetryLater } from "../../actions/errors.ts";
-import { DiscordError, type Member } from "../../discord/port.ts";
+import { DiscordError } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
 import { buildMember, snowflake } from "../../testing/fixtures.ts";
 import { saveMessageId, takeOverMessage } from "./message-refs.ts";
@@ -39,8 +39,10 @@ afterAll(async () => {
   await database.drop();
 });
 
-const inVoice = (channelId: string, ...members: Member[]) => {
-  discord.data.voice = { [channelId]: members };
+const inVoice = (channelId: string, ...userIds: string[]) => {
+  discord.data.voice = {
+    [channelId]: userIds.map((userId) => buildMember({ userId })),
+  };
 };
 
 const setup = (actor: string, name: string) =>
@@ -78,7 +80,7 @@ const writes = (method: string) =>
 
 test("two setups on one voice channel at once: one commits, the other is refused before any Discord call", async () => {
   const voice = channel(1);
-  inVoice(voice, host, other);
+  inVoice(voice, host.userId, other.userId);
   const release = Promise.withResolvers<void>();
   const locked = Promise.withResolvers<void>();
   const holding = database.db.transaction(async (tx) => {
@@ -128,7 +130,7 @@ test("two setups on one voice channel at once: one commits, the other is refused
 
 test("cancel frees the channel, and a second cancel of the same draft is refused", async () => {
   const voice = channel(2);
-  inVoice(voice, host);
+  inVoice(voice, host.userId);
   const drainClaim = 1;
   let before = database.db.statements();
   const first = await setup(host.userId, "Mining Op");
@@ -174,7 +176,7 @@ test("cancel frees the channel, and a second cancel of the same draft is refused
 
 test("a draft whose setup ran out of retries before posting its summary stops holding the channel", async () => {
   const voice = channel(3);
-  inVoice(voice, host);
+  inVoice(voice, host.userId);
   for (let n = 0; n < 5; n += 1) {
     discord.failNext("sendMessage", new DiscordError("unavailable"));
   }
@@ -202,7 +204,7 @@ test("a draft whose setup ran out of retries before posting its summary stops ho
 
 test("re-running setup after its commit writes no second event, and reuses a thread created before the crash, even listed after another event's, but not one another setup may own", async () => {
   const voice = channel(4);
-  inVoice(voice, host);
+  inVoice(voice, host.userId);
   const created = writes("createThread").length;
   discord.failNext("createThread", new DiscordError("unavailable"));
   const row = await setup(host.userId, "Retry Op");
@@ -243,7 +245,7 @@ test("re-running setup after its commit writes no second event, and reuses a thr
 
 test("two actions posting the same missing summary at once post it once", async () => {
   const voice = channel(6);
-  inVoice(voice, host);
+  inVoice(voice, host.userId);
   await setup(host.userId, "Summary Op");
   await bot.app.actions.drain();
   const [draft] = await eventsOn(voice);
@@ -307,7 +309,7 @@ test("two actions posting the same missing summary at once post it once", async 
 
 test("a summary claimed by a running action is retried later; once that action ended, it is found in the channel, not posted again", async () => {
   const voice = channel(7);
-  inVoice(voice, host);
+  inVoice(voice, host.userId);
   await setup(host.userId, "Claimed Op");
   await bot.app.actions.drain();
   const [draft] = await eventsOn(voice);
@@ -371,7 +373,7 @@ test("a summary claimed by a running action is retried later; once that action e
 
 test("a stale summary claim is taken over once; a second taker with the same old claim, and a save under it, are refused", async () => {
   const voice = channel(8);
-  inVoice(voice, host);
+  inVoice(voice, host.userId);
   const ended = await setup(host.userId, "Takeover Op");
   await bot.app.actions.drain();
   const [draft] = await eventsOn(voice);
