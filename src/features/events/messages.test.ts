@@ -52,6 +52,20 @@ test("a channel that refuses a timeline line does not stop the others", async ()
   expect(discord.calls.map((call) => call.args[0])).toEqual(["main", "sub"]);
 });
 
+test("a rate limit after one channel got the line does not send it again", async () => {
+  const discord = new FakeDiscord();
+  discord.failNext("sendMessage", new DiscordError("rate_limited"));
+
+  const posted = postTimeline(
+    { db, discord, action },
+    3,
+    { content: "x" },
+    view,
+  );
+
+  await expect(posted).rejects.toThrow("Timeline sent to 2 of 3 channels");
+});
+
 test("a summary copy that cannot be edited does not stop the other", async () => {
   const discord = new FakeDiscord();
   discord.failNext("editMessage", new DiscordError("unknown_channel"));
