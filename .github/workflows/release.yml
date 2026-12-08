@@ -55,10 +55,11 @@ jobs:
           PUBLISHED: ${{ steps.changesets.outputs.published-packages }}
         run: echo "version=$(jq -r '.[] | select(.name == "arbiter") | .version' <<<"$PUBLISHED")" >> "$GITHUB_OUTPUT"
 
-  # Every push to main: :edge and :sha-<short sha>. A release adds :<version> and :latest.
+  # Only a release builds an image: :<version>, :latest and :sha-<short sha> of the release commit (D52).
   image:
     name: Image
     needs: version
+    if: needs.version.outputs.published == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -84,10 +85,9 @@ jobs:
           images: ghcr.io/evenlegion/arbiter-v4
           flavor: latest=false
           tags: |
-            type=edge,branch=main
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.version }}
+            type=raw,value=latest
             type=sha,prefix=sha-,format=short
-            type=semver,pattern={{version}},value=${{ needs.version.outputs.version }},enable=${{ needs.version.outputs.published == 'true' }}
-            type=raw,value=latest,enable=${{ needs.version.outputs.published == 'true' }}
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

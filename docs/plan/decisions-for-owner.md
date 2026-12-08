@@ -76,7 +76,7 @@ Your answers of 2026-12-08, in your words.
 
 **A22. No release candidates.** The version PR stays open until AV4-90 merges; then 4.0.0 is released. Fixes from the dev guild test and the rehearsal ship as 4.0.x. Releasing does not deploy. Reverse: `changeset pre enter rc`.
 
-**A23. Images on GHCR**, private, `ghcr.io/evenlegion/arbiter-v4`. Reverse: change the registry in one workflow.
+**A23. Images on GHCR**, private, `ghcr.io/evenlegion/arbiter-v4`, one image per release (D52). Reverse: change the registry in one workflow.
 
 **A24. The deploy pipeline ships inert** (ADR 0014): two gates, an unset `DEPLOY_ENABLED` variable and an approval on the `production` environment, with no production secret anywhere.
 
@@ -212,3 +212,5 @@ _Implementers add entries here: the decision, the reason, how to reverse it, the
 **D50. The image runs `src/` as TypeScript, for `linux/amd64` only** (AV4-80). Node 26 strips types, so the image is `node:26.13.1-slim` pinned by digest, with production dependencies installed by pnpm in a first stage and `package.json`, `src/` (without tests and test helpers) and `db/migrations/` and `db/v3-baseline/` copied in; there is no build step or bundle. It runs as `node` (uid 1000). The health check is `test -f /tmp/arbiter-ready` every 5 s with a 120 s start period, the limit ADR 0015 gives a new container. Only `linux/amd64` is built, the usual VPS architecture, which keeps the build on one native runner. Reverse: `Dockerfile` and `platforms` in `.github/workflows/release.yml`.
 
 **D51. The version PR keeps Changesets' default title, `Version Packages`** (AV4-80), as ADR 0013 names it. The title check already exempts its branch, so on `main` the release reads `Version Packages (#n)`. Tags and GitHub releases are created through the GitHub API by `changesets/action` v2 from what `changeset tag` reports, and the image job takes the version from the action's `published-packages` output. Reverse: `pr-title` and `commit-message` on the Changesets step.
+
+**D52. Only a release builds and pushes an image** (AV4-80), tagged `:<version>`, `:latest` and `:sha-<short sha>` of the release commit; ordinary pushes to `main` build none, and pull requests never do. The image is private (A23) and the EvenLegion organisation is on GitHub Free, where private packages get 500 MB of storage and 1 GB of transfer a month; an image of about 440 MB on every push to `main` would use that up within days. Package visibility is an organisation setting in the UI, not something the workflow can change. The AV4-81 rehearsal builds its two images locally. Reverse: drop the `if` on the `image` job in `.github/workflows/release.yml` and add `type=edge` to its tags.

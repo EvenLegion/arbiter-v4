@@ -35,7 +35,7 @@ CI fails a pull request that adds no note or whose note breaks these rules (`scr
 2. Merging that PR leaves no changesets, so the same workflow run takes the publish path: `changeset tag` creates the tag `vX.Y.Z`, and the action pushes it and creates the GitHub release.
 3. When a release was published, the same run builds the Docker image and pushes `ghcr.io/evenlegion/arbiter-v4:<version>` and `:latest`, then starts the deploy job ([ADR 0014](0014-deploy-pipeline.md)).
 
-Every push to `main` also pushes `:edge` and `:sha-<short sha>`, which the rehearsal in AV4-81 uses.
+Only a release builds an image, tagged `:<version>`, `:latest` and `:sha-<short sha>` of the release commit. Ordinary pushes to `main` build none: the package is private and the organisation is on GitHub Free, whose 500 MB of private package storage and 1 GB of transfer a month an image per push would use up within days (D52). The rehearsal in AV4-81 builds its images locally.
 
 Configuration (`.changeset/config.json`): no `fixed` group, since there is one package; `privatePackages.tag` is `true`, so `changeset tag` makes the tag; and `changelog` is the built-in generator, so `changeset version` writes `CHANGELOG.md`. The package is `"private": true` and is never published to npm.
 
