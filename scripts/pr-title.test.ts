@@ -7,6 +7,7 @@ it.each([
   "feat(merits): add /staff merits give (AV4-14)",
   "fix: keep the reply when the DM fails (AV4-7)",
   "build(ci): scaffold, tooling, CI and ./dev (AV4-01)",
+  "docs: describe the workflow with GitHub and gh only",
 ])("accepts %s", (title) => {
   expect(prTitleProblem(title, branch)).toBeUndefined();
 });
@@ -15,6 +16,7 @@ it.each([
   "Add /staff merits give (AV4-14)",
   "feature(merits): add /staff merits give (AV4-14)",
   "feat(merits): add /staff merits give",
+  "refactor(actions): split the store",
   "feat(Merits): add /staff merits give (AV4-14)",
   "feat(merits):add /staff merits give (AV4-14)",
   "feat(merits): add /staff merits give (AV4-14) later",

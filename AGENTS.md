@@ -93,7 +93,7 @@ Tests follow guarantees, not commands ([ADR 0010](docs/adr/0010-testing.md)). CI
 
 ## Pull requests
 
-- One ticket per PR. Title in Conventional Commits with the ticket key: `feat(merits): add /staff merits give (AV4-14)`.
+- One ticket per PR. Title in Conventional Commits with the ticket key: `feat(merits): add /staff merits give (AV4-14)`. `feat`, `fix`, `perf` and `refactor` need the key; `docs`, `chore`, `ci`, `build`, `test` and `style` may leave it out.
 - Add a release note in `.changeset/` (rules in `.changeset/README.md` and [ADR 0013](docs/adr/0013-versioning-and-release.md)): one line starting `Added:`, `Changed:`, `Fixed:`, `Removed:` or `Internal:`, with `minor` for visible new behaviour and `patch` otherwise. Never `major`.
 - Aim for about 400 changed lines, not counting the lockfile and generated migration files. Over 700, split it.
 - The body says what changed and why, how it was verified (the commands you ran and what you saw), and any decision you made that the ADRs and ticket did not settle. Add such decisions to [docs/plan/decisions-for-owner.md](docs/plan/decisions-for-owner.md) in the same PR.

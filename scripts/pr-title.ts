@@ -1,19 +1,23 @@
 import { VERSION_BRANCH } from "./release/notes.ts";
 
-export const TYPES = [
-  "feat",
-  "fix",
-  "perf",
-  "refactor",
+export const KEYED_TYPES = ["feat", "fix", "perf", "refactor"] as const;
+
+export const KEYLESS_TYPES = [
   "docs",
   "test",
   "build",
   "ci",
   "chore",
+  "style",
 ] as const;
 
-const TITLE = new RegExp(
-  `^(?:${TYPES.join("|")})(?:\\([a-z0-9-]+\\))?: \\S.* \\(AV4-\\d+\\)$`,
+const SCOPE = "(?:\\([a-z0-9-]+\\))?";
+const KEY = " \\(AV4-\\d+\\)";
+
+const KEYED = new RegExp(`^(?:${KEYED_TYPES.join("|")})${SCOPE}: \\S.*${KEY}$`);
+
+const KEYLESS = new RegExp(
+  `^(?:${KEYLESS_TYPES.join("|")})${SCOPE}: \\S(?:.*\\S)?$`,
 );
 
 export function prTitleProblem(
@@ -21,6 +25,6 @@ export function prTitleProblem(
   branch: string,
 ): string | undefined {
   if (branch === VERSION_BRANCH) return undefined;
-  if (TITLE.test(title)) return undefined;
-  return `"${title}" is not a Conventional Commit title with the ticket key, such as "feat(merits): add /staff merits give (AV4-14)". Types: ${TYPES.join(", ")}.`;
+  if (KEYED.test(title) || KEYLESS.test(title)) return undefined;
+  return `"${title}" is not a Conventional Commit title, such as "feat(merits): add /staff merits give (AV4-14)". ${KEYED_TYPES.join(", ")} need the ticket key; ${KEYLESS_TYPES.join(", ")} may leave it out.`;
 }

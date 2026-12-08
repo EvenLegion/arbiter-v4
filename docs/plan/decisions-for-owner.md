@@ -137,4 +137,6 @@ _Implementers add entries here: the decision, the reason, how to reverse it, the
 
 **D4. PR titles must end with the ticket key** `(AV4-n)` (AV4-01), as AGENTS.md asks; the version PR is exempt. CI also runs when a PR is edited, so fixing a title re-runs the check. Reverse: `scripts/pr-title.ts`.
 
+**D6. Only `feat`, `fix`, `perf` and `refactor` titles need the ticket key.** `docs`, `chore`, `ci`, `build`, `test` and `style` may leave it out, so a contributor can send a docs or tooling fix without a ticket. Narrows D4. Reverse: move the types back to `KEYED_TYPES` in `scripts/pr-title.ts`.
+
 **D5. Scripts may read `process.env`** (AV4-01): the release and title checks read CI's variables. Everything under `src/` reads it only through `src/config.ts`, which also exports `testAdminUrl()` for the database tests. Reverse: `ENV_READERS` in `lint/plugin.ts`.
