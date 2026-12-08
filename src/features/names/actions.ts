@@ -3,6 +3,9 @@ import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { Member } from "../../discord/port.ts";
 import { nicknameStep } from "../members/actions.ts";
+
+import { DiscordError, type Member } from "../../discord/port.ts";
+import { settleNickname } from "../nicknames/reconcile.ts";
 import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
 import {
   createNameRequest,
@@ -120,6 +123,19 @@ function linkedThread(request: NameRequest): string {
   return request.reviewThreadId;
 }
 
+async function threadStillExists(
+  ctx: ActionContext,
+  linked: { readonly threadId: string },
+): Promise<boolean> {
+  try {
+    return await ctx.discord.threadExists(linked.threadId);
+  } catch (error) {
+    if (error instanceof DiscordError && error.kind === "permission")
+      return true;
+    throw error;
+  }
+}
+
 export const requestName = defineAction({
   kind: "name.request",
   input: z.object({ requested_name: z.string(), reason: z.string() }),
@@ -130,10 +146,7 @@ export const requestName = defineAction({
       throw new UserError("Requested name and reason are required.");
     const member = await actingMember(ctx);
     const linked = await pendingReviewThread(ctx.db, member.userId);
-    if (
-      linked !== undefined &&
-      !(await ctx.discord.threadExists(linked.threadId))
-    ) {
+    if (linked !== undefined && !(await threadStillExists(ctx, linked))) {
       await ctx.commit("unlink", (tx) => unlinkReviewThread(tx, linked), {
         label: "Deleted review thread unlinked",
       });

@@ -239,10 +239,11 @@ export function memberEventAction(
     added: [...event.added],
     removed: [...event.removed],
   };
+  const echo = echoes.isEcho(change);
   if (event.unknownBefore === true) {
     const input = { ...change, unknownBefore: true };
     return { kind: memberRolesChanged.kind, input, dedupeKey: null };
   }
-  if (echoes.isEcho(change)) return null;
+  if (echo) return null;
   return { kind: memberRolesChanged.kind, input: change, dedupeKey: null };
 }

@@ -169,7 +169,8 @@ export function queuedDiscord(
   const interactive = <T>(call: () => Promise<T>) =>
     queue.run("interactive", call);
   return {
-    getMember: (userId) => inner.getMember(userId),
+    getMember: async (userId) =>
+      (await inner.getMember(userId)) ?? at(() => inner.fetchMember(userId)),
     fetchMember: (userId) => at(() => inner.fetchMember(userId)),
     listMembers: () => inner.listMembers(),
     listRoles: () => inner.listRoles(),

@@ -165,9 +165,7 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
   const adapter: Discord = {
     getMember: async (userId) => {
       const member = guild.members.cache.get(userId);
-      return member === undefined
-        ? adapter.fetchMember(userId)
-        : toMember(member);
+      return member === undefined ? null : toMember(member);
     },
     fetchMember: async (userId) => {
       try {
