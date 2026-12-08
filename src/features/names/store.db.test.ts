@@ -108,6 +108,22 @@ test("a second pending request is refused, and only one action finishes an unfin
   await expect(request(requester, opening.id + 1)).rejects.toThrow(
     new UserError(STILL_OPENING),
   );
+  const [current] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.discordUserId, requester.userId));
+  const replaced = buildMember();
+  await db.insert(user).values({
+    discordUserId: replaced.userId,
+    discordUsername: replaced.username,
+    discordNickname: "Replaced",
+    discordAvatarUrl: "",
+    mergedIntoUserId: current?.id,
+    mergedAt: now,
+  });
+  await expect(request(replaced, opening.id + 1)).rejects.toThrow(
+    new UserError(STILL_OPENING),
+  );
   const unfinished = await request(requester, opening.id);
   expect(unfinished).toEqual({ request: first.request, resumed: true });
 
