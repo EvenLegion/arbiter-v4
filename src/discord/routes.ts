@@ -15,7 +15,7 @@ import type {
   ModalInteraction,
 } from "./interactions.ts";
 
-export type RouteKind = "read" | "ui" | "action";
+export type RouteKind = "read" | "ui" | "action" | "choose";
 
 export type Requirement = "member" | "staff" | "eventOperator";
 
@@ -33,12 +33,23 @@ type Direct<I> = { readonly kind: "read" | "ui"; readonly run: Handler<I> };
 
 type Recorded = { readonly kind: "action"; readonly action: ActionRef };
 
+type Chosen = {
+  readonly kind: "choose";
+  readonly choose: (options: CommandInteraction["options"]) => ActionRef | null;
+  readonly reply: Visibility;
+  readonly run: Handler<CommandInteraction>;
+};
+
 type CommandDefinition = {
   readonly name: string;
   readonly description: string;
   readonly options?: readonly APIApplicationCommandBasicOption[];
   readonly requires: Requirement;
-} & (Direct<CommandInteraction> | (Recorded & { readonly reply: Visibility }));
+} & (
+  | Direct<CommandInteraction>
+  | (Recorded & { readonly reply: Visibility })
+  | Chosen
+);
 
 type ButtonDefinition = {
   readonly id: RouteId;

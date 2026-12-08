@@ -10,13 +10,14 @@ v3 does its work inside the interaction handler. A crash, a slow Discord call or
 
 ### Ingress
 
-Every inbound interaction and gateway event goes through one function, `ingress`, which looks up its route. A route has one of three kinds:
+Every inbound interaction and gateway event goes through one function, `ingress`, which looks up its route. A route has one of four kinds:
 
 | Kind     | Used for                                                           | Handling                                                                                |
 | -------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | `read`   | commands that only read (`/rank`, `/merits`), autocomplete, paging | Run directly. A thrown error becomes a specific ephemeral reply.                        |
 | `ui`     | opening a modal, showing a preview with a Confirm button           | Run directly, same error rule. Changes nothing durable.                                 |
 | `action` | everything that changes Postgres or Discord                        | Authorise, acknowledge, record an Action row, wake the worker. The handler runs there. |
+| `choose` | a command whose options pick a read or an action (`/staff rank sync`) | Runs as `read`, or as `action` with the action its options pick ([ADR 0004](0004-direct-routing-no-framework.md)). |
 
 For an `action` route, in this order:
 

@@ -108,16 +108,21 @@ function counts(summary: ItemSummary): string {
   return text.endsWith(".") ? text : `${text}.`;
 }
 
-const csvField = (raw: string) => {
-  const value = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+export type CsvCell = string | number | null;
+
+const csvField = (raw: CsvCell) => {
+  if (raw === null) return "";
+  if (typeof raw === "number") return String(raw);
+  const value = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 };
 
+export const toCsv = (rows: readonly (readonly CsvCell[])[]): string =>
+  rows.map((row) => row.map(csvField).join(",")).join("\n");
+
 export function problemsCsv(problems: readonly ItemProblem[]): string {
   const rows = problems.map((p) => [p.key, p.label, p.status, p.note]);
-  return [["key", "label", "status", "note"], ...rows]
-    .map((row) => row.map(csvField).join(","))
-    .join("\n");
+  return toCsv([["key", "label", "status", "note"], ...rows]);
 }
 
 export const clip = (text: string, limit = MESSAGE_LIMIT) =>

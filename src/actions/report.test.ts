@@ -6,6 +6,7 @@ import {
   MESSAGE_LIMIT,
   PROBLEMS_FILE,
   renderReport,
+  toCsv,
   type ItemProblem,
 } from "./report.ts";
 
@@ -114,4 +115,12 @@ test("a report rendered into less room still keeps whole lines and attaches the 
   expect(message.content?.length).toBeLessThanOrEqual(400);
   expect(message.content?.split("\n").at(-1)).toMatch(/^…and \d+ more in /);
   expect(message.files?.[0]?.name).toBe(PROBLEMS_FILE);
+});
+
+test("CSV cells that a spreadsheet could run as formulas are escaped", () => {
+  const cells = ["=SUM(A1)", "+1", "-2", "@cmd", "\tx", "\rx", "plain"];
+  expect(toCsv([cells, [-3, null, 'a,"b"']]).split("\n")).toEqual([
+    "'=SUM(A1),'+1,'-2,'@cmd,'\tx,\"'\rx\",plain",
+    '-3,,"a,""b"""',
+  ]);
 });

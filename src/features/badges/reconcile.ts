@@ -57,3 +57,47 @@ export async function settleBadge(
     `Badge roles of ${userId} still changed after ${BADGE_ROUNDS} rounds`,
   );
 }
+
+export type TotalsOf = (
+  userIds: readonly string[],
+) => Promise<ReadonlyMap<string, number>>;
+
+export async function settleBadges(
+  ctx: Parameters<typeof reconcileBadge>[0],
+  userIds: readonly string[],
+  totalsOf: TotalsOf,
+): Promise<void> {
+  let pending = userIds;
+  for (let round = 0; round < BADGE_ROUNDS; round += 1) {
+    if (pending.length === 0) return;
+    const members = await Promise.all(
+      pending.map((userId) => ctx.discord.fetchMember(userId)),
+    );
+    const totals = await totalsOf(pending);
+    const changed: string[] = [];
+    for (const member of members) {
+      if (member === null) continue;
+      const total = totals.get(member.userId) ?? 0;
+      const outcome = await reconcileBadge(ctx, member, total);
+      if (outcome.kind === "change") changed.push(member.userId);
+    }
+    pending = changed;
+  }
+  if (pending.length === 0) return;
+  throw new DiscordError(
+    "unavailable",
+    `Badge roles of ${pending.length} members still changed after ${BADGE_ROUNDS} rounds`,
+  );
+}
+
+export const CONFIRM_BATCH = 20;
+
+export function confirmBatches(userIds: readonly string[]) {
+  const count = Math.ceil(userIds.length / CONFIRM_BATCH);
+  return Array.from({ length: count }, (_, n) => {
+    const start = n * CONFIRM_BATCH;
+    const batch = userIds.slice(start, start + CONFIRM_BATCH);
+    const label = `Members ${start + 1} to ${start + batch.length} of ${userIds.length}`;
+    return { key: String(n + 1), label, userIds: batch };
+  });
+}
