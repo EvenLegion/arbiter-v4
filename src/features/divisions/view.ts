@@ -125,7 +125,7 @@ const SELECTOR_COPY: Readonly<
   ],
 };
 
-const SPACER = { name: "\u200B", value: "", inline: false } as const;
+const SPACER = { name: "\u200B", value: "\u200B", inline: false } as const;
 
 const emojiOf = (d: Division) =>
   d.emojiName === null
