@@ -27,7 +27,7 @@ Your answers of 2026-12-08, in your words.
 | - | -------- | ------ | ------------ |
 | N1 | Turn Claude review on for `arbiter-v4` with the Manual trigger. | Done. | `@claude review` works as [ADR 0012](../adr/0012-automated-code-review.md) describes. |
 | N5 | Is production v4 the same Discord application as v3? | "Same Discord application as v3 (choice 1)" | Badge emojis and v3's posted messages carry over. v4 can edit v3's messages, but their buttons still carry v3's custom IDs (A16). |
-| N6 | Production Postgres host, plan and price per statement. | "Prisma, but I'm open to migrating if there's a cheaper option. We also need to keep in mind v3's use of redis to avoid high write cost to Prisma" | The statement budgets stay as designed: v4 has no Redis, so batching and the one-statement tick (A9) are what keep writes cheap. A comparison of Postgres hosts is being written separately in `docs/research/postgres-hosting.md`. |
+| N6 | Production Postgres host, plan and price per statement. | "Prisma, but I'm open to migrating if there's a cheaper option. We also need to keep in mind v3's use of redis to avoid high write cost to Prisma" | The statement budgets stay as designed: v4 has no Redis, so batching and the one-statement tick (A9) are what keep writes cheap. The comparison is in [postgres-hosting.md](../research/postgres-hosting.md): stay on Prisma Postgres Starter, add a nightly dump, no Redis. |
 | N8 | Does the host always get one Centurion Host Merit when an event is finalized with merits? | "Yes, the host always gets one Centurion Host Merit (choice 1)" | Kept as v3 has it (AV4-42). |
 
 ## A. Architecture
