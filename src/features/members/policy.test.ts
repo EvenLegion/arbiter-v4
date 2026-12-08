@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { NicknameTooLong } from "../nicknames/policy.ts";
 import {
+  acceptedNickname,
   allows,
   capabilities,
   reconcilesFor,
@@ -97,3 +99,29 @@ test.each([
     expect(reconcilesFor(roleDivisions, { added, removed })).toBe(needs);
   },
 );
+
+const accepting = [
+  {
+    code: "INT",
+    kind: "INITIATE",
+    displayNamePrefix: "INT",
+    discordRoleId: "900000000000000001",
+  },
+  {
+    code: "LGN",
+    kind: "LEGIONNAIRE",
+    displayNamePrefix: "LGN",
+    discordRoleId: "900000000000000002",
+  },
+] as const;
+
+test("the accepted nickname carries the Initiate prefix", () => {
+  expect(acceptedNickname("Callsign", accepting, [])).toBe("INT | Callsign");
+});
+
+test("a name whose accepted nickname is over 32 characters is refused", () => {
+  expect(() => acceptedNickname("A".repeat(27), accepting, [])).toThrow(
+    NicknameTooLong,
+  );
+  expect(acceptedNickname("A".repeat(27), [], [])).toBe("A".repeat(27));
+});

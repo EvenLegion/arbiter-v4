@@ -61,3 +61,32 @@ export async function isMergedAccount(
     );
   return rows.length > 0;
 }
+
+export async function saveBaseNickname(
+  db: Pick<Db, "insert">,
+  member: Profile,
+  baseNickname: string,
+): Promise<{ readonly merged: boolean }> {
+  const [row] = await db
+    .insert(user)
+    .values({
+      discordUserId: member.userId,
+      discordUsername: member.username,
+      discordNickname: baseNickname,
+      discordAvatarUrl: member.avatarUrl,
+    })
+    .onConflictDoUpdate({
+      target: user.discordUserId,
+      set: {
+        discordUsername: sql`excluded."discordUsername"`,
+        discordNickname: sql`excluded."discordNickname"`,
+        discordAvatarUrl: sql`excluded."discordAvatarUrl"`,
+        updatedAt: new Date(),
+      },
+    })
+    .returning({
+      merged: sql<boolean>`${user.mergedIntoUserId} is not null`,
+    });
+  if (row === undefined) throw new Error(`No user ${member.userId}`);
+  return row;
+}
