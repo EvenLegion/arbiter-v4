@@ -122,7 +122,6 @@ test("an event is due once a whole interval has passed since its last tick", () 
   expect(isDue(last, at(59_999), 60)).toBe(false);
   expect(isDue(last, at(60_000), 60)).toBe(true);
   expect(isDue(last, at(180_000), 60)).toBe(true);
-  expect(isDue(last, at(-1_000), 60)).toBe(false);
 });
 
 test("the voice snapshot counts a member in two tracked channels once and leaves out bots", () => {

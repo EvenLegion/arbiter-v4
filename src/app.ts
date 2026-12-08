@@ -80,11 +80,6 @@ export async function createApp(
       );
     }
   };
-  return {
-    app,
-    router,
-    tracker,
-    memberEvent,
-    stop: () => clearInterval(refresh),
-  };
+  const stop = () => clearInterval(refresh);
+  return { app, router, tracker, memberEvent, stop };
 }

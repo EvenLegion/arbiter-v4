@@ -15,13 +15,6 @@ export interface TickResult {
   readonly lastTickAt: Date | null;
 }
 
-interface Row extends Record<string, unknown> {
-  readonly applied: number;
-  readonly credited: number;
-  readonly active: boolean;
-  readonly lastTickAt: number | null;
-}
-
 export async function tickEvent(
   db: Pick<Db, "execute">,
   tick: Tick,
@@ -31,7 +24,12 @@ export async function tickEvent(
   const interval = sql`make_interval(secs => ${seconds}::int)`;
   const last = sql`coalesce(e."trackingLastTickAt", e."startedAt")`;
   const ids = sql.param([...new Set(tick.discordUserIds)]);
-  const { rows } = await db.execute<Row>(sql`
+  const { rows } = await db.execute<{
+    applied: number;
+    credited: number;
+    active: boolean;
+    lastTickAt: number | null;
+  }>(sql`
     with ticked as (
       update "Event" e
       set "trackingLastTickAt" = ${last} + ${interval}

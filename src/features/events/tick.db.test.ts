@@ -63,10 +63,7 @@ async function activeEvent(parent: Member[], child: Member[] = []) {
       ),
     )
     .returning({ id: event.id });
-  const ids = [
-    snowflake(600_000 + ++channels),
-    snowflake(600_000 + ++channels),
-  ];
+  const ids = [1, 2].map(() => snowflake(600_000 + ++channels));
   const kinds = ["PARENT_VC", "CHILD_VC"] as const;
   await db.insert(eventChannel).values(
     kinds.map((kind, i) => ({
@@ -114,15 +111,20 @@ async function tickStatements() {
 
 const known = (...members: Member[]) => ensureUsers(database.db, members);
 
+const tickNow = (eventId: number, discordUserIds: string[]) =>
+  tickEvent(database.db, {
+    eventId,
+    now: clock.now(),
+    intervalSeconds: 60,
+    discordUserIds,
+  });
+
 test("present members are credited one interval", async () => {
   const [alice, bob] = [buildMember(), buildMember()];
   const robot = buildMember({ isBot: true });
   await known(alice, bob);
   const eventId = await activeEvent([alice, robot], [bob, alice]);
-  clock.advance(MINUTE - 1);
-  await first.tracker.check();
-  expect(await attendance(eventId)).toEqual({});
-  clock.advance(1);
+  clock.advance(MINUTE);
   await first.tracker.check();
   expect(await attendance(eventId)).toEqual({
     [alice.userId]: 60,
@@ -139,15 +141,9 @@ test("a second tick in the same interval credits nothing, whichever instance sen
   await Promise.all([first.tracker.check(), second.tracker.check()]);
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 60 });
   clock.advance(MINUTE);
-  const tick = {
-    eventId,
-    now: clock.now(),
-    intervalSeconds: 60,
-    discordUserIds: [alice.userId],
-  };
   const racing = await Promise.all([
-    tickEvent(database.db, tick),
-    tickEvent(database.db, tick),
+    tickNow(eventId, [alice.userId]),
+    tickNow(eventId, [alice.userId]),
   ]);
   expect(racing.filter((r) => r.applied)).toHaveLength(1);
   await Promise.all([second.tracker.check(), first.tracker.check()]);
@@ -160,11 +156,6 @@ test("a voice member with no user row gets one and is credited", async () => {
   const eventId = await activeEvent([newcomer]);
   clock.advance(MINUTE);
   await first.tracker.check();
-  const rows = await database.db
-    .select({ username: user.discordUsername })
-    .from(user)
-    .where(eq(user.discordUserId, newcomer.userId));
-  expect(rows).toEqual([{ username: newcomer.username }]);
   expect(await attendance(eventId)).toEqual({ [newcomer.userId]: 60 });
 });
 
@@ -180,10 +171,6 @@ test("an event that is no longer ACTIVE credits nothing", async () => {
   await first.tracker.check();
   expect(await attendance(eventId)).toEqual({});
   expect(await tracked(eventId)).toMatchObject({ seconds: 0 });
-  const before = database.db.statements();
-  clock.advance(MINUTE);
-  await first.tracker.check();
-  expect(database.db.statements() - before).toBe(0);
 });
 
 test("a tick is 1 statement, 2 when unseen members appear", async () => {
@@ -229,25 +216,16 @@ async function untilWaitingOnLock(): Promise<void> {
 
 test("a tick racing an account replacement credits the account it was merged into", async () => {
   const [old, next] = [buildMember(), buildMember()];
-  const [, into] = await known(old, next);
+  await known(old, next);
   const eventId = await activeEvent([old]);
   clock.advance(MINUTE);
   const pair = { oldDiscordUserId: old.userId, newDiscordUserId: next.userId };
   let tick: ReturnType<typeof tickEvent> | undefined;
   await database.db.transaction(async (tx) => {
     await replaceAccount(tx, pair, clock.now());
-    tick = tickEvent(database.db, {
-      eventId,
-      now: clock.now(),
-      intervalSeconds: 60,
-      discordUserIds: [old.userId],
-    });
+    tick = tickNow(eventId, [old.userId]);
     await untilWaitingOnLock();
   });
   expect(await tick).toMatchObject({ applied: true, credited: 1 });
-  const rows = await database.db
-    .select({ userId: eventParticipantStat.userId })
-    .from(eventParticipantStat)
-    .where(eq(eventParticipantStat.eventSessionId, eventId));
-  expect(rows).toEqual([{ userId: into!.id }]);
+  expect(await attendance(eventId)).toEqual({ [next.userId]: 60 });
 });

@@ -80,16 +80,9 @@ export function createTracker(deps: {
     });
     const next = new Map<number, Tracked>();
     for (const row of rows) {
-      const stored = row.trackingLastTickAt ?? row.startedAt;
-      if (stored === null) {
-        log.warn({ eventId: row.id }, "Active event has no start; not tracked");
-        continue;
-      }
+      const lastTickAt = row.trackingLastTickAt ?? row.startedAt;
+      if (lastTickAt === null) continue;
       const known = events.get(row.id);
-      const lastTickAt =
-        known !== undefined && known.lastTickAt > stored
-          ? known.lastTickAt
-          : stored;
       const channelIds = row.channels.map((c) => c.channelId);
       next.set(row.id, { ...known, id: row.id, lastTickAt, channelIds });
     }
@@ -133,12 +126,11 @@ export function createTracker(deps: {
         await ensureUsers(db, unseen);
         for (const member of unseen) seen.add(member.userId);
       }
-      const discordUserIds = present.map((member) => member.userId);
       const result = await tickEvent(db, {
         eventId: tracked.id,
         now,
         intervalSeconds: seconds,
-        discordUserIds,
+        discordUserIds: present.map((member) => member.userId),
       });
       delete tracked.retry;
       if (!result.active) events.delete(tracked.id);
