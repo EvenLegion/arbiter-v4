@@ -1,0 +1,188 @@
+# Arbiter
+
+The Even Legion Discord bot. It records merits, shows ranks, tracks event attendance, and keeps members' divisions and nicknames consistent between Discord and Postgres.
+
+## Language
+
+### People
+
+**Member**:
+A non-bot account currently in the Even Legion Discord server.
+_Avoid_: user (for the person), player
+
+**User**:
+The database row for a Discord account (`User`), with a stable ID. It outlives the account's time in the server and is never deleted.
+_Avoid_: member (for the row), account
+
+**Base nickname**:
+The member's own name as stored on the User (`discordNickname`), without any prefix. In practice their Star Citizen handle.
+_Avoid_: name, username
+
+**Nickname**:
+What Discord shows for the member: `PREFIX | base nickname`, computed from the base nickname and the member's divisions. Never typed by hand.
+_Avoid_: display name
+
+**Division**:
+A group a member belongs to (Navy, Marines, Legionnaire, Command…), usually backed by one Discord role. It has a kind and may supply the nickname prefix.
+_Avoid_: role (for the group), team, unit
+
+**Division kind**:
+The category of a division: `STAFF`, `SPECIAL`, `LANCEARIUS`, `NAVY`, `MARINES`, `SUPPORT`, `RESERVE`, `LEGIONNAIRE`, `INITIATE`. Kinds decide permissions and prefix priority.
+
+**Division membership**:
+The record that a user is in a division. For a division with a role, the Discord role is the truth and the row mirrors it.
+
+**Staff**:
+A member holding the role of any `STAFF` division. May use `/staff` commands.
+_Avoid_: admin, moderator
+
+**Event operator**:
+Staff, a Centurion or an Optio. May create and run events and review them.
+
+**Centurion**, **Optio**:
+Members of the special divisions `CENT` and `OPT`.
+
+### Merits and ranks
+
+**Merit**:
+A point of recognition. A member's standing is their total merits.
+
+**Award**:
+One grant of merits to one member: a row in `Merit` with signed points, a type, who gave it and an optional event.
+_Avoid_: merit (for the row), grant
+
+**Merit type**:
+The catalog entry an award is made from (`TIER_1`, `COMMANDER_MERIT`, `DEMERIT`…). It sets the default points and whether staff can give it by hand.
+
+**Demerit**:
+An award with negative points.
+
+**Total**:
+The sum of a member's award points. Always computed, never stored.
+
+**Award source**:
+How an award was made: `MANUAL` (a staff command), `ATTENDANCE` (event finalization) or `HOST` (the host award).
+
+**Retry key**:
+The unique identity of a logical award. Writing the same key twice stores one award.
+_Avoid_: idempotency key (in domain talk)
+
+**Rank**:
+A member's position on the ladder of 36 tiers, derived from their total.
+_Avoid_: level (alone), legacy rank
+
+**Badge**:
+The name of a rank: a level and a section, such as "Adamas II". Levels run from Ferrum to Supra Omnia, sections I to III.
+
+**Badge role**:
+The Discord role that shows a member's badge. A member holds at most one.
+
+**Divider role**:
+An optional Discord role given to every member who holds a badge role, used to group roles in the member list.
+
+**Legacy rank symbol**:
+A circled number (① to ㊿) from the retired 50-level scheme. Only stripped from nicknames and rejected in name requests.
+
+**Medal**:
+A Discord role whose name starts with `Medal:`, given to one member or to everyone who earned merits at an event. Medals carry no merits and have no table.
+
+### Events
+
+**Event**:
+A scheduled operation run in voice channels, with a tier, a host and an expected duration. States: `DRAFT`, `ACTIVE`, `ENDED_PENDING_REVIEW`, `FINALIZED_WITH_MERITS`, `FINALIZED_NO_MERITS`, `CANCELLED`.
+_Avoid_: session, op (in code)
+
+**Event tier**:
+The event's difficulty class (Tier 0 to 3, Training). It names the merit type attendees receive.
+
+**Host**:
+The member who created the event.
+
+**Tracking thread**:
+The Discord thread created for an event, holding its summary, timeline and review.
+
+**Tracked channel**:
+A voice channel whose occupants count as attending: the parent channel the event started in, plus child channels added later. A channel is reserved by at most one draft or active event.
+
+**Attendance**:
+The seconds a member was seen in an event's tracked channels (`attendedSeconds`).
+
+**Tick**:
+One attendance sample, every 60 seconds, crediting 60 seconds to each member present.
+
+**Tracked seconds**:
+How much of an event the bot actually observed. Less than the event's duration when the bot was offline.
+
+**Review**:
+The step after an event ends where event operators confirm who receives merits.
+
+**Decision**:
+A per-attendee choice in a review: `MERIT` or `NO_MERIT`. Defaults to `MERIT` at 50% attendance or more.
+
+**Review ready**:
+The moment an ended event's attendance and default decisions are committed together (`reviewReadyAt`). An empty review can be ready.
+
+**Finalize**:
+Close a review, with merits (each `MERIT` decision becomes an attendance award) or without.
+
+**Host award**:
+The Centurion Host Merit the host receives when an event is finalized with merits.
+
+**Event ping**:
+The one-time announcement of an active event to the ping role.
+
+### Membership workflows
+
+**Member acceptance**:
+Staff admitting a member to the org: store the base nickname, add the Initiate division, set the nickname.
+
+**Division selector**:
+The public message whose buttons let a Legionnaire pick exactly one of Navy, Marines or Support.
+
+**Name change request**:
+A member's request for a new base nickname, reviewed by staff in a thread: `PENDING`, `APPROVED` or `DENIED`.
+_Avoid_: ticket (for the record)
+
+**Account replacement**:
+Moving a person's history from an old Discord account's user to a new one (`/staff member migrate`). The old user stays, marked as merged.
+_Avoid_: merge (in member-facing text), purge
+
+**Reconcile**:
+Read the truth, compare with the other side, apply the difference. Used for divisions (Discord → Postgres), badge roles and nicknames (Postgres → Discord).
+_Avoid_: sync (in code names for new work)
+
+### The machine
+
+**Action**:
+The durable record of one thing the bot was asked to do, and the unit the worker runs. States: `QUEUED`, `RUNNING`, `SUCCEEDED`, `PARTIAL`, `FAILED`, `CANCELLED`.
+_Avoid_: job, task, command (for the record)
+
+**Step**:
+A named stage of an action whose completion is recorded. Mode `retry` may run again; mode `once` is never repeated blindly.
+
+**Item**:
+One member's share of a bulk action, with its own status and note.
+
+**Bulk action**:
+One action that plans changes for many members and applies them item by item.
+
+**Report**:
+The specific, final account of what an action did, delivered to the caller and stored on the action.
+
+**Ingress**:
+The single entry point for interactions and gateway events. It authorises, acknowledges and records.
+
+**Route**:
+The definition of one command, button, modal or autocomplete: its kind (`read`, `ui`, `action`), who may use it and what runs.
+
+**Port**:
+The interface the bot uses to talk to Discord. The live adapter and FakeDiscord both implement it.
+
+**FakeDiscord**:
+The small in-memory implementation of the port used by tests. It returns data the test supplied and records every call. It does not simulate Discord.
+
+**Outbound queue**:
+The prioritised queue all Discord side effects pass through. `interactive` work goes before `background` work.
+
+**Dev guild**:
+The Arbiter development Discord server. `/dev` commands exist only there.

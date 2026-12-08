@@ -1,0 +1,41 @@
+# 0004: Direct discord.js routing, no framework
+
+Status: accepted 2026-12-08. Wyatt asked for this to be judged on the first read command; AV4-09 (`/rank`) is that check.
+
+## Context
+
+v3 uses Sapphire: commands, listeners, interaction handlers, scheduled tasks and utilities are loaded from the filesystem, preconditions are named by string, and shared objects hang off a global container. Following one command means opening a dozen files. A framework is acceptable only if it makes the code easier to work in.
+
+## Decision
+
+Use discord.js directly, behind the port of [ADR 0002](0002-discord-port-and-fake.md), with one explicit route table.
+
+- Each feature folder exports its routes. `src/features/index.ts` lists every feature in one array. Nothing is discovered from the filesystem.
+- A route declares what it is, who may use it and how it runs:
+
+```ts
+export const rank = command({
+  name: "rank",
+  description: "Your rank and progress to the next one",
+  kind: "read",            // read | ui | action  (ADR 0001)
+  requires: "member",      // member | staff | eventOperator
+  reply: "ephemeral",
+  run: async (ix, app) => { ... },
+});
+
+export const browseRanks = button({ id: "rank:browse", kind: "read", requires: "member", run: ... });
+```
+
+- An `action` route names its action instead of `run`: `action: giveMerit`. The router authorises, acknowledges and records ([ADR 0001](0001-durable-actions.md)).
+- Slash command JSON for registration is generated from the same definitions. All commands are registered to the configured guild only. `/dev` commands are registered only when that guild is the dev guild, and each run checks the guild ID again ([ADR 0009](0009-config.md)).
+- Custom IDs are `feature:action[:arg…]`, at most 100 characters, parsed by `src/discord/custom-id.ts`. An unknown custom ID gets an ephemeral "This control is no longer active", which is also how v3's old buttons answer after cutover.
+- Authorisation happens once, in the router, from `requires`. `staff` means the member holds the role of any `STAFF` division; `eventOperator` means staff, Centurion (`CENT`) or Optio (`OPT`). Action handlers that act on a target re-check only target-specific rules.
+- Handlers receive `(ix, app)`. `app` is a plain object: `{ db, discord, config, clock, log, actions }`. There is no container and no decorators.
+
+A feature is one folder with at most these files: `routes.ts` (definitions and read handlers), `actions.ts` (action handlers), `policy.ts` (pure rules), `store.ts` (Drizzle queries), `view.ts` (message payloads), plus tests. No gateway, presenter, runtime or deps-factory layers.
+
+## Consequences
+
+- One file shows every command and button the bot answers.
+- The router is ours: about 200 lines to maintain, unit-tested with plain interaction objects.
+- If `/rank` shows the router getting in the way, a framework can replace `src/discord/live/` and the router without touching features, because features depend only on our types.

@@ -1,0 +1,57 @@
+# 0015: Upgrade by overlap: start the new instance, then stop the old
+
+Status: accepted 2026-12-08.
+
+## Context
+
+Wyatt wants to upgrade the bot while it is in use, including during an active event. Two instances with the same token both receive every gateway event and interaction, so each piece of work must be handled exactly once. Options considered:
+
+- **An HTTP interactions endpoint** behind a proxy, with a gateway connection only for voice and member events. Needs a public HTTPS endpoint, a proxy and a second code path for interactions.
+- **A leader lease** in Postgres with a handoff. Needs a heartbeat (statements all day, on a database billed per statement) or a session lock (not safe through a pooler), plus a handoff protocol.
+- **Overlap with no leader.** Make every piece of work safe to be attempted by two instances, then deploy by starting the new one and stopping the old.
+
+## Decision
+
+Overlap with no leader. It needs no new infrastructure, because the designs in ADRs 0001, 0007 and 0008 already make each kind of work safe when two instances try it:
+
+| Work                         | Why exactly one instance does it                                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Interactions                 | Discord accepts one acknowledgement per interaction. Ingress acknowledges before it records, so only the instance whose acknowledgement succeeded records the action. The other gets `already_acknowledged` and drops it. |
+| Reads, autocomplete, modals  | Both answer; Discord keeps the first.                                                                                                                                                                              |
+| Member joined                | Recorded with `dedupeKey = join:<userId>:<joinedAt>`; the second insert is a no-op.                                                                                                                                 |
+| Member roles changed         | May be recorded twice. Reconciliation reads current state and converges, so the second run changes nothing.                                                                                                         |
+| Actions in the queue         | Claimed by compare-and-set with a lease and `workerId` fencing. Steps are idempotent; `once` effects are recorded before they are sent.                                                                              |
+| Attendance ticks             | The tick statement's guard on `trackingLastTickAt` lets one tick per interval through, whichever instance sends it. An active event loses no observed time.                                                          |
+| One bulk run per kind        | `singletonKey` is enforced by the database.                                                                                                                                                                         |
+
+### Upgrade sequence (`deploy/deploy.sh`)
+
+1. Pull the new image.
+2. Run migrations with the new image. They are expand-only, so the old instance keeps working.
+3. Start the new container beside the old one.
+4. Wait until the new container is healthy: gateway ready, guild and voice states cached, division cache loaded, ingress on. Time out after 120 s; on timeout remove the new container and fail the deploy.
+5. Send SIGTERM to the old container (grace 45 s). It stops ingress, flushes buffers, returns its running actions to `QUEUED` and exits.
+6. The new instance picks up what the old one left. For its first 5 minutes an instance assumes an older one may still be running: it runs the claim query every 5 s and reloads the list of active events every 60 s. That window is longer than the longest overlap this script allows (120 s to become healthy plus 45 s of grace), so actions handed back at the last moment and events the old instance started during the overlap are always found. Progress keeps appearing in the same reply, because the reply token is stored on the action.
+
+Both instances are fully active for a second or two between steps 4 and 5. That is safe by the table above.
+
+### Rules this places on the code
+
+- Ingress never records an action whose acknowledgement failed.
+- An instance answers "This control is no longer active" for an unknown command or custom ID only after waiting 1.5 s, so a newer instance that knows the route can answer first.
+- A worker claims only kinds it knows, and action inputs stay backward compatible ([ADR 0001](0001-durable-actions.md)).
+- The tracker reloads the list of active events at startup, every 60 s for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together.
+- Migrations are expand-only ([ADR 0005](0005-schema-adoption.md)); CI checks them.
+- Nothing may rely on a single process for correctness ([ADR 0008](0008-postgres-locks.md)).
+- The health check is a file the bot writes when ingress turns on and removes when it turns off.
+
+### What this does not cover
+
+- A crash is not an upgrade. The supervisor restarts the container; for those seconds interactions fail in Discord, and ticks that fall in the gap are not credited (`trackedSeconds` shows it). Recovery resumes queued and in-flight actions.
+- The first production start of v4 replaces v3 and is done between events (slice 8).
+
+## Consequences
+
+- No leader, no lease heartbeat, no proxy: zero extra statements in steady state.
+- The rows of the table that Postgres decides (claims, ticks, dedupe keys, the handover on SIGTERM) are database tests with two instances on one database (AV4-82). The row Discord decides, one acknowledgement per interaction, is checked by the smoke test's upgrade drill.
+- During the overlap an interaction may be handled by either version. A release that changes what a route means must keep both meanings valid for those seconds.

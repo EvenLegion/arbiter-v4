@@ -1,0 +1,110 @@
+# Dev guild smoke test
+
+CI tests the rules and the database guarantees ([ADR 0010](../adr/0010-testing.md)). This checklist is the only end-to-end check of each command: the live adapter, permissions, rate limits and what a human sees. Run all of it in the Arbiter dev guild once bot credentials exist, and again before cutover. After that, a PR that changes a command runs that command's lines and says so. Never run it against production.
+
+Each ticket that adds a command or a port method adds its line here in the same PR.
+
+## Before you start
+
+- [ ] A bot application for the dev guild, with the **Server Members** privileged intent enabled. Gateway intents used: Guilds, GuildMembers, GuildVoiceStates.
+- [ ] The bot is invited with scopes `bot` and `applications.commands` and these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Manage Threads, Embed Links, Attach Files, Read Message History, Mention Everyone (to ping the event role), Manage Roles, Manage Nicknames, Manage Channels.
+- [ ] The bot's role sits above every badge, divider, division and `Medal:` role.
+- [ ] The guild has: a welcome channel, a requests channel (forum or text), an event tracking channel, an event ping channel and role, at least three voice channels, roles for the divisions in `db/seed/dev-guild.ts`, at least three badge roles and one `Medal: Test` role.
+- [ ] `db/seed/dev-guild.ts` holds the dev guild's real role IDs, and `./dev reset` has been run since.
+- [ ] `.env` has `DISCORD_TOKEN`, `DISCORD_GUILD_ID`, `DEV_GUILD_ID` (the same value) and the channel and role IDs from `.env.example`.
+- [ ] Three human test accounts besides the bot: one staff, one Centurion, one plain Legionnaire. One of them has DMs from server members turned off.
+- [ ] `./dev` starts, logs "ingress on", and the slash commands appear in the guild.
+
+Record the version (`git rev-parse --short HEAD`) and the date in the sign-off table at the end.
+
+## Commands
+
+Mark each line pass or fail. On a failure, copy the action ID from `/staff actions list`.
+
+### Ranks and merits
+
+- [ ] `/rank` as a member with no awards: unranked, progress to Ferrum I, visible only to the caller.
+- [ ] `/rank` as a member with awards: badge emoji renders, total and progress are right.
+- [ ] **Browse ranks**: pages turn; counts add up to the server's human member count.
+- [ ] `/merits`: own history, five per page, paging works. `/merits member:` as a non-staff member is refused.
+- [ ] `/staff merits give` to a member: the reply appears within 3 s, then becomes "+N to @member (total T)". The member receives the DM. The badge role changes when a floor is crossed, and the DM mentions the new badge.
+- [ ] `/staff merits give` to the account with DMs off: the award is saved and the report says the DM was not delivered.
+- [ ] `/staff merits give` with a demerit that drops a tier: the badge role is swapped down.
+- [ ] Type autocomplete lists only manually awardable types; event autocomplete lists events from the last 5 days.
+- [ ] `/staff rank sync` (preview): counts, histogram and CSV; no role changes. With `apply`: only members needing a change are touched; a second run reports nothing to do.
+- [ ] `/staff division breakdown`: table renders in Discord's width on desktop and mobile.
+
+### Events
+
+- [ ] `/event setup` while in a voice channel: thread created in the tracking channel, summary posted in the thread and in the voice channel's chat, voice channel renamed, reply stays.
+- [ ] `/event setup` again from the same voice channel: refused, naming the event that holds it.
+- [ ] `/event setup` while not in voice: refused with a clear message.
+- [ ] **Cancel** on a draft: summary shows cancelled, the channel can be reserved again.
+- [ ] **Start**: summary shows active; a timeline line appears.
+- [ ] Sit in the channel with two accounts for five minutes; move one to another channel and back. After **End**, attendance matches a stopwatch to within one minute per member.
+- [ ] `/event add-channel`: the autocomplete offers unreserved voice channels, newest first; the child channel is renamed when asked; notices appear in the thread, the child and the parent. Members in the child channel accrue attendance.
+- [ ] **Event Ping**: one message in the ping channel mentioning only the ping role; the button is disabled afterwards; a second press says "already sent".
+- [ ] **End**: channel renamed to "Post Event Hangout", feedback message posted when the form URL is set, review message posted with defaults at the 50% rule.
+- [ ] Review: paging works; decision buttons set the shown state; two reviewers clicking at once end in one consistent state.
+- [ ] **Submit With Merits**: attendees with `MERIT` and the host receive awards; promotion DMs go only to members who crossed a floor; badge roles update; the review and summary show finalized. A second press is refused.
+- [ ] **Submit Without Merits** on another event: no awards, messages show finalized.
+- [ ] `/staff medals give medal: member:`: role added, DM received.
+- [ ] `/staff medals give medal: event:`: preview shows the count; **Confirm** gives the role to each eligible attendee; progress updates in place; a second run reports nothing to give.
+
+### Membership and names
+
+- [ ] A test account joins: one welcome message with working channel links; a returning member with awards gets their badge role back.
+- [ ] `/staff member accept member: name:`: base nickname stored, Initiate role added, nickname becomes `INT | name` (or the seeded prefix).
+- [ ] Add and remove a division role by hand in Discord: the nickname prefix follows within a few seconds, and `/staff actions list` shows one `member.roles-changed` per change, none for the bot's own edits.
+- [ ] `/staff division post-selector`: the message appears; a Legionnaire can pick Navy, switch to Marines, and leave; a non-Legionnaire is refused.
+- [ ] `/staff division add` and `remove`: role and nickname change, and stay changed after the next role event.
+- [ ] `/staff nickname set`: nickname updates, including for a staff member.
+- [ ] `/staff nickname sync` (preview) lists a hand-edited nickname as a change; `apply` fixes it.
+- [ ] `/ticket name_change`: thread created in the requests channel with reviewer pings and three buttons. A second request while one is pending is refused with a link.
+- [ ] **Edit Name** opens a modal and updates the embed. **Approve** changes the nickname, edits the embed, notifies the requester and archives the thread. **Deny** on another request leaves the nickname alone.
+- [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run for the same pair moves nothing and copies only roles that are still missing. A run naming a different new account is refused as already merged.
+- [ ] `/dev members sync` and `/dev nickname transform`: preview, then apply. Confirm in the Discord client that `/dev` commands are present here.
+- [ ] `/staff actions list`, `show` and `cancel` work on the runs above.
+
+## Failure drills
+
+These are the reason v4 exists. Do not skip them.
+
+- [ ] **Crash during a bulk run.** Start `/staff rank sync apply` or an event medal run over at least 20 members. Kill the process (`kill -9`) halfway. Start it again. The run resumes without being asked, the same reply keeps updating, no member gets a second DM, and the report names anyone whose DM "may not have been delivered".
+- [ ] **Missing permission.** Move a badge role above the bot's role, then give a merit that should grant it. The award is saved; the report says the role was not updated and why. Move the role back, run `/staff rank sync member:`; the role is fixed.
+- [ ] **Nickname the bot cannot set.** Accept or rename a member ranked above the bot. The stored name changes; the report says the Discord nickname did not.
+- [ ] **DMs closed.** Covered above; confirm the action ends `PARTIAL`, not `FAILED`.
+- [ ] **Restart during an active event.** Stop the bot for three minutes mid-event and start it. Tracking resumes on its own; after **End**, nobody is credited for the gap and the review shows tracked time about three minutes short.
+- [ ] **Upgrade during an active event.** With the bot running in Docker, run `deploy/deploy.sh` against the local Docker host with a newer image while an event is active and while clicking a review button every few seconds. No click fails or is handled twice, no tick is lost, a bulk run started before the upgrade finishes after it, and only one container is left.
+- [ ] **Rate limits.** Run a bulk action over 50 or more members while another account uses `/rank` repeatedly. `/rank` answers at once throughout. The log shows no 429 from an interactive call and no "invalid request" warning.
+- [ ] **Channel rename limit.** Rename the same voice channel three times in ten minutes through `/event add-channel` or setup and cancel. The third rename is delayed, the rest of the action completes at once, and the rename lands later.
+- [ ] **Expired reply.** Run a bulk action long enough to pass 15 minutes (or lower the constant in a dev build). The reply gets a notice before expiry and the final report arrives by DM and in `/staff actions show`.
+- [ ] **Old controls.** Press a button on a message posted by a previous build whose custom ID no longer exists. The answer is "This control is no longer active."
+- [ ] **Same button, two people.** Two reviewers press **Submit With Merits** within a second. One finalization, one set of awards.
+
+## Port coverage
+
+Every method of the live adapter must be exercised by at least one line above. Tick when seen working against Discord.
+
+| Port method                         | Exercised by                                   |
+| ----------------------------------- | ---------------------------------------------- |
+| `getMember`, `listMembers`          | `/staff merits give`, `/staff rank sync`       |
+| `listRoles`                         | `/staff medals give` autocomplete, role checks |
+| `addRole`, `removeRole`             | badge swap, division selector                  |
+| `setNickname`                       | `/staff nickname set`                          |
+| `listVoiceChannels`, `voiceMembers` | `/event add-channel`, attendance               |
+| `renameChannel`                     | `/event setup`, **End**                        |
+| `createThread`, `findThread`        | `/event setup`, `/ticket name_change`          |
+| `archiveThread`                     | name change **Approve**                        |
+| `sendMessage`, `editMessage`        | event summary, review message                  |
+| `sendDm`                            | merit DM, medal DM                             |
+| `editReply`, `followUp`             | every action's report                          |
+| inbound: interactions               | every command, button, modal, autocomplete     |
+| inbound: member joined              | the join test                                  |
+| inbound: member roles changed       | the manual role change test                    |
+
+## Sign-off
+
+| Date | Version | Run by | Commands | Failure drills | Notes |
+| ---- | ------- | ------ | -------- | -------------- | ----- |
+|      |         |        |          |                |       |
