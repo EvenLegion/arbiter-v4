@@ -104,7 +104,7 @@ const plan = await ctx.step("plan", () => planBadgeChanges(ctx.db, ctx.discord))
 await ctx.forEachItem(plan, async (item) => applyBadge(ctx, item));                 // one ActionItem per member
 ```
 
-- Each member is one `ActionItem` row with a status (`PENDING`, `STARTED`, `DONE`, `WARNED`, `FAILED`, `SKIPPED`) and a note. Members who already match the plan get no item and cost nothing.
+- Each member is one `ActionItem` row with a status (`PENDING`, `STARTED`, `DONE`, `WARNED`, `FAILED`, `SKIPPED`) and a note. Members who already match the plan get no item and cost nothing. An item whose work throws `ItemWarning(note)` ends `WARNED` with that note and is not retried (a member who left after their award was saved); a `WARNED` item neither counts toward nor breaks the five identical failures.
 - Items are independent: one member's failure never stops the rest. A transient failure is retried in a later pass.
 - If the first 5 items fail with the same permanent error, the fan-out stops and reports that error instead of failing 100 times.
 - A preflight step checks what can be checked up front (the bot can manage the role, the channel exists).

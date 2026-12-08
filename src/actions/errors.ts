@@ -8,6 +8,10 @@ export class RetryLater extends Error {
   override readonly name = "RetryLater";
 }
 
+export class ItemWarning extends Error {
+  override readonly name = "ItemWarning";
+}
+
 export type Classified =
   | { readonly kind: "user"; readonly message: string }
   | { readonly kind: "permanent"; readonly discord: DiscordErrorKind }

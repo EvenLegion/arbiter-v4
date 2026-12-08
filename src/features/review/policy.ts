@@ -1,4 +1,7 @@
 import type { eventReviewDecisionKind } from "../../db/schema/index.ts";
+import type { Member } from "../../discord/port.ts";
+import { planBadge, type BadgeRoles } from "../badges/policy.ts";
+import { promotion } from "../rank/policy.ts";
 
 export type Decision = (typeof eventReviewDecisionKind.enumValues)[number];
 
@@ -41,3 +44,54 @@ export function defaultDecision(
 }
 
 export const REVIEW_PAGE_SIZE = 10;
+
+export interface AwardedMember {
+  readonly discordUserId: string;
+  readonly points: number;
+}
+
+export interface PromotionItem {
+  readonly key: string;
+  readonly label: string;
+  readonly total: number;
+}
+
+export type BadgeItem = PromotionItem & { roleIds: string[]; left: boolean };
+
+export interface AwardedPlan {
+  readonly badges: BadgeItem[];
+  readonly dms: PromotionItem[];
+}
+
+export function planAwarded(
+  roles: BadgeRoles,
+  awarded: readonly AwardedMember[],
+  members: readonly Member[],
+  totals: ReadonlyMap<string, number>,
+): AwardedPlan {
+  const byId = new Map(members.map((member) => [member.userId, member]));
+  const badgeRoleIds = new Set([
+    ...roles.roleIds.values(),
+    ...(roles.dividerRoleId === null ? [] : [roles.dividerRoleId]),
+  ]);
+  const badges: BadgeItem[] = [];
+  const dms: PromotionItem[] = [];
+  for (const { discordUserId: key, points } of awarded) {
+    const label = `<@${key}>`;
+    const member = byId.get(key);
+    if (member === undefined) {
+      badges.push({ key, label, total: 0, roleIds: [], left: true });
+      continue;
+    }
+    if (member.isBot) continue;
+    const total = totals.get(key) ?? 0;
+    if (planBadge(roles, total, member.roleIds).kind === "change") {
+      const roleIds = member.roleIds.filter((id) => badgeRoleIds.has(id));
+      badges.push({ key, label, total, roleIds, left: false });
+    }
+    if (promotion(total - points, total) !== null) {
+      dms.push({ key, label, total });
+    }
+  }
+  return { badges, dms };
+}

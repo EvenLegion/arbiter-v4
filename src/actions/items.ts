@@ -5,6 +5,7 @@ import type { Log } from "../log.ts";
 import {
   BACKOFF_MS,
   classify,
+  ItemWarning,
   MAX_ATTEMPTS,
   type Classified,
 } from "./errors.ts";
@@ -145,6 +146,10 @@ export async function fanOut<T extends Item>(
       set({ ...prior, status: "DONE", note: null });
       return undefined;
     } catch (error) {
+      if (error instanceof ItemWarning) {
+        set({ ...prior, status: "WARNED", note: error.message });
+        return undefined;
+      }
       const classified = classify(error);
       if (classified.kind === "rate_limited") {
         set({ ...prior, status: "PENDING" });

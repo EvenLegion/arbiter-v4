@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { defaultDecision } from "./policy.ts";
+import { buildMember } from "../../testing/fixtures.ts";
+import { TIERS } from "../rank/policy.ts";
+import { defaultDecision, planAwarded } from "./policy.ts";
 
 const hour = { actualSeconds: 3600, expectedMinutes: 60 };
 
@@ -24,4 +26,45 @@ test("zero duration is NO_MERIT", () => {
   const empty = { actualSeconds: 0, expectedMinutes: 60 };
   expect(defaultDecision(0, empty)).toBe("NO_MERIT");
   expect(defaultDecision(600, empty)).toBe("NO_MERIT");
+});
+
+test("planAwarded warns for a member who left, skips bots, and DMs only a member whose badge tier rose", () => {
+  const ferrum = "1001";
+  const roles = {
+    roleIds: new Map([[TIERS[0]!.tier, ferrum]]),
+    dividerRoleId: null,
+  };
+  const promoted = buildMember();
+  const settled = buildMember({ roleIds: [ferrum] });
+  const bot = buildMember({ isBot: true });
+  const left = buildMember();
+  const awarded = [promoted, settled, bot, left].map((m) => ({
+    discordUserId: m.userId,
+    points: 1,
+  }));
+  const totals = new Map([
+    [promoted.userId, 1],
+    [settled.userId, 7],
+    [bot.userId, 1],
+  ]);
+  const plan = planAwarded(roles, awarded, [promoted, settled, bot], totals);
+  expect(plan.badges).toEqual([
+    {
+      key: promoted.userId,
+      label: `<@${promoted.userId}>`,
+      total: 1,
+      roleIds: [],
+      left: false,
+    },
+    {
+      key: left.userId,
+      label: `<@${left.userId}>`,
+      total: 0,
+      roleIds: [],
+      left: true,
+    },
+  ]);
+  expect(plan.dms).toEqual([
+    { key: promoted.userId, label: `<@${promoted.userId}>`, total: 1 },
+  ]);
 });

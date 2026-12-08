@@ -22,6 +22,7 @@ import { nicknameRoutes } from "./nicknames/routes.ts";
 import { rankRoutes } from "./rank/routes.ts";
 import { replaceMember } from "./replacement/actions.ts";
 import { reviewDecide, reviewReady } from "./review/actions.ts";
+import { eventFinalize } from "./review/finalize.ts";
 import { reviewRoutes } from "./review/routes.ts";
 import { replacementRoutes } from "./replacement/routes.ts";
 
@@ -53,6 +54,7 @@ export const actions: readonly ActionDefinition[] = [
   ...eventActions,
   reviewReady,
   reviewDecide,
+  eventFinalize,
   cancelAction,
   pruneAction,
   replaceMember,

@@ -2,6 +2,7 @@ import { UserError } from "../../actions/errors.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { button, type Route } from "../../discord/routes.ts";
 import { reviewDecide } from "./actions.ts";
+import { eventFinalize } from "./finalize.ts";
 import { loadReview } from "./store.ts";
 import { reviewView } from "./view.ts";
 
@@ -28,4 +29,11 @@ const decide = button({
   action: reviewDecide,
 });
 
-export const reviewRoutes: readonly Route[] = [page, decide];
+const submit = button({
+  id: "review:submit",
+  requires: "eventOperator",
+  kind: "action",
+  action: eventFinalize,
+});
+
+export const reviewRoutes: readonly Route[] = [page, decide, submit];
