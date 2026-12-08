@@ -1,6 +1,7 @@
+import type { Db } from "../db/client.ts";
 import { deliverReport, progressReporter, reportTargets } from "./delivery.ts";
 import { classify, retry } from "./errors.ts";
-import { hasItems } from "./item-store.ts";
+import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
 import { buildReport, failureMessage, renderReport } from "./report.ts";
 import {
@@ -18,7 +19,13 @@ import {
   type Services,
   type Steps,
 } from "./steps.ts";
-import { recordDelivery, transition, type ActionRow } from "./store.ts";
+import {
+  recordDelivery,
+  transition,
+  type ActionRow,
+  type Tx,
+} from "./store.ts";
+import { unfinishedFanOuts } from "./unfinished.ts";
 
 export const CANCELLED = "Cancelled with `/staff actions cancel`.";
 
@@ -52,25 +59,40 @@ async function finish(
   const { services, workerId } = execution;
   const { status } = end;
   const headline = end.headline;
-  const report = buildReport({ status, headline, steps: progress.report });
+  const unfinished =
+    status === "FAILED"
+      ? await unfinishedFanOuts(services.db, row.id, progress.report)
+      : { steps: {}, settle: [] };
+  const steps = { ...progress.report, ...unfinished.steps };
+  const report = buildReport({ status, headline, steps });
   const message = renderReport(report);
-  const targets = reportTargets(row, status, services.clock.now());
+  const now = services.clock.now();
+  const targets = reportTargets(row, status, now);
   const planned = targets[0] ?? null;
-  const ended = await transition(services.db, {
-    id: row.id,
-    from: "RUNNING",
-    to: status,
-    fence: { workerId, attempts: row.attempts },
-    set: {
-      ...written(progress),
-      ...failure,
-      report,
-      reportDeliveredVia: planned,
-      finishedAt: services.clock.now(),
-      leaseUntil: null,
-      replyToken: null,
-    },
-  });
+  const close = (db: Db | Tx) =>
+    transition(db, {
+      id: row.id,
+      from: "RUNNING",
+      to: status,
+      fence: { workerId, attempts: row.attempts },
+      set: {
+        ...written(progress),
+        ...failure,
+        report,
+        reportDeliveredVia: planned,
+        finishedAt: now,
+        leaseUntil: null,
+        replyToken: null,
+      },
+    });
+  const ended =
+    unfinished.settle.length === 0
+      ? await close(services.db)
+      : await services.db.transaction(async (tx) => {
+          const done = await close(tx);
+          if (done) await writeItems(tx, row.id, unfinished.settle, now);
+          return done;
+        });
   const ref = `A-${row.id}`;
   if (!ended) {
     services.log.warn({ ref }, "Lease lost before the action ended");

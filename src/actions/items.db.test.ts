@@ -14,6 +14,7 @@ import { CANCELLED } from "./execute.ts";
 import { FLUSH_RESULTS } from "./items.ts";
 import { MAY_NOT_HAVE_BEEN_DELIVERED } from "./report.ts";
 import { defineAction } from "./steps.ts";
+import { UNFINISHED } from "./unfinished.ts";
 import { LEASE_MS, requestCancel } from "./store.ts";
 
 const hooks = {
@@ -205,6 +206,38 @@ test("a crash mid-run resumes without redoing finished items, and pre-marked DMs
     problems: planOf(75)
       .slice(50)
       .map((m) => ({ label: m.label, note: MAY_NOT_HAVE_BEEN_DELIVERED })),
+  });
+});
+
+test("an action that runs out of attempts mid fan-out reports and settles the items it reached", async () => {
+  const crashed = await instance();
+  const { arrived } = hold(member(60).key);
+  const row = await submit(crashed, dms.kind, { count: 100 });
+  await arrived;
+  await database.db
+    .update(action)
+    .set({ maxAttempts: 1 })
+    .where(eq(action.id, row.id));
+
+  hooks.item = () => Promise.resolve();
+  const next = await instance(LEASE_MS + 1);
+  await next.app.actions.drain();
+
+  expect(next.discord.calls).toEqual([]);
+  expect(await itemCounts(row.id)).toEqual({
+    DONE: 50,
+    WARNED: 25,
+    SKIPPED: 25,
+  });
+  expect(await load(row.id)).toMatchObject({
+    status: "FAILED",
+    report: {
+      lines: [
+        "plan: done.",
+        `dms: 50 of 100 done, 25 ${MAY_NOT_HAVE_BEEN_DELIVERED}, 25 skipped.`,
+        `Stopped: ${UNFINISHED}`,
+      ],
+    },
   });
 });
 
