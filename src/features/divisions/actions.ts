@@ -61,7 +61,7 @@ async function editRoles(
   edits: readonly RoleEdit[],
   reason: (edit: RoleEdit) => string,
 ): Promise<void> {
-  for (const edit of edits) {
+  for (const [index, edit] of edits.entries()) {
     const { roleId } = edit;
     await ctx.step(
       `${edit.edit}:${roleId}`,
@@ -74,6 +74,7 @@ async function editRoles(
           edit.edit === "add"
             ? `Division role <@&${roleId}> added`
             : `Division role <@&${roleId}> removed`,
+        required: index === 0,
       },
     );
   }

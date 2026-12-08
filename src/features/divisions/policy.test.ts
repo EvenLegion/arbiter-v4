@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import {
   BREAKDOWN_COLUMNS,
   divisionBreakdown,
+  divisionChoices,
+  findDivision,
   heldDivisionRoles,
   LEAVE,
   planMemberships,
@@ -131,5 +133,59 @@ describe("planSelection", () => {
     ["a division that is not selectable is unknown", "LGN", "NVY-L", "unknown"],
   ])("%s", (_name, held, target, expected) => {
     expect(plan(held, target)).toBe(expected);
+  });
+});
+
+const named = (code: string, name: string) => ({
+  code,
+  name,
+  kind: "SPECIAL" as const,
+  discordRoleId: null,
+});
+
+describe("division lookup", () => {
+  const divisions = [
+    named("NVY", "Navy"),
+    named("NVY-L", "Navy Lancearius"),
+    named("SEC", "Security"),
+    named("CMDN", "Navy Commander"),
+    named("TECH", "Tech Dept"),
+    named("TECHDEPT", "Tech Department"),
+  ];
+
+  test.each([
+    ["a code, in any case and with spaces", "  nvy-l ", "NVY-L"],
+    ["a name", "navy commander", "CMDN"],
+    ["the autocomplete label", "Tech Dept (TECH)", "TECH"],
+    ["a code before another division's name", "tech", "TECH"],
+    ["nothing for blank input", "  ", undefined],
+    ["nothing for a partial name", "Nav", undefined],
+  ])("findDivision matches %s", (_name, value, code) => {
+    expect(findDivision(divisions, value)?.code).toBe(code);
+  });
+
+  test("autocomplete puts name prefixes first, then code prefixes, then by name", () => {
+    const values = (query: string) =>
+      divisionChoices(divisions, query).map((c) => c.value);
+    expect(values("nav")).toEqual(["NVY", "CMDN", "NVY-L"]);
+    expect(values("")).toEqual([
+      "NVY",
+      "CMDN",
+      "NVY-L",
+      "SEC",
+      "TECHDEPT",
+      "TECH",
+    ]);
+    expect(values("nvy")).toEqual(["NVY", "NVY-L"]);
+    expect(divisionChoices(divisions, "sec")).toEqual([
+      { name: "Security (SEC)", value: "SEC" },
+    ]);
+  });
+
+  test("autocomplete returns at most 25 choices", () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      named(`D${String(i).padStart(2, "0")}`, `Division ${i}`),
+    );
+    expect(divisionChoices(many, "div")).toHaveLength(25);
   });
 });
