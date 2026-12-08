@@ -2,6 +2,8 @@ import type { ActionDefinition } from "../actions/steps.ts";
 import { group, type Route } from "../discord/routes.ts";
 import { cancelAction, pruneAction } from "./admin/actions.ts";
 import { adminRoutes } from "./admin/routes.ts";
+import { devActions } from "./dev/actions.ts";
+import { devRoutes } from "./dev/routes.ts";
 import { divisionActions } from "./divisions/actions.ts";
 import { divisionRoutes } from "./divisions/routes.ts";
 import { eventActions, eventRoutes } from "./events/routes.ts";
@@ -32,6 +34,7 @@ export const routes: readonly Route[] = [
   ...eventRoutes,
   ...adminRoutes,
   ...replacementRoutes,
+  ...devRoutes,
 ];
 
 export const actions: readonly ActionDefinition[] = [
@@ -46,4 +49,5 @@ export const actions: readonly ActionDefinition[] = [
   replaceMember,
   ...divisionActions,
   ...rankActions,
+  ...devActions,
 ];

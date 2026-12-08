@@ -155,9 +155,10 @@ const planResult = z.object({
 
 export const CONFIRM_ROUNDS = 3;
 
-async function confirmNicknames(
+export async function confirmNicknames(
   ctx: ActionContext,
   items: readonly { readonly key: string; readonly nickname: string }[],
+  reason: string,
 ): Promise<void> {
   let written = new Map(items.map((item) => [item.key, item.nickname]));
   for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
@@ -165,7 +166,7 @@ async function confirmNicknames(
     const stale = staleNicknames(users, written);
     if (stale.size === 0) return;
     for (const [userId, nickname] of stale) {
-      await ctx.discord.setNickname(userId, nickname, SYNC_REASON);
+      await ctx.discord.setNickname(userId, nickname, reason);
     }
     written = stale;
   }
@@ -209,10 +210,14 @@ export const syncNicknames = defineAction({
       );
       const failed = new Set(summary.problems.map((problem) => problem.key));
       const written = plan.items.filter((item) => !failed.has(item.key));
-      await ctx.step("confirm", () => confirmNicknames(ctx, written), {
-        label: "Confirm (if not done, run the sync again)",
-        required: false,
-      });
+      await ctx.step(
+        "confirm",
+        () => confirmNicknames(ctx, written, SYNC_REASON),
+        {
+          label: "Confirm (if not done, run the sync again)",
+          required: false,
+        },
+      );
     }
     return syncFinished(plan.counts);
   },

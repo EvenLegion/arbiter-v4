@@ -208,6 +208,13 @@ const isDev = (route: Route) =>
   (route.type === "command" || route.type === "group") &&
   route.name.split(" ")[0] === "dev";
 
+export const devAllowed = (
+  route: Route,
+  guildId: string | null,
+  devGuildId: string | undefined,
+): boolean =>
+  !isDev(route) || (devGuildId !== undefined && guildId === devGuildId);
+
 export function guildCommands(
   routes: readonly Route[],
   guilds: { readonly guildId: string; readonly devGuildId: string | undefined },
