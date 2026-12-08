@@ -24,6 +24,21 @@ Overlap with no leader. It needs no new infrastructure, because the designs in A
 | Attendance ticks             | The tick statement's guard on `trackingLastTickAt` lets one tick per interval through, whichever instance sends it. An active event loses no observed time.                                                          |
 | One bulk run per kind        | `singletonKey` is enforced by the database.                                                                                                                                                                         |
 
+### Where each row is proved
+
+| Work                        | Test                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Interactions                | The upgrade drill on the [smoke checklist](../plan/dev-guild-smoke-test.md), the only check of one acknowledgement per interaction. `src/discord/router.test.ts`: "acknowledges an action route before recording it", "records nothing when the acknowledgement fails". `src/actions/worker.db.test.ts`: "recording the same interaction twice stores one action". |
+| Reads, autocomplete, modals | The upgrade drill. `src/discord/router.test.ts`: "answers an unknown custom ID after 1.5 s".                                                                                                                                                                                                                                                                 |
+| Member joined               | `src/overlap.db.test.ts`: "a member join recorded by both instances stores one action and sends one welcome".                                                                                                                                                                                                                                                 |
+| Member roles changed        | `src/features/divisions/reconcile.db.test.ts`: "a reconcile is one transaction of multi-row statements, and a second changes nothing".                                                                                                                                                                                                                         |
+| Actions in the queue        | `src/actions/worker.db.test.ts`: "two claimers on one database never claim the same action", "an expired lease is reclaimed with attempts + 1, fencing out the earlier run, and an unknown kind is never claimed". `src/actions/items.db.test.ts`: "a crash mid-run resumes without redoing finished items, and pre-marked DMs become WARNED". `src/actions/steps.db.test.ts`: "an interrupted once step becomes unknown, is not repeated, and the report says so". |
+| Attendance ticks            | `src/features/events/tick.db.test.ts`: "a second tick in the same interval credits nothing, whichever instance sends it". `src/overlap.db.test.ts`: "with both instances ticking an active event while one starts and the other stops, every interval is credited once", "an event started by the first instance after the second loaded its list is ticked by the second once the first stops, with no interval lost". |
+| One bulk run per kind       | `src/actions/items.db.test.ts`: "a second launch with the same singletonKey is refused until the first has ended".                                                                                                                                                                                                                                            |
+| The handover on SIGTERM     | `src/actions/worker.db.test.ts`: "stop() returns running actions to QUEUED with no attempt counted". `src/overlap.db.test.ts`: "a bulk action claimed by the first instance is handed back when it stops and finished by the second, each item done once".                                                                                                    |
+
+The tests in `src/overlap.db.test.ts` start two apps with `createTestApp()` on one database, each with its own FakeDiscord and clock where the test needs to tell them apart, and call the tracker's checks and reloads at the periods its timers use (D310). `src/startup-window.db.test.ts` runs those timers on fake time: it proves the startup window's claim and reload periods, and that the window outlasts the overlap `deploy.sh` allows.
+
 ### Upgrade sequence (`deploy/deploy.sh`)
 
 1. Pull the new image.
@@ -31,7 +46,7 @@ Overlap with no leader. It needs no new infrastructure, because the designs in A
 3. Start the new container beside the old one.
 4. Wait until the new container is healthy: gateway ready, guild and voice states cached, division cache loaded, ingress on. Time out after 120 s; on timeout remove the new container and fail the deploy.
 5. Send SIGTERM to the old container (grace 45 s). It stops ingress, flushes buffers, returns its running actions to `QUEUED` and exits.
-6. The new instance picks up what the old one left. For its first 5 minutes an instance assumes an older one may still be running: it runs the claim query every 5 s and reloads the list of active events every 60 s. That window is longer than the longest overlap this script allows (120 s to become healthy plus 45 s of grace), so actions handed back at the last moment and events the old instance started during the overlap are always found. Progress keeps appearing in the same reply, because the reply token is stored on the action.
+6. The new instance picks up what the old one left. For its first 5 minutes an instance assumes an older one may still be running: it runs the claim query every 5 s and reloads the list of active events every 60 s, or every tracking interval if that is shorter (D311). That window is longer than the longest overlap this script allows (120 s to become healthy plus 45 s of grace), so actions handed back at the last moment and events the old instance started during the overlap are always found. Progress keeps appearing in the same reply, because the reply token is stored on the action.
 
 Both instances are fully active for a second or two between steps 4 and 5. That is safe by the table above.
 
@@ -40,7 +55,7 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 - Ingress never records an action whose acknowledgement failed.
 - An instance answers "This control is no longer active" for an unknown command or custom ID only after waiting 1.5 s, so a newer instance that knows the route can answer first.
 - A worker claims only kinds it knows, and action inputs stay backward compatible ([ADR 0001](0001-durable-actions.md)).
-- The tracker reloads the list of active events at startup, every 60 s for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together.
+- The tracker reloads the list of active events at startup, every 60 s (or every tracking interval, if shorter) for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together. `src/startup-window.db.test.ts` reads `deploy.sh` and fails when they drift apart.
 - Migrations are expand-only ([ADR 0005](0005-schema-adoption.md)); CI checks them.
 - Nothing may rely on a single process for correctness ([ADR 0008](0008-postgres-locks.md)).
 - The health check is a file the bot writes when ingress turns on and removes when it turns off.
@@ -49,6 +64,16 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 
 - A crash is not an upgrade. The supervisor restarts the container; for those seconds interactions fail in Discord, and ticks that fall in the gap are not credited (`trackedSeconds` shows it). Recovery resumes queued and in-flight actions.
 - The first production start of v4 replaces v3 and is done between events (slice 8).
+
+### Accepted during the overlap
+
+These can happen only while two instances run, or because the overlap did not end as planned. None changes stored data wrongly, and none is fixed here:
+
+- A requeue's interim reply edit is not fenced (D270). If the other instance picks up the action and ends it before that edit lands, the interim text can replace the report in the reply. The report is still stored and shown by `/staff actions show`.
+- Each instance ranks its claim by the interactive kinds it knows (D230). A kind the release adds or reprioritises is ranked by each version's own rule, and a kind only the new version knows waits for it, so a command may wait behind background work for those seconds. Nothing runs twice or is lost.
+- The new instance registers its slash commands before it is healthy (`src/main.ts`). If the deploy then fails and the new container is removed, the old version is left answering a command only the new version defines with "This control is no longer active", until a deploy succeeds. AV4-83 moves registration after health.
+- If the old slot fails to stop (`deploy.sh` reports it and exits), the overlap has no end. After its first 5 minutes the new instance reloads active events only every 15 minutes, so an event the old instance starts after that is ticked only by the old one, and if the old one then dies, up to 15 minutes of ticks are lost. AV4-84 alerts when the old slot outlives the overlap.
+- The outbound queue's caps, background pacing and 429 pause ([ADR 0003](0003-outbound-queue-and-rate-limits.md)) are per process, so during the overlap the two instances together may send up to twice the rate. That is acceptable for seconds: discord.js in each process still waits out every 429 Discord returns, and Discord stays the authority on limits.
 
 ## Consequences
 
