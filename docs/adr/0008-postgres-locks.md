@@ -24,7 +24,7 @@ Rules:
 - Keep transactions short: no Discord call inside a transaction.
 - A review decision button carries its target (`MERIT` or `NO_MERIT`); it sets, it does not flip. A double click or two reviewers therefore converge.
 - Setting a decision checks the event state under the row lock; after finalization it changes nothing and reports that the review is closed.
-- The event ping takes the row lock, checks `ACTIVE` and `eventPingSentAt IS NULL`, sends as a `once` step with a deterministic nonce, then stores the receipt.
+- The event ping is claimed on the event before anything is sent. One short transaction takes the row lock, checks `ACTIVE` and `eventPingSentAt IS NULL`, sets `eventPingSentAt` and commits. Only then is the message sent, as a `once` step with a deterministic nonce. The claim belongs to the event, not to the action, so a second button press or a second action finds it and reports "already sent". If the send's outcome is unknown, the claim stays and the operator is told to check the channel: a missed ping is better than a second one. Only a send that Discord definitely refused releases the claim, by compare-and-set on the claimed time.
 
 ## Consequences
 

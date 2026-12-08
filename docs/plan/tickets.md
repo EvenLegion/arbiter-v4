@@ -296,10 +296,11 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-33 Event ping
 
-**Scope.** The **Event Ping** button on an active event's summary, disabled once sent. Action `event.ping` as [ADR 0008](../adr/0008-postgres-locks.md): the message goes to the ping channel, mentions only the ping role, and uses nonce `event-ping-<id>`; an audit line goes to the thread. A second press reports "already sent".
+**Scope.** The **Event Ping** button on an active event's summary, disabled once sent. Action `event.ping` as [ADR 0008](../adr/0008-postgres-locks.md): claim the ping on the event (`eventPingSentAt`) in its own transaction, then send. The message goes to the ping channel, mentions only the ping role, and uses nonce `event-ping-<id>`; an audit line goes to the thread. A second press reports "already sent". An unknown outcome keeps the claim; a definite refusal releases it.
 
 **Tests.**
-- db: the ping is claimed once; a second claim and a claim on an ended event are refused.
+- db: the ping is claimed once; a second claim, from the same or another action, and a claim on an ended event are refused. Releasing works only for the claim that was made.
+- unit: a refused send releases the claim; an unknown outcome does not.
 - unit: the message's allowed mentions name only the ping role, whatever the event is called.
 
 **v3.** `src/lib/services/event-ping/eventPingService.ts`.
