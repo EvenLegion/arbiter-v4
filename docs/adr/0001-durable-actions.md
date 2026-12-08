@@ -109,7 +109,7 @@ await ctx.forEachItem(plan, async (item) => applyBadge(ctx, item));             
 - A preflight step checks what can be checked up front (the bot can manage the role, the channel exists).
 - `singletonKey` (unique among `QUEUED` and `RUNNING` actions) stops a second copy of the same bulk run; the second caller is told who started the first and when.
 - The worker runs up to 4 actions at once and at most 1 bulk action, so a bulk run never blocks interactive ones. Their Discord calls are ordered by [ADR 0003](0003-outbound-queue-and-rate-limits.md).
-- The claim takes interactive-priority kinds before background-priority ones (member events, bulk runs), then `runAt` order, in the same one statement, so a command never waits behind a burst of role events. Background actions run whenever no interactive one is waiting.
+- The claim takes interactive-priority kinds before background-priority ones (member events, bulk runs), then `runAt` order, in the same one statement, so a command never waits behind queued role events. Background actions run whenever no interactive one is waiting.
 
 ### Statement budget
 

@@ -267,4 +267,17 @@ test("with background actions queued ahead of an interactive one and one free sl
     bulkFree: 0,
   });
   expect(next?.id).toBe(older!.id);
+
+  await insert("member.event", 11);
+  const urgentBulk = await insert("urgent.bulk", 12);
+  const [bulk] = await claimActions(db, {
+    workerId: "first",
+    now: at(20),
+    kinds: ["member.event"],
+    bulkKinds: ["urgent.bulk"],
+    interactiveKinds: ["urgent.bulk"],
+    free: 1,
+    bulkFree: 1,
+  });
+  expect(bulk?.id).toBe(urgentBulk!.id);
 });

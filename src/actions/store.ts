@@ -97,8 +97,7 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
         .for("update", { skipLocked: true }),
     );
   const groups = [];
-  if (claim.kinds.length > 0)
-    groups.push(pick("interactive", claim.kinds, free));
+  if (claim.kinds.length > 0) groups.push(pick("ordinary", claim.kinds, free));
   if (claim.bulkKinds.length > 0 && claim.bulkFree > 0) {
     groups.push(pick("bulk", claim.bulkKinds, Math.min(free, claim.bulkFree)));
   }
@@ -108,7 +107,7 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
     second === undefined
       ? db.select().from(first)
       : union(db.select().from(first), db.select().from(second))
-          .orderBy(sql`"rank"`, sql`"runAt"`)
+          .orderBy(sql`"rank"`, sql`"runAt"`, sql`"id"`)
           .limit(free),
   );
   return db
