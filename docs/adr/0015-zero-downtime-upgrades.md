@@ -37,7 +37,7 @@ Overlap with no leader. It needs no new infrastructure, because the designs in A
 | One bulk run per kind       | `src/actions/items.db.test.ts`: "a second launch with the same singletonKey is refused until the first has ended".                                                                                                                                                                                                                                            |
 | The handover on SIGTERM     | `src/actions/worker.db.test.ts`: "stop() returns running actions to QUEUED with no attempt counted". `src/overlap.db.test.ts`: "a bulk action claimed by the first instance is handed back when it stops and finished by the second, each item done once".                                                                                                    |
 
-The tests in `src/overlap.db.test.ts` start two apps with `createTestApp()` on one database, each with its own FakeDiscord and clock, and run the tracker's checks and reloads at the periods its timers use.
+The tests in `src/overlap.db.test.ts` start two apps with `createTestApp()` on one database, each with its own FakeDiscord and clock where the test needs to tell them apart, and call the tracker's checks and reloads at the periods its timers use (D310). `src/startup-window.db.test.ts` runs those timers on fake time: it proves the startup window's claim and reload periods, and that the window outlasts the overlap `deploy.sh` allows.
 
 ### Upgrade sequence (`deploy/deploy.sh`)
 
@@ -46,7 +46,7 @@ The tests in `src/overlap.db.test.ts` start two apps with `createTestApp()` on o
 3. Start the new container beside the old one.
 4. Wait until the new container is healthy: gateway ready, guild and voice states cached, division cache loaded, ingress on. Time out after 120 s; on timeout remove the new container and fail the deploy.
 5. Send SIGTERM to the old container (grace 45 s). It stops ingress, flushes buffers, returns its running actions to `QUEUED` and exits.
-6. The new instance picks up what the old one left. For its first 5 minutes an instance assumes an older one may still be running: it runs the claim query every 5 s and reloads the list of active events every 60 s. That window is longer than the longest overlap this script allows (120 s to become healthy plus 45 s of grace), so actions handed back at the last moment and events the old instance started during the overlap are always found. Progress keeps appearing in the same reply, because the reply token is stored on the action.
+6. The new instance picks up what the old one left. For its first 5 minutes an instance assumes an older one may still be running: it runs the claim query every 5 s and reloads the list of active events every 60 s, or every tracking interval if that is shorter (D311). That window is longer than the longest overlap this script allows (120 s to become healthy plus 45 s of grace), so actions handed back at the last moment and events the old instance started during the overlap are always found. Progress keeps appearing in the same reply, because the reply token is stored on the action.
 
 Both instances are fully active for a second or two between steps 4 and 5. That is safe by the table above.
 
@@ -55,7 +55,7 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 - Ingress never records an action whose acknowledgement failed.
 - An instance answers "This control is no longer active" for an unknown command or custom ID only after waiting 1.5 s, so a newer instance that knows the route can answer first.
 - A worker claims only kinds it knows, and action inputs stay backward compatible ([ADR 0001](0001-durable-actions.md)).
-- The tracker reloads the list of active events at startup, every 60 s for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together.
+- The tracker reloads the list of active events at startup, every 60 s (or every tracking interval, if shorter) for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together. `src/startup-window.db.test.ts` reads `deploy.sh` and fails when they drift apart.
 - Migrations are expand-only ([ADR 0005](0005-schema-adoption.md)); CI checks them.
 - Nothing may rely on a single process for correctness ([ADR 0008](0008-postgres-locks.md)).
 - The health check is a file the bot writes when ingress turns on and removes when it turns off.
@@ -67,11 +67,13 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 
 ### Accepted during the overlap
 
-These can happen only while two instances run, change no stored data, and are not fixed:
+These can happen only while two instances run, or because the overlap did not end as planned. None changes stored data wrongly, and none is fixed here:
 
 - A requeue's interim reply edit is not fenced (D270). If the other instance picks up the action and ends it before that edit lands, the interim text can replace the report in the reply. The report is still stored and shown by `/staff actions show`.
 - Each instance ranks its claim by the interactive kinds it knows (D230). A kind the release adds or reprioritises is ranked by each version's own rule, and a kind only the new version knows waits for it, so a command may wait behind background work for those seconds. Nothing runs twice or is lost.
-- An event started during the overlap is found by the new instance within its 60 s startup reload. With `EVENT_TRACKING_INTERVAL_SECONDS` of about 32 or less, that can be later than two intervals after the start, and the old instance stopping first then loses an interval (D311). Production uses 60.
+- The new instance registers its slash commands before it is healthy (`src/main.ts`). If the deploy then fails and the new container is removed, the old version is left answering a command only the new version defines with "This control is no longer active", until a deploy succeeds. AV4-83 moves registration after health.
+- If the old slot fails to stop (`deploy.sh` reports it and exits), the overlap has no end. After its first 5 minutes the new instance reloads active events only every 15 minutes, so an event the old instance starts after that is ticked only by the old one, and if the old one then dies, up to 15 minutes of ticks are lost. AV4-84 alerts when the old slot outlives the overlap.
+- The outbound queue's caps, background pacing and 429 pause ([ADR 0003](0003-outbound-queue-and-rate-limits.md)) are per process, so during the overlap the two instances together may send up to twice the rate. That is acceptable for seconds: discord.js in each process still waits out every 429 Discord returns, and Discord stays the authority on limits.
 
 ## Consequences
 

@@ -237,14 +237,14 @@ test("with both instances ticking an active event while one starts and the other
       second = await instance(newer, discord);
       await second.tracker.reload();
     }
-    if (elapsed === 170 * SECOND) {
+    if (elapsed === 250 * SECOND) {
       await stopTracker(first);
       firstRunning = false;
     }
     const running = [firstRunning ? first : undefined, second].filter(
       (bot) => bot !== undefined,
     );
-    const order = elapsed % 10_000 === 0 ? running.toReversed() : running;
+    const order = elapsed % 120_000 === 0 ? running.toReversed() : running;
     await Promise.all(order.map((bot) => bot.tracker.check()));
   }
 

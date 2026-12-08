@@ -42,6 +42,7 @@ export function createTracker(deps: {
 }): Tracker {
   const { db, discord, clock, log } = deps;
   const seconds = deps.config.events.trackingIntervalSeconds;
+  const startupReloadMs = Math.min(STARTUP_RELOAD_MS, seconds * 1_000);
   let events = new Map<number, Tracked>();
   const seen = new Set<string>();
   const missing = new Set<string>();
@@ -168,7 +169,7 @@ export function createTracker(deps: {
 
   function reloads(startedAt: number): void {
     const young = clock.now().getTime() - startedAt < STARTUP_WINDOW_MS;
-    later(young ? STARTUP_RELOAD_MS : FALLBACK_POLL_MS, () => {
+    later(young ? startupReloadMs : FALLBACK_POLL_MS, () => {
       background("Reloading active events", reload);
       reloads(startedAt);
     });

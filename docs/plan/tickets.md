@@ -71,6 +71,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | AV4-80 | Release automation and image                       | delivery | 08             | M    | medium  |
 | AV4-81 | Deploy pipeline, inert                             | delivery | 80             | M    | medium  |
 | AV4-82 | Zero-downtime overlap                              | delivery | 10, 31, 81     | S    | high    |
+| AV4-83 | Register commands after health                     | delivery | 82             | S    | medium  |
+| AV4-84 | Alert when the old slot outlives the overlap       | delivery | 82             | S    | medium  |
 | AV4-90 | Lifecycle test and docs refresh                    | wrap-up  | all above      | S    | medium  |
 | AV4-94 | First dev guild smoke pass                         | blocked  | owner (N4)     | —    | blocked |
 | AV4-95 | Cutover rehearsal                                  | 8        | owner          | —    | blocked |
@@ -497,6 +499,20 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - An event started by the first instance after the second has loaded its list is ticked by the second once the first stops, with no interval lost.
 
 **Smoke.** The upgrade drill, which is the only check of "one acknowledgement per interaction".
+
+### AV4-83 Register commands after health
+
+**Scope.** From the AV4-82 review ([ADR 0015](../adr/0015-zero-downtime-upgrades.md), "Accepted during the overlap"). `src/main.ts` registers the guild's slash commands before the instance is healthy, so after a failed deploy the old version answers a command only the new version defines with "This control is no longer active". Register only once `deploy.sh` has stopped the old slot, or have the deploy register them after that step, so a failed deploy leaves the old command set in place. A rollback by deploying the previous version registers its own set again.
+
+**Tests.** None in CI. `deploy/rehearse.sh`, run by hand with the output in the PR, shows the registered command set unchanged after a deploy whose new image never becomes healthy.
+
+**Smoke.** A line under the upgrade drill: a failed upgrade leaves `/` listing the old commands.
+
+### AV4-84 Alert when the old slot outlives the overlap
+
+**Scope.** From the AV4-82 review ([ADR 0015](../adr/0015-zero-downtime-upgrades.md), "Accepted during the overlap"). When the old slot fails to stop, `deploy.sh` reports it and exits, and the two instances overlap with no end; after its first 5 minutes the new one reloads active events only every 15 minutes, so ticks can be lost if the old one later dies. Make that state impossible to miss: the deploy job fails with the stop command in its summary, and the owner is notified. Anything the bot itself checks adds no poll or heartbeat ([CODING_STANDARDS.md](../../CODING_STANDARDS.md)).
+
+**Tests.** unit for any pure rule it adds; otherwise none in CI. `deploy/rehearse.sh`, run by hand with the output in the PR, shows the error when the old slot is kept running.
 
 ## Wrap-up
 
