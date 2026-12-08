@@ -5,6 +5,7 @@ import {
   MAX_ATTEMPTS,
   mayHaveCommitted,
   retry,
+  RetryLater,
   UserError,
 } from "./errors.ts";
 
@@ -36,6 +37,7 @@ test.each([
     Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
     { kind: "transient" },
   ],
+  [new RetryLater("summary claimed by A-7"), { kind: "transient" }],
   [new TypeError("x is undefined"), { kind: "bug" }],
 ])("classifies %s", (error, expected) => {
   expect(classify(error)).toEqual(expected);

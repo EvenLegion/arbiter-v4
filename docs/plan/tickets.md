@@ -22,7 +22,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | C    | 04, 05, 06                     |
 | D    | 07, 08, 09, 11, 50             |
 | E    | 10, 12, 13, 21, 30, 55, 60, 80 |
-| F    | 14, 20, 31, 32, 51, 54, 81     |
+| F    | 14, 16, 20, 31, 32, 51, 54, 81 |
 | G    | 17, 33, 40, 52, 53, 56, 61, 62, 82 |
 | H    | 41, 43                         |
 | I    | 42                             |
@@ -42,6 +42,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | AV4-08 | Live adapter, command registration, boot, shutdown | 1        | 05, 06         | M    | medium  |
 | AV4-09 | `/rank`                                            | 1        | 04, 05         | M    | medium  |
 | AV4-10 | Bulk items, progress, reports, `/staff actions`    | 1        | 06, 07         | L    | high    |
+| AV4-16 | Reply on long requeue                              | 1        | 10             | S    | medium  |
 | AV4-11 | Award store, totals, parity, benchmark             | 2        | 04, 05         | M    | high    |
 | AV4-12 | `/merits`                                          | 2        | 09, 11         | S    | medium  |
 | AV4-13 | Badge role reconcile                               | 2        | 05, 06, 11     | M    | high    |
@@ -205,6 +206,12 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **Smoke.** The crash drill and the expired-reply drill.
 
+### AV4-16 Reply on long requeue
+
+**Scope.** A `rate_limited` refusal requeues the whole action (`src/actions/execute.ts`), so the caller's deferred reply waits until the action ends, up to ten minutes for a channel rename (D153), even when the work they asked for is done. When an action is requeued for longer than a few seconds, edit the reply with the steps already finished and when the rest will run; the final report replaces it as usual.
+
+**Tests.** unit: a requeue longer than the threshold produces the interim reply listing the finished steps; a shorter one produces none.
+
 ## Slice 2: merit history and awards
 
 ### AV4-11 Award store, totals, parity, benchmark
@@ -283,6 +290,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - db: two setups on the same voice channel at once: one commits and the other is refused before any Discord call. Cancel frees the channel.
 - db: re-running `event.setup` after its commit writes no second event, and after the thread was created reuses the thread.
 
+**Known limits.** `findMessage` reads a channel's last 50 messages, so after a long chat a takeover of an unstored summary reposts it (D157). Accepted.
+
 **v3.** `src/lib/services/event-lifecycle/createEventDraft.ts`, `src/lib/features/event-merit/session/draft/`, `src/lib/features/event-merit/presentation/shared/buildEventTrackingSummaryPayload.ts`.
 
 ### AV4-31 Start and the attendance tracker
@@ -300,7 +309,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-32 `/event add-channel`
 
-**Scope.** Options: `event` (autocomplete of draft and active events, most recently updated first), `channel` (autocomplete of unreserved voice and stage channels, newest first, filtered by the typed text; defaults to the caller's current channel), `rename` (optional). Action: lock, reservation check, add the child row, rename, sync the summary, post notices in the thread, the child and the parent. A channel that is already a child reports "already tracked", still applies the rename and posts no notices.
+**Scope.** Options: `event` (autocomplete of draft and active events, most recently updated first, joined on `summaryMark` and passed through `liveEvents` in `src/features/events/store.ts`, so a draft whose setup was abandoned is left out (D152)), `channel` (autocomplete of unreserved voice and stage channels, newest first, filtered by the typed text; defaults to the caller's current channel), `rename` (optional). Action: lock, reservation check, add the child row, rename, sync the summary, post notices in the thread, the child and the parent. A channel that is already a child reports "already tracked", still applies the rename and posts no notices.
 
 **Tests.**
 - db: the parent channel and a channel reserved by another event are refused; adding the same child twice leaves one row.
@@ -329,6 +338,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - unit: exactly half the denominator is `MERIT`, one second less is `NO_MERIT`; the denominator is the smaller of actual and expected; zero duration is `NO_MERIT`.
 - db, the end transaction: stats are capped at the duration, every stat has a decision, decisions that already exist are kept, an event nobody attended is ready, and running it twice changes nothing.
 - db, `review.ready` on an event v3 ended: missing decisions are inserted with the default, existing ones are kept, `reviewReadyAt` is set, and running it twice (or recording it twice) changes nothing.
+
+**Note from AV4-30.** When the review message needs `syncEventMessages`, pass the claim, look-up and post core (`syncSummary` in `src/features/events/messages.ts`) the review message's target instead of writing a second one.
 
 **v3.** `src/lib/services/event-lifecycle/initializeEventReviewState.ts`, `src/lib/services/event-review/eventAttendancePolicy.ts`.
 
@@ -420,6 +431,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **v3.** `src/lib/services/name-change/`, `src/lib/features/ticket/`.
 
+**Follow-up from AV4-30.** The port has both `findThread` (this ticket) and `listThreads` (AV4-30). The next ticket that touches `features/names/` folds `listThreads` into `findThread`.
+
 ### AV4-56 `/dev` tools
 
 **Scope.** The dev-guild rule of [ADR 0009](../adr/0009-config.md). `/dev members sync`: preview, then a bulk action that ensures users and reconciles divisions, nickname and badge for every non-bot member. `/dev nickname transform action [member]` with `strip-prefix`, `strip-suffix` and `reset`: preview, then apply.
@@ -496,5 +509,5 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 ## Blocked on the owner (Spacesai1or)
 
 - **AV4-94 First dev guild smoke pass.** Needs the dev guild and bot credentials (N4 in [decisions-for-owner.md](decisions-for-owner.md)). Run the whole [smoke checklist](dev-guild-smoke-test.md), including the failure drills. This is the first time any command meets Discord, so expect wiring fixes; each ships as its own small PR and a 4.0.x release. It can start as soon as the credentials exist, in step with the slices.
-- **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, diff the copy's schema (`describeSchema`) against a freshly replayed v3 database, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events). After any rollback to v3, the runbook checks for rows that name a merged user and reruns `/staff member migrate` for each such pair, which moves stranded awards (D110); rows in other tables are reported to the owner.
+- **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, diff the copy's schema (`describeSchema`) against a freshly replayed v3 database, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events). After any rollback to v3, the runbook checks for rows that name a merged user and reruns `/staff member migrate` for each such pair, which moves stranded awards (D110); rows in other tables are reported to the owner. Before starting v3 after a rollback, the runbook cancels drafts whose `threadId` starts with `setup:` or whose thread summary's `messageId` starts with `pending:`: v3 would show them as reserving their channel with no way to cancel them (D151, D152).
 - **AV4-96 Contract migration.** Once rollback to v3 is retired: re-run the points backfill, set `Merit.points` `NOT NULL`, drop the join from `meritTotals`, and remove what v3 alone needed.

@@ -1,0 +1,141 @@
+import type {
+  actionStatus,
+  eventSessionChannelKind,
+  eventSessionMessageKind,
+  eventSessionState,
+} from "../../db/schema/index.ts";
+
+export type EventState = (typeof eventSessionState.enumValues)[number];
+export type ChannelKind = (typeof eventSessionChannelKind.enumValues)[number];
+export type MessageKind = (typeof eventSessionMessageKind.enumValues)[number];
+type ActionStatus = (typeof actionStatus.enumValues)[number];
+
+const TRANSITIONS: Readonly<Record<EventState, readonly EventState[]>> = {
+  DRAFT: ["ACTIVE", "CANCELLED"],
+  ACTIVE: ["ENDED_PENDING_REVIEW"],
+  ENDED_PENDING_REVIEW: ["FINALIZED_WITH_MERITS", "FINALIZED_NO_MERITS"],
+  FINALIZED_WITH_MERITS: [],
+  FINALIZED_NO_MERITS: [],
+  CANCELLED: [],
+};
+
+export function canTransition(from: EventState, to: EventState): boolean {
+  return TRANSITIONS[from].includes(to);
+}
+
+export function assertEventTransition(from: EventState, to: EventState): void {
+  if (!canTransition(from, to)) {
+    throw new Error(`Event transition ${from} -> ${to} is not allowed`);
+  }
+}
+
+export const RESERVING_STATES = ["DRAFT", "ACTIVE"] as const;
+
+export const reservesChannel = (state: EventState) =>
+  (RESERVING_STATES as readonly EventState[]).includes(state);
+
+export const TRACKED_KINDS = ["PARENT_VC", "CHILD_VC"] as const;
+
+export const SUMMARY_KINDS = [
+  "TRACKING_SUMMARY",
+  "TRACKING_SUMMARY_PARENT_VC",
+] as const satisfies readonly MessageKind[];
+
+export type SummaryKind = (typeof SUMMARY_KINDS)[number];
+
+export const PENDING_THREAD = "setup:";
+
+export const pendingThreadId = (actionId: number) =>
+  `${PENDING_THREAD}${actionId}`;
+
+export function pendingActionId(threadId: string): number | null {
+  if (!threadId.startsWith(PENDING_THREAD)) return null;
+  const id = Number(threadId.slice(PENDING_THREAD.length));
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+const FINISHED: readonly ActionStatus[] = [
+  "SUCCEEDED",
+  "PARTIAL",
+  "FAILED",
+  "CANCELLED",
+];
+
+export const stillRunning = (status: ActionStatus | undefined) =>
+  status !== undefined && !FINISHED.includes(status);
+
+export interface Reservation {
+  readonly state: EventState;
+  readonly threadId: string;
+  readonly summaryMessageId: string | null;
+}
+
+export function settingUp(holder: Reservation): number | null {
+  if (holder.state !== "DRAFT") return null;
+  const thread = pendingActionId(holder.threadId);
+  if (thread !== null || holder.summaryMessageId === null) return thread;
+  return pendingMessageOwner(holder.summaryMessageId);
+}
+
+export const SETUP_KIND = "event.setup";
+
+export interface SetupRun {
+  readonly kind: string;
+  readonly status: ActionStatus;
+}
+
+export function holdsChannel(
+  holder: Reservation,
+  setup: SetupRun | undefined,
+): boolean {
+  if (settingUp(holder) === null) return true;
+  if (setup === undefined) return false;
+  return setup.kind !== SETUP_KIND || stillRunning(setup.status);
+}
+
+const PENDING_MESSAGE = "pending:";
+
+export const pendingMessageId = (actionId: number) =>
+  `${PENDING_MESSAGE}${actionId}`;
+
+export function pendingMessageOwner(messageId: string): number | null {
+  if (!messageId.startsWith(PENDING_MESSAGE)) return null;
+  const id = Number(messageId.slice(PENDING_MESSAGE.length));
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+export const threadName = (tierName: string, eventName: string) =>
+  `${tierName} | ${eventName.slice(0, 64)}`;
+
+export function reusableThread(
+  candidates: readonly string[],
+  name: string,
+  events: readonly {
+    readonly threadId: string;
+    readonly name: string;
+    readonly tierName: string;
+  }[],
+): string | null {
+  const contested = events.some(
+    (other) =>
+      pendingActionId(other.threadId) !== null &&
+      threadName(other.tierName, other.name) === name,
+  );
+  if (contested) return null;
+  const saved = new Set(events.map((other) => other.threadId));
+  return candidates.find((threadId) => !saved.has(threadId)) ?? null;
+}
+
+export const parentChannelName = (tierName: string, eventName: string) =>
+  `${tierName} | ${eventName}`.slice(0, 100);
+
+export const EXPECTED_DURATIONS = [
+  { name: "1 hour", value: 60 },
+  { name: "1.5 hours", value: 90 },
+  { name: "2 hours", value: 120 },
+  { name: "2.5 hours", value: 150 },
+  { name: "3 hours", value: 180 },
+] as const;
+
+export const isExpectedDuration = (minutes: number) =>
+  EXPECTED_DURATIONS.some((choice) => choice.value === minutes);

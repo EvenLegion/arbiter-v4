@@ -4,6 +4,10 @@ export class UserError extends Error {
   override readonly name = "UserError";
 }
 
+export class RetryLater extends Error {
+  override readonly name = "RetryLater";
+}
+
 export type Classified =
   | { readonly kind: "user"; readonly message: string }
   | { readonly kind: "permanent"; readonly discord: DiscordErrorKind }
@@ -75,6 +79,7 @@ export function classify(error: unknown): Classified {
     if (TRANSIENT_DISCORD.includes(error.kind)) return { kind: "transient" };
     return { kind: "permanent", discord: error.kind };
   }
+  if (error instanceof RetryLater) return { kind: "transient" };
   if (causes(error).some(transientDatabase)) return { kind: "transient" };
   return { kind: "bug" };
 }

@@ -29,10 +29,13 @@ export interface Discord {
   // channels, threads, voice
   listVoiceChannels(): Promise<VoiceChannel[]>;
   voiceMembers(channelId: string): Promise<VoiceMember[] | null>; // null: channel missing
+  voiceChannelOf(userId: string): Promise<string | null>; // null: not in voice
   renameChannel(channelId: string, name: string, reason: string): Promise<void>;
   createThread(channelId: string, thread: NewThread): Promise<{ threadId: string; starterMessageId?: string }>;
   findThread(channelId: string, name: string): Promise<{ threadId: string; starterMessageId: string | null } | null>;
+  listThreads(channelId: string, name: string): Promise<string[]>; // every thread with that name, active and archived
   archiveThread(threadId: string): Promise<void>;
+  findMessage(channelId: string, footer: string): Promise<{ messageId: string } | null>; // the bot's own recent message
   // messages
   sendMessage(channelId: string, message: Message, opts?: { nonce?: string }): Promise<{ messageId: string }>;
   editMessage(channelId: string, messageId: string, message: Message): Promise<void>;

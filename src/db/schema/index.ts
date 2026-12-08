@@ -6,3 +6,4 @@ export * from "./merits.ts";
 export * from "./events.ts";
 export * from "./dormant.ts";
 export * from "./actions.ts";
+export * from "./relations.ts";
