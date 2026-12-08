@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Rehearses deploy.sh on the local Docker host (AV4-81): a throwaway Postgres, the bot on FakeDiscord,
-# and images built here, never pulled. It touches only containers, networks and images it names
-# arbiter-rehearsal. Run from anywhere: deploy/rehearse.sh
+# and images built here, never pulled. Everything it creates is named arbiter-rehearsal-<run id>, and
+# it removes only what this run created. Run from anywhere: deploy/rehearse.sh
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-name="arbiter-rehearsal"
+name="arbiter-rehearsal-$(date +%s)-$$"
 image="$name"
 postgres_image="$(sed -n 's/^ *image: *\(postgres:.*\)$/\1/p' "$repo/compose.yaml")"
 work="$(mktemp -d)"
 failures=0
+made_network=0
+made_postgres=0
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 pass() { printf 'PASS: %s\n' "$*"; }
@@ -23,9 +25,9 @@ cleanup() {
   for slot in blue green; do
     ARBITER_VERSION=cleanup docker compose --project-directory "$work" --project-name "$name-$slot" down --timeout 5 >/dev/null 2>&1 || true
   done
-  docker rm --force "$name-postgres" >/dev/null 2>&1 || true
-  docker network rm "$name" >/dev/null 2>&1 || true
-  docker image rm "$image:1.0.1" "$image:1.0.2-hangs" >/dev/null 2>&1 || true
+  if ((made_postgres)); then docker rm --force "$name-postgres" >/dev/null 2>&1 || true; fi
+  if ((made_network)); then docker network rm "$name" >/dev/null 2>&1 || true; fi
+  docker image rm "$image:1.0.0" "$image:1.0.1" "$image:1.0.2-hangs" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -55,6 +57,8 @@ printf 'FROM %s\nCMD ["node", "-e", "setInterval(() => {}, 60000)"]\n' "$image:1
 
 say "Starting a throwaway Postgres"
 docker network create "$name" >/dev/null
+made_network=1
+made_postgres=1
 docker run --detach --name "$name-postgres" --network "$name" \
   --env POSTGRES_PASSWORD=postgres --env POSTGRES_DB=arbiter "$postgres_image" >/dev/null
 until docker exec "$name-postgres" pg_isready --username postgres --dbname arbiter >/dev/null 2>&1; do sleep 1; done

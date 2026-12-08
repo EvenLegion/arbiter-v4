@@ -86,4 +86,4 @@ deploy/rehearse.sh
 Needs only Docker. It builds the image from this checkout and two variants (an upgrade and one that
 never becomes healthy), starts Postgres in a container, and runs `deploy.sh` through a first start,
 a dry run, an upgrade, a failed upgrade and a rollback, checking after each which container serves.
-Everything it creates is named `arbiter-rehearsal` and is removed at the end.
+Everything it creates is named `arbiter-rehearsal-<run id>`, so two runs on one host do not meet, and each run removes only what it created.
