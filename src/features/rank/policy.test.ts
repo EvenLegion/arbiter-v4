@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import {
+  ladderPage,
   progressFor,
   promotion,
   rankCounts,
+  share,
   TIERS,
   tierFor,
 } from "./policy.ts";
@@ -96,5 +98,24 @@ describe("promotion", () => {
     ["level", 6, 8, { previous: TIERS[5], current: TIERS[6], levelUp: true }],
   ] as const)("%s", (_name, before, after, expected) => {
     expect(promotion(before, after)).toEqual(expected);
+  });
+});
+
+describe("ladder pages and shares", () => {
+  test.each([
+    [1, 1],
+    [4, 4],
+    [0, 1],
+    [5, 4],
+    [Number.NaN, 1],
+    [2.5, 1],
+  ])("page %s shows page %s", (requested, page) => {
+    expect(ladderPage(requested)).toBe(page);
+  });
+
+  test("shares are to one decimal and 0% with no members", () => {
+    expect(share(1, 3)).toBe("33.3%");
+    expect(share(3, 3)).toBe("100%");
+    expect(share(0, 0)).toBe("0%");
   });
 });
