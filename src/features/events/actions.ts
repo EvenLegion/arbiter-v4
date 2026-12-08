@@ -73,6 +73,7 @@ async function ensureThread(
   ctx: ActionContext,
   draft: { readonly eventId: number; readonly tierName: string },
   eventName: string,
+  host: Pick<Host, "userId" | "username">,
 ): Promise<string> {
   const { eventId, tierName } = draft;
   const parent = ctx.config.channels.eventTracking;
@@ -84,7 +85,9 @@ async function ensureThread(
     if (reusable !== null) return reusable;
   }
   const message = threadStarter(tierName, eventName);
-  return (await ctx.discord.createThread(parent, { name, message })).threadId;
+  const reason = `Event draft created by ${host.username} (${host.userId})`;
+  const thread = { name, message, reason };
+  return (await ctx.discord.createThread(parent, thread)).threadId;
 }
 
 async function orCancel<T>(
@@ -156,7 +159,7 @@ export const eventSetup = defineAction({
     const { eventId } = draft;
     const reserved = { eventId, channelId };
     const threadId = await orCancel(ctx, reserved, () =>
-      ctx.step("thread", () => ensureThread(ctx, draft, name), {
+      ctx.step("thread", () => ensureThread(ctx, draft, name, host), {
         label: "Event thread created",
         result: z.string(),
       }),

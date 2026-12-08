@@ -1,0 +1,65 @@
+import { afterAll, expect, test } from "vitest";
+import { createDb } from "../../db/client.ts";
+import { FakeDiscord } from "../../discord/fake.ts";
+import { DiscordError } from "../../discord/port.ts";
+import { createLog } from "../../log.ts";
+import { postTimeline, syncEventMessages } from "./messages.ts";
+import type { EventView } from "./store.ts";
+
+const db = createDb("postgres://127.0.0.1:1/arbiter_test", {
+  log: createLog("silent"),
+});
+const action = {
+  id: 7,
+  ref: "A-7",
+  kind: "event.end",
+  actorDiscordUserId: null,
+  replyToken: null,
+};
+const view: EventView = {
+  id: 3,
+  name: "Op",
+  state: "ACTIVE",
+  threadId: "thread",
+  eventPingSentAt: null,
+  tierName: "Tier 1",
+  meritAmount: 1,
+  hostDiscordUserId: "100000000000000001",
+  channels: [
+    { channelId: "main", kind: "PARENT_VC" },
+    { channelId: "sub", kind: "CHILD_VC" },
+  ],
+  messages: [
+    { kind: "TRACKING_SUMMARY", channelId: "thread", messageId: "m1" },
+    { kind: "TRACKING_SUMMARY_PARENT_VC", channelId: "main", messageId: "m2" },
+  ],
+};
+
+afterAll(() => db.close());
+
+test("a channel that refuses a timeline line does not stop the others", async () => {
+  const discord = new FakeDiscord();
+  discord.failNext("sendMessage", new DiscordError("unknown_channel"));
+
+  const posted = postTimeline(
+    { db, discord, action },
+    3,
+    { content: "x" },
+    view,
+  );
+
+  await expect(posted).rejects.toThrow("unknown_channel");
+  expect(discord.calls.map((call) => call.args[0])).toEqual(["main", "sub"]);
+});
+
+test("a summary copy that cannot be edited does not stop the other", async () => {
+  const discord = new FakeDiscord();
+  discord.failNext("editMessage", new DiscordError("unknown_channel"));
+
+  const synced = syncEventMessages({ db, discord, action }, 3, { view });
+
+  await expect(synced).rejects.toThrow("unknown_channel");
+  expect(discord.calls.map((call) => [call.method, call.args[0]])).toEqual([
+    ["editMessage", "main"],
+  ]);
+});

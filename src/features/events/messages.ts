@@ -1,4 +1,4 @@
-import { RetryLater } from "../../actions/errors.ts";
+import { classify, RetryLater } from "../../actions/errors.ts";
 import type { ActionContext } from "../../actions/steps.ts";
 import { DiscordError, type Message } from "../../discord/port.ts";
 import {
@@ -20,6 +20,8 @@ import { summaryFooter, summaryView } from "./view.ts";
 type Context = Pick<ActionContext, "db" | "discord" | "action">;
 
 const ROUNDS = 3;
+
+const permanent = (error: unknown) => classify(error).kind === "permanent";
 
 const NONCE: Readonly<Record<PostedKind, string>> = {
   TRACKING_SUMMARY: "st",
@@ -126,12 +128,21 @@ export async function settleMessages<V>(
   let view = first ?? (await read());
   for (let round = 0; round < ROUNDS; round += 1) {
     const placed = place(view);
+    const failures: unknown[] = [];
     for (const { target, stored, message } of placed) {
-      if (!(await syncMessage(ctx, target, stored, message))) {
-        throw new RetryLater(
-          `Event ${eventId}'s ${target.kind} is being posted by another action`,
+      try {
+        if (await syncMessage(ctx, target, stored, message)) continue;
+        failures.push(
+          new RetryLater(
+            `Event ${eventId}'s ${target.kind} is being posted by another action`,
+          ),
         );
+      } catch (error) {
+        failures.push(error);
       }
+    }
+    if (failures.length > 0) {
+      throw failures.find((error) => !permanent(error)) ?? failures[0];
     }
     const after = await read();
     const shown = (list: readonly Placement[]) =>
@@ -181,8 +192,15 @@ export async function postTimeline(
   const channels = [
     ...new Set([...(thread === null ? [] : [thread]), ...tracked]),
   ];
+  const refused: unknown[] = [];
   for (const [index, channelId] of channels.entries()) {
     const nonce = `${ctx.action.id}:${tag}${index}`;
-    await ctx.discord.sendMessage(channelId, message, { nonce });
+    try {
+      await ctx.discord.sendMessage(channelId, message, { nonce });
+    } catch (error) {
+      if (!permanent(error)) throw error;
+      refused.push(error);
+    }
   }
+  if (refused.length > 0) throw refused[0];
 }
