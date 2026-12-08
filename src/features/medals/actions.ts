@@ -10,6 +10,7 @@ import { CONFIRM_BATCH, confirmBatches } from "../badges/reconcile.ts";
 import { meritRecipients } from "../review/store.ts";
 import {
   checkSingle,
+  confirmedRecipients,
   eventMedalRefusal,
   MEDAL_REFUSALS,
   medalEventSince,
@@ -209,12 +210,7 @@ export const giveEventMedal = defineAction({
         remedy: MEDAL_CONFIRM_REMEDY,
       },
     );
-    const unconfirmed = new Set(
-      confirmed.problems.map((problem) => problem.key),
-    );
-    const notify = batches.flatMap((batch) =>
-      unconfirmed.has(batch.key) ? [] : batch.userIds.map(item),
-    );
+    const notify = confirmedRecipients(batches, confirmed).map(item);
     if (notify.length > 0) {
       await ctx.forEachItem(
         "dms",

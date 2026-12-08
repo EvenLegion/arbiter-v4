@@ -38,7 +38,11 @@ const submitArgs = z.tuple([
 const finalized = z.object({
   name: z.string(),
   awarded: z.array(
-    z.object({ discordUserId: z.string(), points: z.number().int() }),
+    z.object({
+      discordUserId: z.string(),
+      points: z.number().int(),
+      before: z.number().int().optional(),
+    }),
   ),
 });
 

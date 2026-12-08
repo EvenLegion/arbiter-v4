@@ -18,6 +18,7 @@ async function saveEventAwards(tx: Tx, finalization: Finalization) {
   const result = await tx.execute<{
     discordUserId: string;
     points: number;
+    before: number;
     hosted: boolean;
   }>(
     sql`
@@ -45,16 +46,23 @@ async function saveEventAwards(tx: Tx, finalization: Finalization) {
       returning "userId", "points", "source"
     )
     select u."discordUserId", sum(a."points")::int as "points",
-      bool_or(a."source" = 'HOST') as "hosted"
+      bool_or(a."source" = 'HOST') as "hosted",
+      (
+        select coalesce(sum(coalesce(m."points", mt."meritAmount")), 0)
+        from "Merit" m
+        join "MeritType" mt on mt."id" = m."meritTypeId"
+        where m."userId" = u."id"
+      )::int as "before"
     from awarded a
     join "User" u on u."id" = a."userId"
-    group by u."discordUserId"
+    group by u."id", u."discordUserId"
     order by u."discordUserId"
   `,
   );
   const awarded = result.rows.map((row) => ({
     discordUserId: row.discordUserId,
     points: row.points,
+    before: row.before,
   }));
   return { awarded, hosted: result.rows.some((row) => row.hosted) };
 }

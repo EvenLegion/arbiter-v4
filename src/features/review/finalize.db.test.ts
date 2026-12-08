@@ -11,6 +11,7 @@ import {
   eventReviewDecision as decision,
   eventTier,
   merit,
+  meritType,
   user,
 } from "../../db/schema/index.ts";
 import {
@@ -370,5 +371,46 @@ test("a decision made while finalization holds the lock is either counted or ref
   const awarded = (await counted)?.awarded ?? [];
   expect(sorted(awarded.map((a) => a.discordUserId))).toEqual(
     sorted([host, attendees[1]!].map((m) => m.userId)),
+  );
+});
+
+test("the finalize commit returns each member's total before this award, counting a v3 merit by its type's amount", async () => {
+  const host = buildMember();
+  const [veteran, fresh] = [buildMember(), buildMember()];
+  const { eventId, hostUserId, userIds } = await review(host, [veteran, fresh]);
+  const [tier3] = await database.db
+    .select({ id: meritType.id, amount: meritType.meritAmount })
+    .from(meritType)
+    .where(eq(meritType.code, "TIER_3"));
+  await database.db.insert(merit).values([
+    {
+      userId: userIds[0]!,
+      awardedByUserId: hostUserId,
+      meritTypeId: tier3!.id,
+      points: null,
+    },
+    {
+      userId: userIds[0]!,
+      awardedByUserId: hostUserId,
+      meritTypeId: tier3!.id,
+      points: 2,
+    },
+  ]);
+  const result = await database.db.transaction((tx) =>
+    finalizeReview(tx, {
+      eventId,
+      withMerits: true,
+      finalizerUserId: hostUserId,
+      now: TEST_START,
+    }),
+  );
+  expect(result?.awarded).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        discordUserId: veteran.userId,
+        before: tier3!.amount + 2,
+      }),
+      expect.objectContaining({ discordUserId: fresh.userId, before: 0 }),
+    ]),
   );
 });

@@ -26,6 +26,7 @@ import { NOT_IMPORTED, reviewFooter } from "./view.ts";
 import {
   endEvent,
   markReviewReady,
+  meritRecipients,
   REPAIR_WINDOW_MS,
   unreadyReviews,
 } from "./store.ts";
@@ -302,4 +303,20 @@ test("startup posts the review message of an ended event that has none", async (
   expect(await unreadyReviews(database.db, bot.clock.now())).not.toContain(
     eventId,
   );
+});
+
+test("medal recipients are the Merit decisions that have attendance, as finalize awards", async () => {
+  const eventId = await eventWith({ state: "ENDED_PENDING_REVIEW" }, [
+    [1800, "MERIT"],
+  ]);
+  const orphan = buildMember();
+  const [unmatched] = await ensureUsers(database.db, [orphan]);
+  await database.db.insert(decision).values({
+    eventSessionId: eventId,
+    targetUserId: unmatched!.id,
+    decision: "MERIT",
+  });
+  const recipients = await meritRecipients(database.db, eventId);
+  expect(recipients).toHaveLength(1);
+  expect(recipients).not.toContain(orphan.userId);
 });

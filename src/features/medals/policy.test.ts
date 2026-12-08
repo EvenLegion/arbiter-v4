@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
-  aboveBot,
+  cannotManage,
   checkSingle,
+  confirmedRecipients,
   didNotAttend,
   eventMedalRefusal,
   MEDAL_REFUSALS,
   medalRole,
+  managedRole,
   medalRecipients,
   notInServer,
   notStandalone,
@@ -89,12 +91,12 @@ describe("v3's eligibility rules for one member", () => {
 });
 
 describe("the medal role", () => {
-  const role = (name: string, manageable = true) => ({
+  const role = (name: string, manageable = true, managed = false) => ({
     id: MEDAL,
     name,
     position: 1,
     manageable,
-    managed: false,
+    managed,
   });
 
   test.each([
@@ -112,7 +114,12 @@ describe("the medal role", () => {
     [
       "a Medal: role above the bot's",
       [role("Medal: Test", false)],
-      { ok: false, refusal: aboveBot("Medal: Test") },
+      { ok: false, refusal: cannotManage("Medal: Test") },
+    ],
+    [
+      "a Medal: role an integration manages",
+      [role("Medal: Test", false, true)],
+      { ok: false, refusal: managedRole("Medal: Test") },
     ],
   ] as const)("%s", (_name, roles, expected) => {
     expect(medalRole(roles, MEDAL)).toEqual(expected);
@@ -126,4 +133,19 @@ test.each([
   ["ACTIVE", MEDAL_REFUSALS.notFinalized],
 ] as const)("an event medal run on a %s event", (state, expected) => {
   expect(eventMedalRefusal(state)).toBe(expected);
+});
+
+test("medal DMs go only to batches whose role was confirmed, and to none once confirmation stopped early", () => {
+  const batches = [
+    { key: "1", userIds: [A, B] },
+    { key: "2", userIds: [C] },
+    { key: "3", userIds: [D] },
+  ];
+  const failed = { key: "2" };
+  expect(
+    confirmedRecipients(batches, { skipped: 0, problems: [failed] }),
+  ).toEqual([A, B, D]);
+  expect(
+    confirmedRecipients(batches, { skipped: 1, problems: [failed] }),
+  ).toEqual([]);
 });

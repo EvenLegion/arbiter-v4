@@ -68,3 +68,17 @@ test("planAwarded warns for a member who left, skips bots, and DMs only a member
     { key: promoted.userId, label: `<@${promoted.userId}>`, total: 1 },
   ]);
 });
+
+test("planAwarded names the badge this award crossed, from the total saved with it, when a later award raised the total again", () => {
+  const roles = { roleIds: new Map<number, string>(), dividerRoleId: null };
+  const member = buildMember();
+  const crossed = TIERS[0]!.floor;
+  const awarded = [
+    { discordUserId: member.userId, points: 1, before: crossed - 1 },
+  ];
+  const totals = new Map([[member.userId, TIERS[1]!.floor]]);
+  const plan = planAwarded(roles, awarded, [member], totals);
+  expect(plan.dms).toEqual([
+    { key: member.userId, label: `<@${member.userId}>`, total: crossed },
+  ]);
+});

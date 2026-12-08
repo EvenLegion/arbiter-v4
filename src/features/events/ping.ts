@@ -36,13 +36,10 @@ async function sendPing(
   ctx: ActionContext,
   eventId: number,
   claim: PingClaim,
-  resumed: boolean,
+  found: Awaited<ReturnType<typeof pingState>>,
 ): Promise<Answer> {
-  if (resumed) {
-    const found = await pingState(ctx.db, eventId);
-    if (found?.state !== "ACTIVE") {
-      return { kind: "ended", reason: pingRefusal(found) };
-    }
+  if (found?.state !== "ACTIVE") {
+    return { kind: "ended", reason: pingRefusal(found) };
   }
   const { pingRoleId } = ctx.config.events;
   const message = pingMessage(pingRoleId, claim.name, claim.parentChannelId);
@@ -65,11 +62,9 @@ export const eventPing = defineAction({
   async run(ctx, input) {
     const eventId = eventIdOf(input.args);
     const actorId = actorOf(ctx);
-    let resumed = true;
     const claim = await ctx.commit(
       "claim",
       async (tx) => {
-        resumed = false;
         const at = ctx.clock.now();
         const row = await claimPing(tx, eventId, at);
         if (row === undefined) {
@@ -87,8 +82,9 @@ export const eventPing = defineAction({
         },
         { label: "Summary updated", required: false },
       );
+    const found = await pingState(ctx.db, eventId);
     const sent = await ctx
-      .step("ping", () => sendPing(ctx, eventId, claim, resumed), {
+      .step("ping", () => sendPing(ctx, eventId, claim, found), {
         label: "Event Ping request to Discord",
         mode: "once",
         result: answer,
@@ -106,6 +102,7 @@ export const eventPing = defineAction({
         (tx) => releasePing(tx, eventId, new Date(claim.at)),
         { label: "Event Ping claim released" },
       );
+      await syncSummary();
     }
     if (sent.kind === "ended") throw new UserError(sent.reason);
     const outcome = sent.kind === "sent" ? PING_SENT : PING_REFUSED;
