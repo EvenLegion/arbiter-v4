@@ -109,3 +109,9 @@ test("a long list of findings is cut to fit and says how many more are in the lo
   expect(body.length).toBeLessThanOrEqual(1_900);
   expect(body).toMatch(/…and \d+ more in the log\.$/);
 });
+
+test("a first finding too long to fit is clipped, not dropped", () => {
+  const body = selfCheckIncident(["y".repeat(3_000), "z"], 0).body ?? "";
+  expect(body.split("\n")[0]).toMatch(/^- y+…$/);
+  expect(body).toMatch(/…and 1 more in the log\.$/);
+});

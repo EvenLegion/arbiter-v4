@@ -97,7 +97,7 @@ function fitted(findings: readonly string[]): string {
     const whole = `- ${finding}`;
     const line =
       index === 0 && whole.length > BODY_BUDGET
-        ? `${whole.slice(0, BODY_BUDGET - 1)}…`
+        ? `${whole.slice(0, BODY_BUDGET - 2)}…`
         : whole;
     if (used + line.length + 1 > BODY_BUDGET) {
       lines.push(`…and ${findings.length - index} more in the log.`);
