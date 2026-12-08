@@ -1,11 +1,8 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import type { Member } from "../../discord/port.ts";
-import { nicknameStep } from "../members/actions.ts";
-
 import { DiscordError, type Member } from "../../discord/port.ts";
-import { settleNickname } from "../nicknames/reconcile.ts";
+import { nicknameStep } from "../members/actions.ts";
 import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
 import {
   createNameRequest,
