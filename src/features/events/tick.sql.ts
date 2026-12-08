@@ -41,10 +41,14 @@ export async function tickEvent(
         and e."state" = 'ACTIVE'
         and ${last} <= ${now} - ${interval}
       returning e."id", e."trackingLastTickAt"
-    ), present as (
-      select distinct coalesce(u."mergedIntoUserId", u."id") as "userId"
+    ), voices as (
+      select u."id", u."mergedIntoUserId"
       from "User" u
       where u."discordUserId" = any(${ids}::text[])
+      for key share
+    ), present as (
+      select distinct coalesce(v."mergedIntoUserId", v."id") as "userId"
+      from voices v
     ), credited as (
       insert into "EventParticipantStat" as s
         ("eventSessionId", "userId", "attendedSeconds", "updatedAt")

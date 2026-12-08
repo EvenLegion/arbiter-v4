@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { settableClock } from "../../clock.ts";
 import {
@@ -17,6 +17,7 @@ import type { Member } from "../../discord/port.ts";
 import { createTestApp, TEST_START, type TestApp } from "../../testing/app.ts";
 import { buildEvent, buildMember, snowflake } from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
+import { replaceAccount } from "../replacement/store.ts";
 import { tickEvent } from "./tick.sql.ts";
 
 const MINUTE = 60_000;
@@ -217,4 +218,36 @@ test("after three minutes with no ticks, the next tick credits one interval and 
   await first.tracker.check();
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
   expect(await tracked(eventId)).toMatchObject({ seconds: 120 });
+});
+
+async function untilWaitingOnLock(): Promise<void> {
+  const { rows } = await database.db.execute(sql`
+    select 1 from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'`);
+  if (rows.length === 0) await untilWaitingOnLock();
+}
+
+test("a tick racing an account replacement credits the account it was merged into", async () => {
+  const [old, next] = [buildMember(), buildMember()];
+  const [, into] = await known(old, next);
+  const eventId = await activeEvent([old]);
+  clock.advance(MINUTE);
+  const pair = { oldDiscordUserId: old.userId, newDiscordUserId: next.userId };
+  let tick: ReturnType<typeof tickEvent> | undefined;
+  await database.db.transaction(async (tx) => {
+    await replaceAccount(tx, pair, clock.now());
+    tick = tickEvent(database.db, {
+      eventId,
+      now: clock.now(),
+      intervalSeconds: 60,
+      discordUserIds: [old.userId],
+    });
+    await untilWaitingOnLock();
+  });
+  expect(await tick).toMatchObject({ applied: true, credited: 1 });
+  const rows = await database.db
+    .select({ userId: eventParticipantStat.userId })
+    .from(eventParticipantStat)
+    .where(eq(eventParticipantStat.eventSessionId, eventId));
+  expect(rows).toEqual([{ userId: into!.id }]);
 });
