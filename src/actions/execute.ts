@@ -189,9 +189,27 @@ export async function execute(
     }
     const headline = failureMessage(classified, ref);
     const end = { status: "FAILED", headline } as const;
-    return finish(execution, row, end, progress(), {
-      attempts: next.attempts,
-      lastError,
-    });
+    const stopped = run.interrupted();
+    const report: Steps =
+      stopped === undefined
+        ? run.steps
+        : {
+            ...run.steps,
+            [stopped.name]: {
+              status: "unknown",
+              label: stopped.label,
+              effect: "retry",
+            },
+          };
+    return finish(
+      execution,
+      row,
+      end,
+      { ...progress(), report },
+      {
+        attempts: next.attempts,
+        lastError,
+      },
+    );
   }
 }

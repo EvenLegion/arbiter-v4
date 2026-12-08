@@ -13,6 +13,9 @@ export const MAY_NOT_HAVE_BEEN_DELIVERED = "may not have been delivered.";
 export const MAY_HAVE_BEEN_SAVED =
   "may have been saved; the database did not confirm it. Check before trying again.";
 
+export const MAY_NOT_HAVE_BEEN_DONE =
+  "may or may not have been done; it did not complete before I stopped retrying.";
+
 export function failureMessage(classified: Classified, ref: string): string {
   if (classified.kind === "user") return classified.message;
   if (classified.kind === "permanent") return discordReason(classified.discord);
@@ -34,8 +37,10 @@ export function buildReport(options: {
     if (step.status === "failed") {
       lines.push(`${step.label}: not done. ${step.reason}`);
     }
-    if (step.status === "unknown" && step.commit === true) {
+    if (step.status === "unknown" && step.effect === "commit") {
       lines.push(`${step.label}: ${MAY_HAVE_BEEN_SAVED}`);
+    } else if (step.status === "unknown" && step.effect === "retry") {
+      lines.push(`${step.label}: ${MAY_NOT_HAVE_BEEN_DONE}`);
     } else if (step.status === "unknown" || step.status === "started") {
       lines.push(`${step.label}: ${MAY_NOT_HAVE_BEEN_DELIVERED}`);
     }

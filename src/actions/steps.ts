@@ -20,7 +20,7 @@ const stepRecord = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("unknown"),
     label: z.string(),
-    commit: z.literal(true).optional(),
+    effect: z.enum(["commit", "retry"]).optional(),
   }),
 ]);
 
@@ -140,6 +140,7 @@ export interface Run {
   readonly steps: Steps;
   partial(): boolean;
   certain(): boolean;
+  interrupted(): { readonly name: string; readonly label: string } | undefined;
 }
 
 export function startRun(options: {
@@ -156,6 +157,7 @@ export function startRun(options: {
   const steps: Steps = { ...stepsSchema.parse(row.steps) };
   let partial = false;
   let certain = true;
+  let interrupted: { name: string; label: string } | undefined;
 
   const boundary = () => {
     if (options.stopping()) throw new Stopping(`${ref} stops for shutdown`);
@@ -214,7 +216,10 @@ export function startRun(options: {
         steps[name] = { status: "failed", label, reason };
         return fail(required, label);
       }
-      if (mode === "retry") throw error;
+      if (mode === "retry") {
+        if (classified.kind !== "user") interrupted = { name, label };
+        throw error;
+      }
       if (classified.kind === "rate_limited" || classified.kind === "user") {
         delete steps[name];
         throw error;
@@ -262,7 +267,7 @@ export function startRun(options: {
       .catch((error: unknown) => {
         if (committing) {
           certain = false;
-          steps[name] = { status: "unknown", label, commit: true };
+          steps[name] = { status: "unknown", label, effect: "commit" };
         }
         throw error;
       });
@@ -283,5 +288,11 @@ export function startRun(options: {
     commit,
     step,
   };
-  return { ctx, steps, partial: () => partial, certain: () => certain };
+  return {
+    ctx,
+    steps,
+    partial: () => partial,
+    certain: () => certain,
+    interrupted: () => interrupted,
+  };
 }
