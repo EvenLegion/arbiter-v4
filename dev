@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# One command to a working dev environment (docs/adr/0011-dev-environment.md).
+# Every step is safe to repeat.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+COMPOSE_ADMIN_URL="postgres://postgres:postgres@localhost:54329/postgres"
+
+say() { printf '\033[1m%s\033[0m\n' "$*"; }
+die() { printf 'dev: %s\n' "$*" >&2; exit 1; }
+
+check_tools() {
+  local want have
+  want="$(cat .nvmrc)"
+  command -v node >/dev/null || die "Node $want is not installed (see .nvmrc)."
+  have="$(node --version)"
+  [[ "$have" == "v$want" ]] || die "Node $want is needed (.nvmrc); this is $have. Run: nvm use"
+  command -v pnpm >/dev/null || die "pnpm is not installed. Run: corepack enable pnpm"
+}
+
+install() {
+  say "Installing dependencies"
+  pnpm install --frozen-lockfile
+}
+
+admin_url() {
+  local url env_file=()
+  [[ -f .env ]] && env_file=(--env-file=.env)
+  url="$(node "${env_file[@]}" -e 'process.stdout.write(process.env.DB_TEST_ADMIN_URL ?? "")')"
+  printf '%s' "${url:-$COMPOSE_ADMIN_URL}"
+}
+
+postgres_reachable() {
+  node -e '
+    const { Client } = require("pg");
+    const client = new Client({ connectionString: process.argv[1], connectionTimeoutMillis: 2000 });
+    client.connect().then(() => client.end()).then(() => process.exit(0), () => process.exit(1));
+  ' "$(admin_url)" 2>/dev/null
+}
+
+postgres_up() {
+  if postgres_reachable; then return; fi
+  [[ "$(admin_url)" == "$COMPOSE_ADMIN_URL" ]] ||
+    die "Postgres at DB_TEST_ADMIN_URL is unreachable. Start it, or unset DB_TEST_ADMIN_URL to use Docker."
+  command -v docker >/dev/null || die "Docker is not installed, and no other Postgres is configured."
+  say "Starting Postgres 17 on localhost:54329"
+  docker compose up -d --wait postgres
+}
+
+env_file() {
+  if [[ ! -f .env ]]; then
+    say "Creating .env from .env.example"
+    cp .env.example .env
+  fi
+}
+
+db_setup() {
+  say "Database setup arrives with AV4-02 (pnpm db:setup); skipping"
+}
+
+start() {
+  say "Starting the bot"
+  exec node --env-file=.env --watch src/main.ts
+}
+
+case "${1:-}" in
+  "")
+    check_tools; install; postgres_up; env_file; db_setup
+    export DISCORD_FAKE=0
+    start ;;
+  fake)
+    check_tools; install; postgres_up; env_file; db_setup
+    export DISCORD_FAKE=1
+    start ;;
+  test)
+    check_tools; install; postgres_up
+    DB_TEST_ADMIN_URL="$(admin_url)" pnpm test ;;
+  reset)
+    die "reset arrives with AV4-02, which creates this checkout's dev database" ;;
+  down)
+    docker compose down ;;
+  *)
+    die "unknown command '$1'. Use: ./dev [fake|test|reset|down]" ;;
+esac

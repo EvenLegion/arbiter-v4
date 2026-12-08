@@ -128,3 +128,13 @@ Your answers of 2026-12-08, in your words.
 ## D. Decisions made during implementation
 
 _Implementers add entries here: the decision, the reason, how to reverse it, the ticket._
+
+**D1. Discord variables are optional only under `DISCORD_FAKE=1`** (AV4-01). Without it, the token, the guild ID, the eight channel IDs and `EVENT_PING_ROLE_ID` are required and startup fails naming each missing one. Under the fake, an unset ID becomes `"0"`, so `./dev fake` boots on a fresh `.env` and `Config` keeps plain string IDs. `./dev` sets `DISCORD_FAKE=0` and `./dev fake` sets `1`, whatever `.env` says. Reverse: the `liveOnly` list in `src/config.ts`.
+
+**D2. The badge variables arrive with AV4-20**, which owns their parser and v3's validation rules. AV4-01's config and `.env.example` hold none of the 73. Reverse: none needed; AV4-20 adds them and teaches `check:env` the pattern.
+
+**D3. The one `major` note is recognised by path and text** (AV4-01). The release-note check rejects `major` except in `.changeset/arbiter-v4.md` with exactly "Changed: Arbiter v4, rewritten on durable actions.", which this PR adds, so CI can pass on the PR that creates it. Reverse: delete `V4_NOTE` from `scripts/release/notes.ts` after 4.0.0 is released.
+
+**D4. PR titles must end with the ticket key** `(AV4-n)` (AV4-01), as AGENTS.md asks; the version PR is exempt. CI also runs when a PR is edited, so fixing a title re-runs the check. Reverse: `scripts/pr-title.ts`.
+
+**D5. Scripts may read `process.env`** (AV4-01): the release and title checks read CI's variables. Everything under `src/` reads it only through `src/config.ts`, which also exports `testAdminUrl()` for the database tests. Reverse: `ENV_READERS` in `lint/plugin.ts`.
