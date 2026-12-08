@@ -16,6 +16,8 @@ import {
 } from "./features/members/divisions.ts";
 import { createEchoFilter } from "./features/members/echo.ts";
 import { allows } from "./features/members/policy.ts";
+import { reviewReady } from "./features/review/actions.ts";
+import { unreadyReviews } from "./features/review/store.ts";
 import type { Log } from "./log.ts";
 
 export interface App {
@@ -33,6 +35,7 @@ export interface Bot {
   readonly router: Router;
   readonly tracker: Tracker;
   memberEvent(event: MemberEvent): Promise<void>;
+  readyReviews(): Promise<void>;
   stop(): void;
 }
 
@@ -80,6 +83,13 @@ export async function createApp(
       );
     }
   };
+  const readyReviews = async () => {
+    for (const eventId of await unreadyReviews(app.db)) {
+      const dedupeKey = `review-ready:${eventId}`;
+      const system = { source: "system", dedupeKey } as const;
+      await actions.submit(reviewReady.kind, { eventId }, system);
+    }
+  };
   const stop = () => clearInterval(refresh);
-  return { app, router, tracker, memberEvent, stop };
+  return { app, router, tracker, memberEvent, readyReviews, stop };
 }

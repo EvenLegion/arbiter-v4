@@ -274,13 +274,18 @@ export async function transitionEvent(
     readonly to: EventState;
     readonly set?: Partial<typeof event.$inferInsert>;
   },
-): Promise<{ readonly id: number; readonly name: string } | undefined> {
+) {
   assertEventTransition(change.from, change.to);
   const [row] = await db
     .update(event)
     .set({ ...change.set, state: change.to })
     .where(and(eq(event.id, change.eventId), eq(event.state, change.from)))
-    .returning({ id: event.id, name: event.name });
+    .returning({
+      id: event.id,
+      name: event.name,
+      startedAt: event.startedAt,
+      expectedEventDuration: event.expectedEventDuration,
+    });
   return row;
 }
 

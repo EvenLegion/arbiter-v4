@@ -24,7 +24,7 @@ import {
 } from "./store.ts";
 import {
   cancelLine,
-  noLongerDraft,
+  noLongerIn,
   reservedMessage,
   setupDone,
   setupLine,
@@ -255,7 +255,7 @@ const fromDraft = (change: {
         throw new UserError(
           state === undefined
             ? "Event session not found."
-            : noLongerDraft(state),
+            : noLongerIn("DRAFT", state),
         );
       },
       { label: change.label, result: z.string() },

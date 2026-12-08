@@ -4,6 +4,7 @@ import {
   type APIButtonComponent,
 } from "discord-api-types/v10";
 import { QUIET } from "../../actions/report.ts";
+import type { Config } from "../../config.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR, row } from "../rank/view.ts";
@@ -111,6 +112,33 @@ export const startLine = (eventName: string, actorId: string): Message => ({
   content: `Event **${eventName}** started by <@${actorId}>.`,
 });
 
+export const endLine = (eventName: string, actorId: string): Message => ({
+  content: `Event **${eventName}** was ended by <@${actorId}> and moved to review.`,
+});
+
+export const ENDED_CHANNEL_NAME = "Post Event Hangout";
+
+export function feedbackMessage(
+  events: Config["events"],
+  eventName: string,
+): Message | null {
+  if (events.feedbackFormUrl === undefined) return null;
+  const url = events.feedbackFormUrl.replaceAll(
+    "{event}",
+    encodeURIComponent(eventName),
+  );
+  const salute =
+    events.saluteEmojiId === undefined
+      ? ""
+      : ` <:LgnSalute:${events.saluteEmojiId}>`;
+  return {
+    content: [
+      `Thank you for attending the event${salute}`,
+      `Please fill out [this form](${url}) to provide feedback on the event`,
+    ].join("\n"),
+  };
+}
+
 export const cancelLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** was cancelled by <@${actorId}>.`,
 });
@@ -129,8 +157,8 @@ export const setupDone = (eventName: string, threadId: string) =>
 export const threadFailed = (channelId: string) =>
   `I could not set up the event thread, so I cancelled the draft. <#${channelId}> is free again.`;
 
-export const noLongerDraft = (state: EventState) =>
-  `This event is no longer in Draft state (current state: ${stateLabel(state)}).`;
+export const noLongerIn = (expected: EventState, state: EventState) =>
+  `This event is no longer in ${stateLabel(expected)} state (current state: ${stateLabel(state)}).`;
 
 const mainChannel = (parentId: string | null) =>
   parentId === null ? "unknown Main channel" : `<#${parentId}>`;

@@ -45,6 +45,8 @@ export const SUMMARY_KINDS = [
 
 export type SummaryKind = (typeof SUMMARY_KINDS)[number];
 
+export type PostedKind = SummaryKind | "REVIEW";
+
 export const PENDING_THREAD = "setup:";
 
 export const pendingThreadId = (actionId: number) =>
