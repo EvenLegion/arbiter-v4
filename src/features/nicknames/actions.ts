@@ -1,11 +1,16 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import { defineAction, type Services } from "../../actions/steps.ts";
-import type { Member } from "../../discord/port.ts";
+import {
+  defineAction,
+  type ActionContext,
+  type Services,
+} from "../../actions/steps.ts";
+import { DiscordError, type Member } from "../../discord/port.ts";
 import { nicknameStep, settleDivisions } from "../members/actions.ts";
 import { isMergedAccount, saveBaseNickname } from "../members/store.ts";
 import {
   buildNickname,
+  composeNickname,
   countSync,
   NICKNAME_MAX_LENGTH,
   NicknameTooLong,
@@ -46,7 +51,7 @@ export async function readSyncPlan(
     userId === undefined
       ? app.discord.listMembers()
       : app.discord.getMember(userId).then((m) => (m === null ? [] : [m])),
-    syncUsers(app.db, userId),
+    syncUsers(app.db, userId === undefined ? undefined : [userId]),
   ]);
   const read = members.map((member) => syncMember(app, member));
   return planSync(users, read, { includeStaff });
@@ -139,6 +144,35 @@ const planResult = z.object({
   counts: z.record(z.enum(SYNC_ACTIONS), z.number().int()),
 });
 
+export const CONFIRM_ROUNDS = 3;
+
+async function confirmNicknames(
+  ctx: ActionContext,
+  items: readonly { readonly key: string; readonly nickname: string }[],
+): Promise<void> {
+  let written = new Map(items.map((item) => [item.key, item.nickname]));
+  for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
+    const users = await syncUsers(ctx.db, [...written.keys()]);
+    const stale = new Map<string, string>();
+    for (const user of users) {
+      const nickname = composeNickname(user.baseNickname, user.divisions);
+      const fits = nickname.length <= NICKNAME_MAX_LENGTH;
+      if (!user.replaced && fits && nickname !== written.get(user.userId)) {
+        stale.set(user.userId, nickname);
+      }
+    }
+    if (stale.size === 0) return;
+    for (const [userId, nickname] of stale) {
+      await ctx.discord.setNickname(userId, nickname, SYNC_REASON);
+    }
+    written = stale;
+  }
+  throw new DiscordError(
+    "unavailable",
+    `Nicknames still changed after ${CONFIRM_ROUNDS} confirm rounds`,
+  );
+}
+
 export const syncNicknames = defineAction({
   kind: "nickname.sync",
   input: z.object({ include_staff: z.boolean().optional() }),
@@ -162,7 +196,7 @@ export const syncNicknames = defineAction({
       { label: "Plan", result: planResult },
     );
     if (plan.items.length > 0) {
-      await ctx.forEachItem(
+      const summary = await ctx.forEachItem(
         "members",
         plan.items,
         async (item) => {
@@ -171,6 +205,12 @@ export const syncNicknames = defineAction({
         },
         { label: "Nicknames" },
       );
+      const failed = new Set(summary.problems.map((problem) => problem.key));
+      const written = plan.items.filter((item) => !failed.has(item.key));
+      await ctx.step("confirm", () => confirmNicknames(ctx, written), {
+        label: "Confirm",
+        required: false,
+      });
     }
     return syncFinished(plan.counts);
   },

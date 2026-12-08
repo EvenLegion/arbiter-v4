@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { division, divisionMembership, user } from "../../db/schema/index.ts";
 import type { PrefixDivision, SyncUser } from "./policy.ts";
@@ -35,8 +35,9 @@ export async function nicknameInputs(
 
 export async function syncUsers(
   db: Db,
-  discordUserId?: string,
+  discordUserIds?: readonly string[],
 ): Promise<SyncUser[]> {
+  if (discordUserIds?.length === 0) return [];
   const rows = await db
     .select({
       userId: user.discordUserId,
@@ -51,9 +52,9 @@ export async function syncUsers(
     .leftJoin(divisionMembership, eq(divisionMembership.userId, user.id))
     .leftJoin(division, eq(division.id, divisionMembership.divisionId))
     .where(
-      discordUserId === undefined
+      discordUserIds === undefined
         ? undefined
-        : eq(user.discordUserId, discordUserId),
+        : inArray(user.discordUserId, [...discordUserIds]),
     )
     .orderBy(user.discordUserId);
   const users = new Map<string, SyncUser & { divisions: PrefixDivision[] }>();
