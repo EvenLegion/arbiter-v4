@@ -187,7 +187,10 @@ export function createActions(
         { now: now(), runningOn: reserved ? workerId : null },
       );
     } finally {
-      if (reserved && row === undefined) take(bulk, -1);
+      if (reserved && row === undefined) {
+        take(bulk, -1);
+        if (maybeQueued) wake();
+      }
     }
     if (row?.status === "RUNNING") launch(row);
     if (row?.status === "QUEUED") {
