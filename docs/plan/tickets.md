@@ -194,7 +194,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **Tests.**
 - db, with a sample bulk action over 100 members: items are written in one insert and flushed in batches, and the run stays within the statement bound the ADR states. Three members failing permanently give `PARTIAL` and a report naming them.
-- db: a crash mid-run resumes without redoing finished items; pre-marked `once` effects become `WARNED` "may not have been delivered". A second launch with the same `singletonKey` is refused. Cancel leaves the rest `SKIPPED` and the action `CANCELLED`.
+- db: a crash mid-run resumes without redoing finished items; pre-marked `once` effects become `WARNED` "may not have been delivered". A second launch with the same `singletonKey` is refused, and accepted once the first has ended. Cancel leaves the rest `SKIPPED` and the action `CANCELLED`.
 - unit: five identical permanent failures stop the run. The report shows 20 failures inline and a CSV beyond. Progress is sent only when it changed. Delivery falls back from the reply to a DM when the token has expired.
 - unit: the worker gives a free slot to an interactive action while a bulk one runs.
 
