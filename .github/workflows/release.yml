@@ -98,3 +98,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Inert until the owner enables it (ADR 0014): deploy.yml runs only with DEPLOY_ENABLED=true,
+  # and the production environment asks for approval.
+  deploy:
+    name: Deploy
+    needs: [version, image]
+    if: vars.DEPLOY_ENABLED == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.version.outputs.version }}

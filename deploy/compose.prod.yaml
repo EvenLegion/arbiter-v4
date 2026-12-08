@@ -1,0 +1,18 @@
+# The production service (ADR 0014). The deploy job copies this file to /opt/arbiter-v4/compose.yaml.
+# deploy.sh runs it as two Compose projects, the slots arbiter-v4-blue and arbiter-v4-green, so the
+# new version starts beside the old one (ADR 0015). Start and stop the bot with deploy.sh only.
+services:
+  arbiter:
+    image: ${ARBITER_IMAGE:-ghcr.io/evenlegion/arbiter-v4}:${ARBITER_VERSION:?set by deploy.sh}
+    env_file: .env
+    restart: unless-stopped
+    # ADR 0015 step 5: the old instance gets 45 s to hand back its work after SIGTERM.
+    stop_grace_period: 45s
+    stop_signal: SIGTERM
+    labels:
+      io.evenlegion.arbiter.version: ${ARBITER_VERSION:?set by deploy.sh}
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
