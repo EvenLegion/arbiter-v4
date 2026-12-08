@@ -129,6 +129,40 @@ if deploy 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.
 expect_serving 1.0.0
 expect_registered 1.0.0
 
+say "6. Upgrade to 1.0.1 while slot blue refuses to stop (a docker wrapper fails its 'down')"
+mkdir "$work/bin"
+cat >"$work/bin/docker" <<SH
+#!/usr/bin/env bash
+if [[ "\$*" == "compose --project-name $name-blue down "* ]]; then
+  echo "rehearsal: refusing to stop slot blue" >&2
+  exit 1
+fi
+exec $(command -v docker) "\$@"
+SH
+chmod +x "$work/bin/docker"
+if PATH="$work/bin:$PATH" deploy 1.0.1; then miss "deploy.sh 1.0.1 exited 0"; else pass "deploy.sh 1.0.1 exited $?"; fi
+"$repo/deploy/failure-summary.sh" "$work/deploy.out" | tee "$work/summary.md"
+now="$(serving)"
+printf 'Running: %s\n' "$now"
+if [[ "$now" == *"$name-blue $image:1.0.0 "* && "$now" == *"$name-green $image:1.0.1 "* ]]; then
+  pass "both slots are running"
+else
+  miss "expected blue on 1.0.0 and green on 1.0.1"
+fi
+stop="$(sed -n '/^```sh$/{n;p;}' "$work/summary.md")"
+if grep -q '^\*\*Both slots are running' "$work/summary.md" && [[ "$stop" == *"docker compose -p $name-blue down" ]]; then
+  pass "the job summary leads with the overlap and names the command that stops slot blue"
+else
+  miss "the job summary does not name the command that stops slot blue"
+fi
+expect_registered 1.0.0
+
+say "7. The next deploy refuses until one slot is stopped; the summary's command stops slot blue"
+if deploy 1.0.0; then miss "deploy.sh 1.0.0 exited 0"; else pass "deploy.sh 1.0.0 exited $?"; fi
+printf '+ %s\n' "$stop"
+bash -c "$stop"
+expect_serving 1.0.1
+
 if ((failures > 0)); then
   say "Rehearsal FAILED: $failures check(s)"
   exit 1
