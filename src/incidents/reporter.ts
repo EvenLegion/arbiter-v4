@@ -208,6 +208,7 @@ export function createIncidents(options: {
       body: `${count} ${count === 1 ? "problem was" : "problems were"} only logged.`,
     };
     const queued = { incident, nonce: ownNonce(incident.key), represents: 0 };
+    posted.push(now());
     send(queued)
       .then(
         () => {
