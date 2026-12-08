@@ -42,6 +42,7 @@ export interface NewThread {
 
 export interface Discord {
   getMember(userId: string): Promise<Member | null>;
+  fetchMember(userId: string): Promise<Member | null>;
   listMembers(): Promise<Member[]>;
   listRoles(): Promise<Role[]>;
   addRole(userId: string, roleId: string, reason: string): Promise<void>;

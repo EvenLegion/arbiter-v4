@@ -8,7 +8,12 @@ import {
   ThreadAutoArchiveDuration,
 } from "discord.js";
 import { z } from "zod";
-import type { Discord, Message, NewThread } from "../port.ts";
+import {
+  DiscordError,
+  type Discord,
+  type Message,
+  type NewThread,
+} from "../port.ts";
 import { mapped } from "./errors.ts";
 import { toMember } from "./members.ts";
 
@@ -84,6 +89,20 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     getMember: async (userId) => {
       const member = guild.members.cache.get(userId);
       return member === undefined ? null : toMember(member);
+    },
+    fetchMember: async (userId) => {
+      try {
+        return toMember(
+          await mapped(() =>
+            guild.members.fetch({ user: userId, force: true }),
+          ),
+        );
+      } catch (error) {
+        if (error instanceof DiscordError && error.kind === "unknown_member") {
+          return null;
+        }
+        throw error;
+      }
     },
     listMembers: async () => guild.members.cache.map(toMember),
     listRoles: async () =>

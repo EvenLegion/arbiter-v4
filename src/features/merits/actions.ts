@@ -13,7 +13,7 @@ export const BADGE_ROUNDS = 3;
 
 async function settleBadge(ctx: ActionContext, memberId: string) {
   for (let round = 0; round < BADGE_ROUNDS; round += 1) {
-    const member = await ctx.discord.getMember(memberId);
+    const member = await ctx.discord.fetchMember(memberId);
     if (member === null) throw new DiscordError("unknown_member");
     const totals = await meritTotals(ctx.db, [memberId]);
     const outcome = await reconcileBadge(

@@ -170,6 +170,7 @@ export function queuedDiscord(
     queue.run("interactive", call);
   return {
     getMember: (userId) => inner.getMember(userId),
+    fetchMember: (userId) => at(() => inner.fetchMember(userId)),
     listMembers: () => inner.listMembers(),
     listRoles: () => inner.listRoles(),
     listVoiceChannels: () => inner.listVoiceChannels(),
