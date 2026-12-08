@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { UserError } from "../../actions/errors.ts";
+import { insertAction } from "../../actions/store.ts";
 import { nameChangeRequest, user } from "../../db/schema/index.ts";
 import {
   createTestDatabase,
@@ -13,6 +14,7 @@ import {
   createNameRequest,
   linkReviewThread,
   reviewNameRequest,
+  STILL_OPENING,
 } from "./store.ts";
 
 let database: TestDatabase;
@@ -26,9 +28,14 @@ afterAll(async () => {
   await database.drop();
 });
 
-const request = (member = buildMember({ nickname: "Old" })) =>
+const request = (member = buildMember({ nickname: "Old" }), actionId = 0) =>
   database.db.transaction((tx) =>
-    createNameRequest(tx, { member, requestedName: "New", reason: "Typo" }),
+    createNameRequest(tx, {
+      member,
+      requestedName: "New",
+      reason: "Typo",
+      actionId,
+    }),
   );
 
 test("approval sets status, reviewer and base nickname together; a second review is refused", async () => {
@@ -76,17 +83,31 @@ test("approval sets status, reviewer and base nickname together; a second review
   expect(after?.status).toBe("APPROVED");
 });
 
-test("a second pending request is refused and links the first", async () => {
+test("a second pending request is refused, and only one action finishes an unfinished one", async () => {
   const { db } = database;
   const requester = buildMember();
   const first = await request(requester);
-  const unfinished = await request(requester);
+  const opening = await insertAction(
+    db,
+    {
+      kind: "name.request",
+      payload: {},
+      source: "command",
+      actorDiscordUserId: requester.userId,
+    },
+    { now, runningOn: null },
+  );
+  if (opening === undefined) throw new Error("No action recorded");
+  await expect(request(requester, opening.id + 1)).rejects.toThrow(
+    new UserError(STILL_OPENING),
+  );
+  const unfinished = await request(requester, opening.id);
   expect(unfinished).toEqual({ request: first.request, resumed: true });
 
   await db.transaction((tx) =>
     linkReviewThread(tx, first.request.id, "300000000000000001"),
   );
-  await expect(request(requester)).rejects.toThrow(
+  await expect(request(requester, opening.id)).rejects.toThrow(
     new UserError(alreadyPending("300000000000000001")),
   );
   const rows = await db

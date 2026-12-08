@@ -1,7 +1,8 @@
-import { aliasedTable, and, eq } from "drizzle-orm";
+import { aliasedTable, and, eq, inArray, ne } from "drizzle-orm";
 import { UserError } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
 import {
+  action,
   division,
   divisionMembership,
   nameChangeRequest,
@@ -25,6 +26,9 @@ export interface NameRequest {
   readonly status: NameRequestStatus;
   readonly reviewThreadId: string | null;
 }
+
+export const STILL_OPENING =
+  "Your name change request is still being set up. Try again in a minute.";
 
 export const ALREADY_REVIEWED = "This request has already been reviewed.";
 
@@ -81,6 +85,7 @@ export async function createNameRequest(
     readonly member: Profile;
     readonly requestedName: string;
     readonly reason: string;
+    readonly actionId: number;
   },
 ): Promise<{ readonly request: NameRequest; readonly resumed: boolean }> {
   const [ensured] = await ensureUsers(tx, [input.member]);
@@ -118,6 +123,19 @@ export async function createNameRequest(
     if (pending.reviewThreadId !== null) {
       throw new UserError(alreadyPending(pending.reviewThreadId));
     }
+    const [other] = await tx
+      .select({ id: action.id })
+      .from(action)
+      .where(
+        and(
+          eq(action.kind, "name.request"),
+          eq(action.actorDiscordUserId, input.member.userId),
+          inArray(action.status, ["QUEUED", "RUNNING"]),
+          ne(action.id, input.actionId),
+        ),
+      )
+      .limit(1);
+    if (other !== undefined) throw new UserError(STILL_OPENING);
     const unfinished: NameRequest = {
       ...pending,
       requesterDiscordUserId: input.member.userId,

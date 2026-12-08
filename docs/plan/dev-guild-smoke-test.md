@@ -102,7 +102,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `voiceMembers`           | attendance; a channel deleted mid-event reads as missing                                    |
 | `renameChannel`          | `/event setup`, **End**; the third rename in ten minutes is rescheduled, not waited    |
 | `createThread`           | `/event setup` (text channel), `/ticket name_change` (forum and text channel)        |
-| `findThread`             | `/event setup`, `/ticket name_change`; finds an archived thread too           |
+| `findThread`             | `/event setup`, `/ticket name_change`; finds an archived thread too, and reports a text-channel thread's first message, or none when it is empty |
 | `archiveThread`          | name change **Approve**                                                              |
 | `sendMessage`            | event summary, review message                                                        |
 | `editMessage`            | event summary updates, review paging                                                 |

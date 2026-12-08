@@ -18,6 +18,8 @@ const archivedThreads = z.object({
   threads: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 
+const messageIds = z.array(z.object({ id: z.string() }));
+
 export type Flagged = Omit<Message, "flags"> & {
   readonly flags?: number | undefined;
 };
@@ -65,6 +67,17 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     return { threadId, starterMessageId: messageId };
   }
 
+  async function starterOf(channelId: string, threadId: string) {
+    if (guild.channels.cache.get(channelId)?.type === ChannelType.GuildForum) {
+      return threadId;
+    }
+    const query = new URLSearchParams({ after: "0", limit: "1" });
+    const [first] = messageIds.parse(
+      await call("get", Routes.channelMessages(threadId), { query }),
+    );
+    return first?.id ?? null;
+  }
+
   async function findThread(channelId: string, name: string) {
     const active = guild.channels.cache.find(
       (channel) =>
@@ -72,12 +85,13 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
         channel.parentId === channelId &&
         channel.name === name,
     );
-    if (active !== undefined) return { threadId: active.id };
-    const archived = archivedThreads.parse(
-      await call("get", Routes.channelThreads(channelId, "public")),
-    );
-    const match = archived.threads.find((thread) => thread.name === name);
-    return match === undefined ? null : { threadId: match.id };
+    const threadId =
+      active?.id ??
+      archivedThreads
+        .parse(await call("get", Routes.channelThreads(channelId, "public")))
+        .threads.find((thread) => thread.name === name)?.id;
+    if (threadId === undefined) return null;
+    return { threadId, starterMessageId: await starterOf(channelId, threadId) };
   }
 
   const adapter: Discord = {

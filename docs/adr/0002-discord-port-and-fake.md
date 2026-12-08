@@ -30,7 +30,7 @@ export interface Discord {
   voiceMembers(channelId: string): Promise<VoiceMember[] | null>; // null: channel missing
   renameChannel(channelId: string, name: string, reason: string): Promise<void>;
   createThread(channelId: string, thread: NewThread): Promise<{ threadId: string; starterMessageId?: string }>;
-  findThread(channelId: string, name: string): Promise<{ threadId: string } | null>;
+  findThread(channelId: string, name: string): Promise<{ threadId: string; starterMessageId: string | null } | null>;
   archiveThread(threadId: string): Promise<void>;
   // messages
   sendMessage(channelId: string, message: Message, opts?: { nonce?: string }): Promise<{ messageId: string }>;

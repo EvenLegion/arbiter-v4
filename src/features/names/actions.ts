@@ -66,14 +66,20 @@ async function openReviewThread(
 ): Promise<string> {
   const channelId = ctx.config.channels.botRequests;
   const name = threadName(request);
-  const found = await ctx.discord.findThread(channelId, name);
-  if (found !== null) return found.threadId;
   const message = reviewMessage(request, {
     pingRoleIds: pingRoleIds(ctx),
     at: ctx.clock.now(),
   });
-  const created = await ctx.discord.createThread(channelId, { name, message });
-  return created.threadId;
+  const found = await ctx.discord.findThread(channelId, name);
+  if (found === null) {
+    return (await ctx.discord.createThread(channelId, { name, message }))
+      .threadId;
+  }
+  if (found.starterMessageId === null) {
+    const nonce = `${ctx.action.id}:review`;
+    await ctx.discord.sendMessage(found.threadId, message, { nonce });
+  }
+  return found.threadId;
 }
 
 export const requestName = defineAction({
@@ -87,7 +93,13 @@ export const requestName = defineAction({
     const member = await actingMember(ctx);
     const saved = await ctx.commit(
       "save",
-      (tx) => createNameRequest(tx, { member, requestedName: name, reason }),
+      (tx) =>
+        createNameRequest(tx, {
+          member,
+          requestedName: name,
+          reason,
+          actionId: ctx.action.id,
+        }),
       {
         label: "Request saved",
         result: z.object({ request: nameRequest, resumed: z.boolean() }),
