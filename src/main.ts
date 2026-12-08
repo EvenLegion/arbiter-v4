@@ -23,6 +23,7 @@ import {
 } from "./incidents/lifecycle.ts";
 import type { Incident } from "./incidents/render.ts";
 import { pausedIncident } from "./incidents/background.ts";
+import { gatewayWatch, streak } from "./incidents/watch.ts";
 import { createIncidents } from "./incidents/reporter.ts";
 import { createLog } from "./log.ts";
 
@@ -70,6 +71,13 @@ if (!config.discord.fake && config.events.feedbackFormUrl === undefined) {
 }
 
 const db = createDb(config.databaseUrl, { log });
+let reportIncident: (incident: Incident) => void = () => undefined;
+const gateway = gatewayWatch(
+  (incident) => {
+    reportIncident(incident);
+  },
+  () => new Date(),
+);
 const queue = new OutboundQueue({
   clock: systemClock,
   log,
@@ -84,6 +92,9 @@ const live = config.discord.fake
       guildId: config.guildId,
       log,
       onInvalidResponse: (status) => queue.invalidResponse(status),
+      onGatewayState: (state) => {
+        gateway[state]();
+      },
     });
 const discord = queuedDiscord(live?.discord ?? new FakeDiscord(), queue);
 const incidents = createIncidents({
@@ -92,6 +103,9 @@ const incidents = createIncidents({
   log,
   channelId: config.channels.error,
 });
+reportIncident = (incident) => {
+  incidents.report(incident);
+};
 announce = (incident) => incidents.flushNow(incident, EXIT_POST_MS);
 const bot = await createApp(
   {
@@ -118,10 +132,23 @@ let pruneTimer: NodeJS.Timeout | undefined;
 const schedulePrune = (delayMs: number) => {
   pruneTimer = setTimeout(prune, delayMs);
 };
+const prunes = streak((incident) => incidents.report(incident), {
+  key: "prune",
+  down: {
+    severity: "warning",
+    title: "The daily cleanup keeps failing",
+    body: "Recording the daily prune of old actions failed 3 times in a row; I try again every 5 minutes.",
+    todo: "Old actions pile up until it works; the log has the error.",
+  },
+});
 function prune(): void {
   submitPrune(bot.app).then(
-    () => schedulePrune(PRUNE_EVERY_MS),
+    () => {
+      prunes.succeeded();
+      schedulePrune(PRUNE_EVERY_MS);
+    },
     (error: unknown) => {
+      prunes.failed();
       log.error(
         { err: error, retryInMs: PRUNE_RETRY_MS },
         "The daily prune was not recorded; retrying",
@@ -161,6 +188,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   stopIngress();
   notReady();
   log.info({ signal }, "Stopping: ingress off");
+  gateway.stop();
   bot.stop();
   clearTimeout(pruneTimer);
   await bot.settleMemberEvents();

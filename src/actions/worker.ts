@@ -14,6 +14,7 @@ import {
   QUEUED_NOTICE_MS,
   queuedText,
 } from "./delivery.ts";
+import { streak } from "../incidents/watch.ts";
 import { execute } from "./execute.ts";
 import { Slots } from "./slots.ts";
 import type { ActionDefinition, Services } from "./steps.ts";
@@ -111,6 +112,19 @@ export function createActions(
   let handedBack = 0;
   const submissions = new Set<Promise<unknown>>();
   let claimFailures = 0;
+  const claims = streak((incident) => services.incidents.report(incident), {
+    key: "claim",
+    down: {
+      severity: "error",
+      title: "I cannot read my action queue",
+      body: "Claiming queued actions failed 3 times in a row. Queued work is waiting; I keep trying.",
+    },
+    back: {
+      severity: "info",
+      title: "I can read my action queue again",
+      body: "Queued work is running again.",
+    },
+  });
   let retryHandle: NodeJS.Timeout | undefined;
   const slots = new Slots();
   let started = false;
@@ -160,6 +174,14 @@ export function createActions(
           { err: error, ref: `A-${row.id}` },
           "Could not record the action's outcome; it resumes when its lease expires",
         );
+        services.incidents.report({
+          key: "outcome",
+          severity: "error",
+          title: "Could not confirm an action's outcome was saved",
+          ref: `A-${row.id}`,
+          body: "Saving its outcome or how its report was delivered failed. If it had not ended, it resumes when its lease expires.",
+          todo: "Check it with the command in the Reference field. If this repeats, others may be affected: `/staff actions list status:RUNNING` shows them.",
+        });
         at(now().getTime() + LEASE_MS + 1_000);
       })
       .finally(() => {
@@ -230,6 +252,7 @@ export function createActions(
         ...reserved,
       });
       claimFailures = 0;
+      claims.succeeded();
       clearRetry();
     } finally {
       const bulk = rows.filter((row) => definitionOf(row.kind).bulk).length;
@@ -254,6 +277,7 @@ export function createActions(
     })()
       .catch((error: unknown) => {
         claimFailures += 1;
+        claims.failed();
         const retryInMs = claimRetryDelay(claimFailures);
         log.error(
           { err: error, failures: claimFailures, retryInMs },
