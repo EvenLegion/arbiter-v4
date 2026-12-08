@@ -8,6 +8,7 @@ import {
   causeOf,
   failureMessage,
   renderReport,
+  waitingReason,
   type Cause,
 } from "./report.ts";
 import {
@@ -305,7 +306,11 @@ export async function execute(
     const lastError = errorText(error);
     if (next.status === "QUEUED") {
       const runAt = new Date(clock.now().getTime() + next.delayMs);
-      const set = { attempts: next.attempts, runAt, lastError };
+      const set = {
+        attempts: next.attempts,
+        runAt,
+        lastError: waitingReason(classified),
+      };
       return requeue(running, row, outcome(), set, next.delayMs);
     }
     const headline =

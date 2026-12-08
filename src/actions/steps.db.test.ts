@@ -215,7 +215,7 @@ test("a crash before the commit leaves nothing written", async () => {
     status: "QUEUED",
     attempts: 1,
     steps: {},
-    lastError: "process died",
+    lastError: "I hit an unexpected error.",
   });
 });
 
