@@ -27,7 +27,7 @@ cleanup() {
   done
   if ((made_postgres)); then docker rm --force "$name-postgres" >/dev/null 2>&1 || true; fi
   if ((made_network)); then docker network rm "$name" >/dev/null 2>&1 || true; fi
-  docker image rm "$image:1.0.0" "$image:1.0.1" "$image:1.0.2-hangs" >/dev/null 2>&1 || true
+  docker image rm "$image:1.0.0" "$image:1.0.1" "$image:1.0.2" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -53,7 +53,7 @@ docker build --quiet --tag "$image:1.0.0" "$repo"
 printf 'FROM %s\nLABEL io.evenlegion.arbiter.rehearsal=next\n' "$image:1.0.0" \
   | docker build --quiet --tag "$image:1.0.1" -
 printf 'FROM %s\nCMD ["node", "-e", "setInterval(() => {}, 60000)"]\n' "$image:1.0.0" \
-  | docker build --quiet --tag "$image:1.0.2-hangs" -
+  | docker build --quiet --tag "$image:1.0.2" -
 
 say "Starting a throwaway Postgres"
 docker network create "$name" >/dev/null
@@ -94,11 +94,11 @@ say "3. Upgrade: 1.0.0 to 1.0.1"
 if "$work/deploy.sh" 1.0.1; then pass "deploy.sh 1.0.1 exited 0"; else miss "deploy.sh 1.0.1 failed"; fi
 expect_serving 1.0.1
 
-say "4. Upgrade to an image that never becomes healthy (timeout shortened to 20 s)"
-if ARBITER_HEALTH_TIMEOUT=20 "$work/deploy.sh" 1.0.2-hangs; then
-  miss "deploy.sh 1.0.2-hangs exited 0"
+say "4. Upgrade to 1.0.2, an image that never becomes healthy (timeout shortened to 20 s)"
+if ARBITER_HEALTH_TIMEOUT=20 "$work/deploy.sh" 1.0.2; then
+  miss "deploy.sh 1.0.2 exited 0"
 else
-  pass "deploy.sh 1.0.2-hangs exited $?"
+  pass "deploy.sh 1.0.2 exited $?"
 fi
 expect_serving 1.0.1
 

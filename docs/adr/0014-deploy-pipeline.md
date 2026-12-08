@@ -27,9 +27,9 @@ On the VPS: `/opt/arbiter-v4/` with `compose.yaml`, `.env` and `deploy.sh`. Dock
 Two independent gates keep the `deploy` job from running:
 
 - It runs only when the repository variable `DEPLOY_ENABLED` is `true`. It is unset.
-- The `production` environment has no secrets and requires the owner's approval for every run.
+- The `production` environment has no secrets, accepts deployments only from `main`, and requires the owner's approval for every run.
 
-Until both change, a release builds and publishes an image and stops there. The script is rehearsed before then on a local Docker host, with a throwaway database and the bot in fake mode (AV4-81), and for real in the dev guild (the smoke test's upgrade drill).
+Until both change, a release builds and publishes an image and stops there. Afterwards, merging the version PR starts the deploy, which waits for the owner's approval on `production` before it runs; approval stays on every run unless the owner removes it. The script is rehearsed before then on a local Docker host, with a throwaway database and the bot in fake mode (AV4-81), and for real in the dev guild (the smoke test's upgrade drill).
 
 ### What the owner provides at cutover
 
@@ -39,11 +39,11 @@ Until both change, a release builds and publishes an image and stops there. The 
 | A token that can pull the private image (`read:packages`)            | `docker login ghcr.io` on the VPS               |
 | Production `.env` (v3's file with the lines listed in [ADR 0009](0009-config.md) removed) | `/opt/arbiter-v4/.env` on the VPS  |
 | `RELEASE_TOKEN` so the version PR runs CI                            | repository secret                               |
-| Approval rule on the `production` environment, then `DEPLOY_ENABLED=true` | repository settings                        |
+| `DEPLOY_ENABLED=true`, last (the approval rule and the `main`-only branch policy on `production` are already set) | repository variable |
 
 The first production start (stopping v3, adopting the database, starting v4 on the production token) is the slice 8 cutover runbook, not this pipeline.
 
 ## Consequences
 
-- After cutover, "merge the version PR" is the whole release process.
+- After cutover, the release process is merging the version PR and approving its deploy.
 - No production secret exists in the repository or its settings until the owner adds it.

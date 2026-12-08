@@ -16,7 +16,11 @@ Merging the version PR tags a release and pushes the image to GHCR. The `deploy`
 both gates open:
 
 1. The repository variable `DEPLOY_ENABLED` is `true`. It is unset, so the job is skipped.
-2. The `production` environment requires the owner's approval for every run, and holds the secrets.
+2. The `production` environment requires the owner's approval for every run, accepts deployments
+   only from `main` (a custom deployment branch policy), and will hold the secrets. It holds none yet.
+
+Once both are open, merging the version PR starts the deploy, which then waits for the owner to
+approve it on `production`. Approval stays on every run unless the owner removes it.
 
 No production host, user, key or database URL is in this repository or its settings.
 
@@ -31,7 +35,10 @@ No production host, user, key or database URL is in this repository or its setti
 | A token that can pull the private image (`read:packages`)                    | `docker login ghcr.io` as the deploy user on the VPS                       |
 | The production `.env` (v3's file without the lines ADR 0009 removes)         | `/opt/arbiter-v4/.env` on the VPS, readable only by the deploy user        |
 | `RELEASE_TOKEN`, so the version PR runs CI                                   | repository secret                                                          |
-| Approval rule on `production` (already set), then `DEPLOY_ENABLED=true`      | repository settings                                                        |
+| `DEPLOY_ENABLED=true`, last                                                  | repository variable                                                        |
+
+The approval rule and the `main`-only deployment branch policy on `production` are already set.
+The owner sets `DEPLOY_ENABLED` last, once everything above is in place.
 
 ## First-time VPS setup
 
@@ -53,7 +60,8 @@ containers, Redis and observability stack are never touched here.
 The bot runs as one of two Compose projects, the slots `arbiter-v4-blue` and `arbiter-v4-green`.
 The slot with a running container is the old one; the other gets the new version.
 
-1. Pull `ghcr.io/evenlegion/arbiter-v4:<version>` unless it is already present.
+1. Pull `ghcr.io/evenlegion/arbiter-v4:<version>`, unless the version is `X.Y.Z` and already
+   present (release tags are never reused; any other tag, such as `latest`, is always pulled).
 2. Run the migrations with the new image (`node src/migrate.ts`). They are expand-only, so the old
    instance keeps working.
 3. Start the new slot beside the old one.
@@ -63,7 +71,17 @@ The slot with a running container is the old one; the other gets the new version
 5. Stop the old slot with SIGTERM and 45 s of grace.
 
 `deploy.sh --dry-run <version>` prints these steps for the current state and changes nothing.
-`deploy.sh` refuses to run when both slots are running; stop the one that is not serving first.
+`deploy.sh` holds a lock (`/opt/arbiter-v4/.deploy.lock`, with `flock`) so two deploys never run at
+once on the host. It refuses to run when both slots are running, prints each slot's version, and
+names the command to stop one, for example:
+
+```sh
+cd /opt/arbiter-v4 && ARBITER_VERSION=- docker compose -p arbiter-v4-green down
+```
+
+`ARBITER_VERSION` must be set for any `docker compose` command in `/opt/arbiter-v4`, since
+`compose.yaml` requires it; its value does not matter for `down`.
+
 Old images are not deleted; remove versions you no longer need with `docker image rm`.
 
 Settings, from the environment, for the rehearsal: `ARBITER_IMAGE` (default

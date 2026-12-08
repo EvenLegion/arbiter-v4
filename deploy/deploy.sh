@@ -41,6 +41,13 @@ fail() {
   exit 1
 }
 
+if command -v flock >/dev/null; then
+  exec 9>"$dir/.deploy.lock"
+  flock -n 9 || fail "another deploy is running in $dir"
+else
+  log "flock not found: no host lock (fine on a developer machine, not on the VPS)"
+fi
+
 run() {
   log "+ $*"
   if [[ "$dry_run" == 0 ]]; then "$@"; fi
@@ -57,13 +64,25 @@ running() {
     --filter "label=com.docker.compose.service=arbiter"
 }
 
+slot_version() {
+  docker ps --filter "label=com.docker.compose.project=$project-$1" \
+    --filter "label=com.docker.compose.service=arbiter" \
+    --format '{{.Label "io.evenlegion.arbiter.version"}}'
+}
+
+stop_command() {
+  printf 'cd %s && ARBITER_VERSION=- docker compose -p %s-%s down' "$dir" "$project" "$1"
+}
+
 [[ -f "$dir/compose.yaml" ]] || fail "$dir/compose.yaml is missing"
 [[ -f "$dir/.env" ]] || fail "$dir/.env is missing"
 
 blue="$(running blue)"
 green="$(running green)"
 if [[ -n "$blue" && -n "$green" ]]; then
-  fail "both slots are running; stop the one that is not serving with: docker compose -p $project-<slot> down"
+  log "Both slots are running: blue has $(slot_version blue), green has $(slot_version green)"
+  log "Stop the one that should not serve with: $(stop_command blue)  or: $(stop_command green)"
+  fail "both slots are running"
 elif [[ -n "$blue" ]]; then
   old=blue new=green
 elif [[ -n "$green" ]]; then
@@ -99,14 +118,14 @@ wait_healthy() {
   return 1
 }
 
-if docker image inspect "$image:$version" >/dev/null 2>&1; then
+if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && docker image inspect "$image:$version" >/dev/null 2>&1; then
   log "Image $image:$version is present"
 else
   run docker pull "$image:$version"
 fi
 
 run compose "$new" down --timeout "$stop_timeout"
-run compose "$new" run --rm --no-deps arbiter node src/migrate.ts \
+run compose "$new" run --rm --no-deps -T arbiter node src/migrate.ts </dev/null \
   || fail "migrations failed; nothing was started ${old:+and slot $old keeps serving}"
 
 if [[ "$dry_run" == 1 ]]; then
@@ -134,6 +153,6 @@ wait_healthy "$new_id" || {
 if [[ -n "$old" ]]; then
   log "Stopping slot $old (grace ${stop_timeout}s)"
   compose "$old" down --timeout "$stop_timeout" \
-    || fail "slot $new is serving, but slot $old did not stop; stop it with: docker compose -p $project-$old down"
+    || fail "slot $new is serving, but slot $old did not stop; stop it with: $(stop_command "$old")"
 fi
 log "Done: $image:$version is serving from slot $new"

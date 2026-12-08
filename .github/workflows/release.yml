@@ -7,15 +7,15 @@ on:
 permissions:
   contents: read
 
-# Runs on main queue one behind the other, so the version PR and tags are never written twice at once.
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   version:
     name: Version PR or release
     runs-on: ubuntu-latest
+    # Version jobs on main queue one behind the other, so the version PR and tags are never written
+    # twice at once. Only this job: a deploy waiting for approval must not hold up later runs.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     timeout-minutes: 10
     permissions:
       contents: write
@@ -108,5 +108,7 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/deploy.yml
+    # The called job reads the production environment's secrets; without this they resolve empty.
+    secrets: inherit
     with:
       version: ${{ needs.version.outputs.version }}
