@@ -299,7 +299,7 @@ test("a once step refused by a rate limit clears its mark and is sent after retr
 test("on the last attempt an optional retry step that fails transiently is skipped, and a shutdown after it does not run it again", async () => {
   const bot = await instance();
   bot.discord.failNext("addRole", new DiscordError("unavailable"));
-  let stopped: Promise<void> | undefined;
+  let stopped: Promise<number> | undefined;
   hooks.beforeEdit = () => {
     stopped = bot.app.actions.stop();
     return Promise.resolve();
