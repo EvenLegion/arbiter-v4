@@ -1,3 +1,4 @@
+import { createIncidents } from "../incidents/reporter.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "../actions/errors.ts";
 import { createActions } from "../actions/worker.ts";
@@ -39,6 +40,12 @@ function setup(
     db,
     discord: new FakeDiscord(),
     divisions: createDivisionCache(db, clock),
+    incidents: createIncidents({
+      discord: new FakeDiscord(),
+      clock,
+      log,
+      channelId: undefined,
+    }),
   };
   const app: App = { ...services, actions: createActions(services, []) };
   const journals = new Map<string, Response[]>();

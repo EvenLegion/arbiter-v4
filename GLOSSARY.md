@@ -166,6 +166,13 @@ A role change event caused by the bot's own role edit in the last minute. It rec
 The durable record of one thing the bot was asked to do, and the unit the worker runs. States: `QUEUED`, `RUNNING`, `SUCCEEDED`, `PARTIAL`, `FAILED`, `CANCELLED`.
 _Avoid_: job, task, command (for the record)
 
+**Incident**:
+A problem the bot posts to the error channel: a failure nobody else is told about, or one staff should see. Best-effort and kept in memory; the log still has everything.
+_Avoid_: alert, error (for the post)
+
+**Error channel**:
+The staff channel named by `ERROR_CHANNEL_ID` where incidents are posted. Unset means nothing is posted.
+
 **Step**:
 A named stage of an action whose completion is recorded. Mode `retry` may run again; mode `once` is never repeated blindly.
 
