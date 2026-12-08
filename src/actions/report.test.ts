@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import {
   buildReport,
+  CAUSES,
   failureMessage,
   INLINE_PROBLEMS,
   MESSAGE_LIMIT,
   PROBLEMS_FILE,
   renderReport,
   toCsv,
+  type Cause,
   type ItemProblem,
 } from "./report.ts";
 
@@ -74,7 +76,7 @@ test("a failed fan-out says nothing was changed only when no item was done or ma
 });
 
 test("a report too long for one message shows whole lines, says how many more, and attaches the CSV", () => {
-  const note = failureMessage({ kind: "transient" }, "A-12345");
+  const note = failureMessage({ kind: "transient" }).repeat(2);
   const long = Array.from({ length: INLINE_PROBLEMS }, (_, n) => ({
     key: String(100_000_000_000_000_000n + BigInt(n)),
     label: `<@${100_000_000_000_000_000n + BigInt(n)}>`,
@@ -111,4 +113,53 @@ test("CSV cells that a spreadsheet could run as formulas are escaped", () => {
     "'=SUM(A1),'+1,'-2,'@cmd,'\tx,\"'\rx\",plain",
     '-3,,"a,""b"""',
   ]);
+});
+
+const outcome = (
+  status: "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED",
+  cause?: Cause,
+) =>
+  renderReport(
+    buildReport({
+      status,
+      headline: "Headline.",
+      steps: {},
+      cause,
+      ref: "A-812",
+    }),
+  ).content?.split("\n");
+
+const REFERENCE =
+  "Reference A-812. Staff can see details with `/staff actions show action:812`.";
+
+test("a reply opens with its outcome and closes with the reference unless it plainly succeeded or was refused", () => {
+  expect(outcome("SUCCEEDED")).toEqual(["Headline."]);
+  expect(outcome("FAILED", "user")).toEqual([
+    "Headline.",
+    "Nothing was changed.",
+  ]);
+  expect(outcome("PARTIAL")).toEqual(["**Partly done.** Headline.", REFERENCE]);
+  const bare = buildReport({
+    status: "PARTIAL",
+    headline: undefined,
+    steps: {},
+  });
+  expect(renderReport(bare).content).toBe("**Partly done.**");
+  expect(outcome("CANCELLED", "cancelled")).toEqual([
+    "**Cancelled.** Headline.",
+    REFERENCE,
+  ]);
+  for (const cause of CAUSES.filter((c) => c !== "user")) {
+    expect(outcome("FAILED", cause)).toEqual([
+      "**Failed.** Headline.",
+      "Nothing was changed.",
+      REFERENCE,
+    ]);
+  }
+});
+
+test("a report stored before outcomes were recorded renders as it did", () => {
+  expect(renderReport({ headline: "Old.", lines: ["X: done."] }).content).toBe(
+    "Old.\nX: done.",
+  );
 });

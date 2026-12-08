@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { GaveUp, UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { Message } from "../../discord/port.ts";
@@ -109,7 +109,7 @@ async function orCancel<T>(
         }),
       { label: "Draft cancelled" },
     );
-    throw new UserError(threadFailed(draft.channelId));
+    throw new GaveUp(threadFailed(draft.channelId));
   }
 }
 

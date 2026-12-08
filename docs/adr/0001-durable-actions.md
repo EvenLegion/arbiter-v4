@@ -91,7 +91,7 @@ Errors are classified once, in `src/actions/errors.ts`:
 | `UserError(message)`                                                                    | the request cannot be done ("Event is not active") | `FAILED` at once with that message. Not logged as an error.                                    |
 | Discord permanent (Missing Permissions, Unknown Member, cannot DM, invalid form)        | retrying will not help                          | the step fails. A required step fails the action; an optional one makes it `PARTIAL`.          |
 | Discord or database transient (429 beyond the short wait, 5xx, timeout, connection lost), or `RetryLater(message)` | safe to try later                               | `attempts += 1`, back to `QUEUED` with backoff 5 s, 30 s, 2 min, 10 min. A 429 uses its own `retry_after` and does not count as an attempt; an action still rate-limited an hour after it started fails. |
-| anything else                                                                           | a bug                                           | treated as transient (steps are idempotent), logged with the stack. After the last attempt the report says "Unexpected error, ref A-123". |
+| anything else                                                                           | a bug                                           | treated as transient (steps are idempotent), logged with the stack. After the last attempt the report says "**Failed.** I hit a bug, so I stopped." and ends with the reference line. |
 
 `maxAttempts` is 5. `attempts` counts failures, not claims.
 

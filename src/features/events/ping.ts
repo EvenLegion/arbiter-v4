@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { GaveUp, UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { discordReason } from "../../discord/replies.ts";
@@ -96,7 +96,7 @@ export const eventPing = defineAction({
       .catch(async (error: unknown) => {
         if (!(error instanceof StepFailed)) throw error;
         await syncSummary();
-        throw new UserError(pingUnconfirmed(ctx.config.channels.eventPing));
+        throw new GaveUp(pingUnconfirmed(ctx.config.channels.eventPing));
       });
     if (sent.kind === "sent") {
       await syncSummary();
