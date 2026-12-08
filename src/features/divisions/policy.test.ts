@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   BREAKDOWN_COLUMNS,
   divisionBreakdown,
+  heldDivisionRoles,
   planMemberships,
 } from "./policy.ts";
 
@@ -69,5 +70,11 @@ describe("planMemberships", () => {
       [kept],
     );
     expect(plan).toEqual({ add: [], remove: [] });
+  });
+
+  test("the held division roles ignore other roles and their order", () => {
+    expect(
+      heldDivisionRoles(divisions, ["other", "navy-role", "marines-role"]),
+    ).toEqual(heldDivisionRoles(divisions, ["marines-role", "navy-role"]));
   });
 });

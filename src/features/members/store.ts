@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { eq, isNotNull, and, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { user } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
@@ -44,4 +44,20 @@ export async function ensureUsers(
       discordUserId: user.discordUserId,
       merged: sql<boolean>`${user.mergedIntoUserId} is not null`,
     });
+}
+
+export async function isMergedAccount(
+  db: Pick<Db, "select">,
+  discordUserId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(
+      and(
+        eq(user.discordUserId, discordUserId),
+        isNotNull(user.mergedIntoUserId),
+      ),
+    );
+  return rows.length > 0;
 }

@@ -109,3 +109,14 @@ export function planMemberships(
   }
   return { add, remove };
 }
+
+export function heldDivisionRoles(
+  divisions: readonly RoleDivision[],
+  roleIds: readonly string[],
+): string[] {
+  const held = new Set(roleIds);
+  return divisions
+    .flatMap((d) => (d.discordRoleId === null ? [] : [d.discordRoleId]))
+    .filter((roleId) => held.has(roleId))
+    .toSorted();
+}

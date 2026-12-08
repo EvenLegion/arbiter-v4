@@ -2,12 +2,13 @@ import { z } from "zod";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { MemberEvent } from "../../discord/interactions.ts";
 import { reconcileBadge } from "../badges/reconcile.ts";
+import { heldDivisionRoles } from "../divisions/policy.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
 import { meritTotals } from "../merits/store.ts";
 import { reconcileNickname } from "../nicknames/reconcile.ts";
 import type { EchoFilter } from "./echo.ts";
 import { reconcilesFor } from "./policy.ts";
-import { ensureUsers } from "./store.ts";
+import { ensureUsers, isMergedAccount } from "./store.ts";
 import { welcomeMessage } from "./view.ts";
 
 const profile = z.object({
@@ -60,11 +61,54 @@ export const memberJoined = defineAction({
   },
 });
 
+const DIVISION_ROUNDS = 3;
+
 const reconciled = z.object({
   added: z.number(),
   removed: z.number(),
   merged: z.boolean(),
+  roles: z.array(z.string()),
 });
+
+async function settleDivisions(ctx: ActionContext, userId: string) {
+  const divisions = ctx.divisions.list();
+  const total = { added: 0, removed: 0 };
+  for (let round = 1, written = 0; ; round += 1) {
+    const member = await ctx.discord.getMember(userId);
+    if (member === null) return { kind: "left" } as const;
+    let wrote = false;
+    const outcome = await ctx.commit(
+      round === 1 ? "divisions" : `divisions:${round}`,
+      async (tx) => {
+        wrote = true;
+        const plan = await reconcileDivisions(tx, divisions, [member]);
+        return {
+          added: plan.add.length,
+          removed: plan.remove.length,
+          merged: plan.merged.length > 0,
+          roles: heldDivisionRoles(divisions, member.roleIds),
+        };
+      },
+      { label: "Divisions", result: reconciled },
+    );
+    if (outcome.merged) return { kind: "merged" } as const;
+    total.added += outcome.added;
+    total.removed += outcome.removed;
+    const settled = { kind: "settled", ...total } as const;
+    if (outcome.added + outcome.removed === 0) return settled;
+    if (!wrote) continue;
+    const after = await ctx.discord.getMember(userId);
+    if (after === null) return { kind: "left" } as const;
+    const now = heldDivisionRoles(divisions, after.roleIds);
+    if (now.join() === outcome.roles.join()) return settled;
+    written += 1;
+    if (written === DIVISION_ROUNDS) {
+      throw new Error(
+        `Division roles of ${userId} still changed after ${DIVISION_ROUNDS} rounds`,
+      );
+    }
+  }
+}
 
 export const memberRolesChanged = defineAction({
   kind: "member.roles-changed",
@@ -76,34 +120,24 @@ export const memberRolesChanged = defineAction({
   }),
   async run(ctx, input) {
     const { userId } = input;
+    const replaced = `<@${userId}> is a replaced account, so its divisions, nickname and badge were left alone.`;
     const badge = () =>
       ctx.step("badge", () => restoreBadge(ctx, userId), {
         label: "Badge role",
         required: false,
       });
     if (reconcilesFor(ctx.config.badges, input) === "badge") {
+      if (await isMergedAccount(ctx.db, userId)) return replaced;
       await badge();
       return `Checked <@${userId}>'s badge role.`;
     }
-    const member = await ctx.discord.getMember(userId);
-    if (member === null) return `<@${userId}> has left; nothing changed.`;
-    const divisions = await ctx.commit(
-      "divisions",
-      async (tx) => {
-        const outcome = await reconcileDivisions(tx, ctx.divisions.list(), [
-          member,
-        ]);
-        return {
-          added: outcome.add.length,
-          removed: outcome.remove.length,
-          merged: outcome.merged.length > 0,
-        };
-      },
-      { label: "Divisions", result: reconciled },
-    );
-    if (divisions.merged) {
+    const divisions = await settleDivisions(ctx, userId);
+    if (divisions.kind === "left") {
+      return `<@${userId}> has left; nothing more changed.`;
+    }
+    if (divisions.kind === "merged") {
       ctx.log.warn({ userId }, "Replaced account; divisions not reconciled");
-      return `<@${userId}> is a replaced account, so its divisions, nickname and badge were left alone.`;
+      return replaced;
     }
     await ctx.step(
       "nickname",
