@@ -57,10 +57,15 @@ function within(lines: readonly string[], limit: number): string {
   return kept.join("\n");
 }
 
+const ISSUE_TEXT: Record<BadgeRoleIssue["problem"], string> = {
+  missing: "role ID not found in this server",
+  unmanageable:
+    "Arbiter cannot manage it (move it below Arbiter's highest role)",
+  division: "it is also a division's role (configure a different role)",
+};
+
 const issueLine = (issue: BadgeRoleIssue) =>
-  issue.problem === "missing"
-    ? `${issue.label}: role ID not found in this server`
-    : `${issue.label}: Arbiter cannot manage it (move it below Arbiter's highest role)`;
+  `${issue.label}: ${ISSUE_TEXT[issue.problem]}`;
 
 function roleCheck(roles: BadgeRoles, issues: readonly BadgeRoleIssue[]) {
   if (roles.roleIds.size === 0) {
@@ -166,3 +171,6 @@ export function previewCsv(plan: BadgesPlan): string {
     ]),
   ]);
 }
+
+export const RERUN_AFTER_STOP =
+  "Badges already changed were not confirmed, so a member given merits during the run may hold two badge roles; run `/staff rank sync` again.";

@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { checkBadgeRoles, planBadge, type BadgeRoles } from "./policy.ts";
+import {
+  checkBadgeRoles,
+  countedTotals,
+  divisionCollisions,
+  planBadge,
+  type BadgeRoles,
+} from "./policy.ts";
 
 const roles: BadgeRoles = {
   roleIds: new Map([
@@ -88,4 +94,33 @@ test("the role check reports missing and unmanageable roles, divider included", 
   expect(
     checkBadgeRoles({ roleIds: new Map(), dividerRoleId: "divider" }, []),
   ).toEqual([]);
+});
+
+test("a badge or divider role that is also a division's role is a collision", () => {
+  const configured: BadgeRoles = {
+    roleIds: new Map([
+      [1, "10"],
+      [2, "20"],
+    ]),
+    dividerRoleId: "30",
+  };
+  const found = divisionCollisions(configured, [null, "20", "30", "40"]);
+  expect(found.map((issue) => [issue.roleId, issue.problem])).toEqual([
+    ["20", "division"],
+    ["30", "division"],
+  ]);
+});
+
+test("a replaced account counts as 0 merits in the plan and the confirm", () => {
+  const totals = new Map([
+    ["old", 12],
+    ["kept", 7],
+  ]);
+  expect(countedTotals(totals, new Set(["old", "absent"]))).toEqual(
+    new Map([
+      ["old", 0],
+      ["kept", 7],
+      ["absent", 0],
+    ]),
+  );
 });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { Member } from "../../discord/port.ts";
-import { settleNickname } from "../nicknames/reconcile.ts";
+import { nicknameStep } from "../members/actions.ts";
 import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
 import {
   createNameRequest,
@@ -182,17 +182,12 @@ export const reviewName = defineAction({
       },
     );
     const requesterId = request.requesterDiscordUserId;
-    if (approve) {
-      await ctx.step(
-        "nickname",
-        () =>
-          settleNickname(ctx, requesterId, {
-            includeStaff: true,
-            reason: "Approved name change request",
-          }),
-        { label: "Discord nickname", required: false },
-      );
-    }
+    const { tooLong } = approve
+      ? await nicknameStep(ctx, requesterId, {
+          includeStaff: true,
+          reason: "Approved name change request",
+        })
+      : {};
     const threadId = linkedThread(request);
     await ctx.step(
       "embed",
@@ -213,9 +208,9 @@ export const reviewName = defineAction({
       label: "Thread archived",
       required: false,
     });
-    return approve
-      ? `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`
-      : `Denied the request from <@${requesterId}>.`;
+    if (!approve) return `Denied the request from <@${requesterId}>.`;
+    const approved = `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`;
+    return tooLong === undefined ? approved : `${approved} ${tooLong}`;
   },
 });
 

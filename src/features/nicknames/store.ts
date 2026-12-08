@@ -9,12 +9,13 @@ export interface NicknameInputs {
 }
 
 export async function nicknameInputs(
-  db: Db,
+  db: Pick<Db, "select">,
   discordUserId: string,
 ): Promise<NicknameInputs | undefined> {
   const rows = await db
     .select({
       baseNickname: user.discordNickname,
+      id: division.id,
       code: division.code,
       kind: division.kind,
       displayNamePrefix: division.displayNamePrefix,
@@ -27,8 +28,10 @@ export async function nicknameInputs(
   if (first === undefined) return undefined;
   return {
     baseNickname: first.baseNickname,
-    divisions: rows.flatMap(({ code, kind, displayNamePrefix }) =>
-      code === null || kind === null ? [] : [{ code, kind, displayNamePrefix }],
+    divisions: rows.flatMap(({ id, code, kind, displayNamePrefix }) =>
+      id === null || code === null || kind === null
+        ? []
+        : [{ id, code, kind, displayNamePrefix }],
     ),
   };
 }
@@ -44,6 +47,7 @@ export async function syncUsers(
       username: user.discordUsername,
       baseNickname: user.discordNickname,
       replaced: sql<boolean>`${user.mergedIntoUserId} is not null`,
+      id: division.id,
       code: division.code,
       kind: division.kind,
       displayNamePrefix: division.displayNamePrefix,
@@ -58,11 +62,11 @@ export async function syncUsers(
     )
     .orderBy(user.discordUserId);
   const users = new Map<string, SyncUser & { divisions: PrefixDivision[] }>();
-  for (const { code, kind, displayNamePrefix, ...row } of rows) {
+  for (const { id, code, kind, displayNamePrefix, ...row } of rows) {
     const found = users.get(row.userId) ?? { ...row, divisions: [] };
     users.set(row.userId, found);
-    if (code !== null && kind !== null) {
-      found.divisions.push({ code, kind, displayNamePrefix });
+    if (id !== null && code !== null && kind !== null) {
+      found.divisions.push({ id, code, kind, displayNamePrefix });
     }
   }
   return [...users.values()];

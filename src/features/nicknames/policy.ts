@@ -4,6 +4,7 @@ import type { DivisionKind } from "../members/policy.ts";
 export const NICKNAME_MAX_LENGTH = 32;
 
 export interface PrefixDivision {
+  readonly id: number;
   readonly code: string;
   readonly kind: DivisionKind;
   readonly displayNamePrefix: string | null;
@@ -65,9 +66,9 @@ function prefixDivision(
   divisions: readonly PrefixDivision[],
 ): PrefixDivision | undefined {
   for (const hasPriority of PREFIX_PRIORITY) {
-    const matching = divisions.filter(
-      (d) => hasPriority(d) && Boolean(d.displayNamePrefix),
-    );
+    const matching = divisions
+      .filter((d) => hasPriority(d) && Boolean(d.displayNamePrefix))
+      .toSorted((a, b) => a.id - b.id);
     const byCode = CODE_PRIORITY.map((code) =>
       matching.find((d) => d.code === code),
     ).find((d) => d !== undefined);

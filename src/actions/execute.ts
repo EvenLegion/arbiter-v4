@@ -27,6 +27,9 @@ import {
 } from "./store.ts";
 import { unfinishedFanOuts } from "./unfinished.ts";
 
+const withNote = (headline: string, note: string | undefined) =>
+  note === undefined ? headline : `${headline} ${note}`;
+
 export const CANCELLED = "Cancelled with `/staff actions cancel`.";
 
 export const CANCELLED_BEFORE =
@@ -219,7 +222,8 @@ export async function execute(
       return undefined;
     }
     if (error instanceof Cancelled) {
-      const end = { status: "CANCELLED", headline: CANCELLED } as const;
+      const headline = withNote(CANCELLED, definition.interruptedNote);
+      const end = { status: "CANCELLED", headline } as const;
       return finish(running, row, end, outcome(), {
         attempts,
         lastError: null,
@@ -235,7 +239,10 @@ export async function execute(
       return requeue(running, row, outcome(), set, 0);
     }
     if (error instanceof StepFailed) {
-      const headline = `Stopped: ${error.label} did not complete.`;
+      const headline = withNote(
+        `Stopped: ${error.label} did not complete.`,
+        definition.interruptedNote,
+      );
       const end = { status: "FAILED", headline } as const;
       return finish(running, row, end, outcome(), {
         attempts,

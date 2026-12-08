@@ -7,6 +7,7 @@ import type { Db } from "./db/client.ts";
 import type { MemberEvent } from "./discord/interactions.ts";
 import type { Discord } from "./discord/port.ts";
 import { createRouter, type Router } from "./discord/router.ts";
+import { divisionCollisions } from "./features/badges/policy.ts";
 import { createTracker, type Tracker } from "./features/events/tracker.ts";
 import { actions as definitions, routes } from "./features/index.ts";
 import { memberEventAction } from "./features/members/actions.ts";
@@ -48,6 +49,16 @@ export async function createApp(
 ): Promise<Bot> {
   const divisions = createDivisionCache(parts.db, parts.clock);
   await divisions.load();
+  const collisions = divisionCollisions(
+    parts.config.badges,
+    divisions.list().map((d) => d.discordRoleId),
+  );
+  if (collisions.length > 0) {
+    const named = collisions.map((c) => `${c.label} (${c.roleId})`);
+    throw new Error(
+      `Badge role IDs that are also division roles: ${named.join(", ")}`,
+    );
+  }
   const echoes = createEchoFilter(parts.clock);
   const discord = echoes.watch(parts.discord);
   const services = { ...parts, discord, divisions };

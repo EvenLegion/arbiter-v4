@@ -6,7 +6,11 @@ import {
   type Services,
 } from "../../actions/steps.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
-import { confirmNicknames, readSyncPlan } from "../nicknames/actions.ts";
+import {
+  confirmNicknames,
+  readSyncPlan,
+  writeNickname,
+} from "../nicknames/actions.ts";
 import { countSync, needsApply, type SyncRow } from "../nicknames/policy.ts";
 import { syncUsers } from "../nicknames/store.ts";
 import { reconcileBadges } from "../rank/actions.ts";
@@ -48,6 +52,7 @@ async function setNicknames(
   ctx: ActionContext,
   items: readonly z.infer<typeof nicknameItem>[],
   reason: string,
+  includeStaff: boolean,
 ): Promise<readonly z.infer<typeof nicknameItem>[]> {
   if (items.length === 0) return [];
   const summary = await ctx.forEachItem(
@@ -55,7 +60,7 @@ async function setNicknames(
     items,
     async (item) => {
       if (item.problem !== null) throw new UserError(item.problem);
-      await ctx.discord.setNickname(item.key, item.nickname, reason);
+      await writeNickname(ctx, item, { reason, includeStaff });
     },
     { label: "Nicknames" },
   );
@@ -92,11 +97,15 @@ export const syncMembers = defineAction({
       },
       { label: "Nickname plan", result: z.array(nicknameItem) },
     );
-    const written = await setNicknames(ctx, planned, SYNC_REASON);
+    const written = await setNicknames(ctx, planned, SYNC_REASON, false);
     if (written.length > 0) {
       await ctx.step(
         "nicknames-confirm",
-        () => confirmNicknames(ctx, written, SYNC_REASON),
+        () =>
+          confirmNicknames(ctx, written, {
+            reason: SYNC_REASON,
+            includeStaff: false,
+          }),
         {
           label: "Nickname confirm (if not done, run the sync again)",
           required: false,
@@ -160,7 +169,7 @@ export const transformNicknames = defineAction({
         }),
       },
     );
-    await setNicknames(ctx, plan.items, transformReason(transform));
+    await setNicknames(ctx, plan.items, transformReason(transform), true);
     return transformFinished(transform, plan.counts);
   },
 });

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   buildNickname,
+  composeNickname,
   LEGACY_RANK_SYMBOLS,
   NICKNAME_MAX_LENGTH,
   NicknameTooLong,
@@ -14,11 +15,12 @@ import {
   type SyncUser,
 } from "./policy.ts";
 
+let nextId = 1;
 const division = (
   code: string,
   kind: PrefixDivision["kind"],
   displayNamePrefix: string | null = code,
-): PrefixDivision => ({ code, kind, displayNamePrefix });
+): PrefixDivision => ({ id: nextId++, code, kind, displayNamePrefix });
 
 const legionnaire = division("LGN", "LEGIONNAIRE");
 
@@ -216,4 +218,21 @@ test("staleNicknames keeps only written members whose computed nickname moved si
     ["4", "Name4"],
   ]);
   expect([...staleNicknames(users, written)]).toEqual([["2", "Name2"]]);
+});
+
+test("of two divisions with the same priority, the lower division ID gives the prefix, whatever the order", () => {
+  const leave = {
+    id: 11,
+    code: "SOL",
+    kind: "STAFF",
+    displayNamePrefix: "SOL",
+  } as const;
+  const praetor = {
+    id: 12,
+    code: "PRA",
+    kind: "STAFF",
+    displayNamePrefix: "CMD ★",
+  } as const;
+  expect(composeNickname("Pilot", [leave, praetor])).toBe("SOL | Pilot");
+  expect(composeNickname("Pilot", [praetor, leave])).toBe("SOL | Pilot");
 });
