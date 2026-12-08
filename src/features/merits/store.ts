@@ -188,6 +188,7 @@ export interface GiveLookup {
     | { readonly id: number; readonly name: string; readonly createdAt: Date }
     | null
     | undefined;
+  readonly total: number;
 }
 
 type TypeCode = (typeof meritTypeCode.enumValues)[number];
@@ -197,12 +198,23 @@ const isTypeCode = (code: string): code is TypeCode =>
 
 export async function giveLookup(
   db: Pick<Db, "select">,
-  code: string,
-  eventId: number | undefined,
+  request: {
+    readonly code: string;
+    readonly eventId: number | undefined;
+    readonly memberId: string;
+  },
 ): Promise<GiveLookup> {
-  if (!isTypeCode(code)) return { type: null, event: undefined };
+  const { code, eventId, memberId } = request;
+  if (!isTypeCode(code)) return { type: null, event: undefined, total: 0 };
+  const prior = db
+    .select({ total: sql`coalesce(sum(${points}), 0)` })
+    .from(merit)
+    .innerJoin(meritType, eq(meritType.id, merit.meritTypeId))
+    .innerJoin(user, eq(user.id, merit.userId))
+    .where(eq(user.discordUserId, memberId));
   const [row] = await db
     .select({
+      total: sql<number>`(${prior})::int`,
       type: {
         id: meritType.id,
         name: meritType.name,
@@ -217,6 +229,7 @@ export async function giveLookup(
   return {
     type: row?.type ?? null,
     event: eventId === undefined ? undefined : (row?.event ?? null),
+    total: row?.total ?? 0,
   };
 }
 

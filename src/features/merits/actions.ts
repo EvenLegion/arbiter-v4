@@ -37,7 +37,11 @@ export const giveMerit = defineAction({
     const award = await ctx.commit(
       "save",
       async (tx) => {
-        const found = await giveLookup(tx, input.type, input.event);
+        const found = await giveLookup(tx, {
+          code: input.type,
+          eventId: input.event,
+          memberId: input.member,
+        });
         const check = checkGive({
           actor,
           target,
@@ -64,14 +68,13 @@ export const giveMerit = defineAction({
             retryKey: `manual:${ctx.action.id}`,
           },
         ]);
-        const totals = await meritTotals(tx, [check.target.userId]);
         return {
           awarderName: baseNicknameFor(check.actor),
           typeName: check.type.name,
           points: check.type.meritAmount,
           reason,
           eventName: check.event?.name ?? null,
-          total: totals.get(check.target.userId) ?? 0,
+          total: found.total + check.type.meritAmount,
         };
       },
       { label: "Award", result: given },
@@ -80,7 +83,8 @@ export const giveMerit = defineAction({
       "badge",
       async () => {
         if (target === null) throw new DiscordError("unknown_member");
-        await reconcileBadge(ctx, target, award.total);
+        const totals = await meritTotals(ctx.db, [target.userId]);
+        await reconcileBadge(ctx, target, totals.get(target.userId) ?? 0);
       },
       { label: "Badge role", required: false },
     );

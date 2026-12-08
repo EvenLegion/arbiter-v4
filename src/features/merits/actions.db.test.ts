@@ -27,13 +27,16 @@ afterAll(async () => {
 test("running merit.give twice with the same action ID leaves one award and records one DM, in at most 8 statements", async () => {
   const staff = buildMember();
   const target = buildMember();
-  const aesI = TIERS[3]!;
-  const badgeRole = snowflake(7_000);
+  const aesRole = snowflake(7_000);
+  const argentumRole = snowflake(7_001);
   const discord = new FakeDiscord({ members: [staff, target] });
   const bot = await createTestApp({
     db: database.db,
     discord,
-    env: { [badgeRoleEnvName(aesI)]: badgeRole },
+    env: {
+      [badgeRoleEnvName(TIERS[3]!)]: aesRole,
+      [badgeRoleEnvName(TIERS[6]!)]: argentumRole,
+    },
   });
   const give = (memberId: string) =>
     bot.app.actions
@@ -65,6 +68,12 @@ test("running merit.give twice with the same action ID leaves one award and reco
   const row = await give(target.userId);
   await bot.app.actions.drain();
   expect(await load(row.id)).toMatchObject({ status: "QUEUED", attempts: 1 });
+  const later = await give(target.userId);
+  await bot.app.actions.drain();
+  expect(await load(later.id)).toMatchObject({
+    status: "SUCCEEDED",
+    report: { headline: `+4 to <@${target.userId}> (total 8)` },
+  });
 
   bot.clock.advance(5_000);
   await bot.app.actions.drain();
@@ -86,16 +95,23 @@ test("running merit.give twice with the same action ID leaves one award and reco
     .from(merit)
     .innerJoin(user, eq(user.id, merit.userId))
     .where(eq(user.discordUserId, target.userId));
-  expect(awards.map(({ award }) => award)).toMatchObject([
-    {
-      points: 4,
-      source: "MANUAL",
-      reason: "Logistics",
-      retryKey: `manual:${row.id}`,
-    },
-  ]);
+  expect(
+    awards
+      .map(({ award }) => award)
+      .filter((award) => award.retryKey === `manual:${row.id}`),
+  ).toMatchObject([{ points: 4, source: "MANUAL", reason: "Logistics" }]);
+  expect(awards).toHaveLength(2);
   const toTarget = discord.calls.filter(
     (call) => call.args[0] === target.userId,
   );
-  expect(toTarget.map((call) => call.method)).toEqual(["addRole", "sendDm"]);
+  expect(toTarget.map((call) => [call.method, call.args[1]])).toEqual([
+    ["addRole", argentumRole],
+    ["sendDm", expect.anything()],
+    ["sendDm", expect.anything()],
+  ]);
+  expect(
+    discord.data.members.find((m) => m.userId === target.userId),
+  ).toMatchObject({
+    roleIds: [argentumRole],
+  });
 });
