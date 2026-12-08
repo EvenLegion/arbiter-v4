@@ -28,6 +28,7 @@ interface Tracked {
   channelIds: readonly string[];
   retry?: {
     readonly sample: readonly Member[];
+    readonly channels: number;
     readonly at: Date;
     readonly failures: number;
   };
@@ -103,9 +104,12 @@ export function createTracker(deps: {
     pending.add(run);
   }
 
-  async function sample(tracked: Tracked): Promise<Member[]> {
+  async function sample(
+    tracked: Tracked,
+    channelIds: readonly string[],
+  ): Promise<Member[]> {
     const lists: (Member[] | null)[] = [];
-    for (const channelId of tracked.channelIds) {
+    for (const channelId of channelIds) {
       const members = await discord.voiceMembers(channelId);
       const key = `${tracked.id}:${channelId}`;
       if (members !== null) missing.delete(key);
@@ -121,8 +125,11 @@ export function createTracker(deps: {
   async function tick(tracked: Tracked, checkedAt: Date): Promise<void> {
     const now = tracked.retry?.at ?? checkedAt;
     let present = tracked.retry?.sample;
+    const channelIds = tracked.channelIds;
+    const channels = tracked.retry?.channels ?? channelIds.length;
+    if (present === undefined && !discord.gatewayReady()) return;
     try {
-      present ??= await sample(tracked);
+      present ??= await sample(tracked, channelIds);
       const unseen = present.filter((member) => !seen.has(member.userId));
       if (unseen.length > 0) {
         await ensureUsers(db, unseen);
@@ -132,7 +139,7 @@ export function createTracker(deps: {
         eventId: tracked.id,
         now,
         intervalSeconds: seconds,
-        channels: tracked.channelIds.length,
+        channels,
         discordUserIds: present.map((member) => member.userId),
       });
       delete tracked.retry;
@@ -143,7 +150,7 @@ export function createTracker(deps: {
     } catch (error) {
       const failures = (tracked.retry?.failures ?? 0) + 1;
       if (present !== undefined && failures <= RETRIES) {
-        tracked.retry = { sample: present, at: now, failures };
+        tracked.retry = { sample: present, channels, at: now, failures };
         log.warn({ err: error, eventId: tracked.id }, "Tick failed; retrying");
         return;
       }
@@ -154,7 +161,6 @@ export function createTracker(deps: {
 
   async function check(): Promise<void> {
     const now = clock.now();
-    if (!discord.gatewayReady()) return;
     for (const tracked of events.values()) {
       if (isDue(tracked.lastTickAt, now, seconds)) await tick(tracked, now);
     }

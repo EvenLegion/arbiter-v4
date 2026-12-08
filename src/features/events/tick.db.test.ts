@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
 import { settableClock } from "../../clock.ts";
 import {
   event,
@@ -21,8 +22,11 @@ import {
   buildUser,
   snowflake,
 } from "../../testing/fixtures.ts";
+import { defineAction } from "../../actions/steps.ts";
+import { actions as definitions } from "../index.ts";
 import { ensureUsers } from "../members/store.ts";
 import { replaceAccount } from "../replacement/store.ts";
+import { transitionEvent } from "./store.ts";
 import { tickEvent } from "./tick.sql.ts";
 
 const MINUTE = 60_000;
@@ -229,6 +233,55 @@ test("an instance with a stale channel list credits nothing, reloads, and the ne
     [alice.userId]: 60,
     [bob.userId]: 60,
   });
+});
+
+test("an event is tracked from its start commit, while the rest of the start action is still running", async () => {
+  const alice = buildMember();
+  await known(alice);
+  const eventId = await activeEvent([alice]);
+  await database.db
+    .update(event)
+    .set({ state: "DRAFT", startedAt: null, trackingLastTickAt: null })
+    .where(eq(event.id, eventId));
+  const reached = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const slowStart = defineAction({
+    kind: "event.test-slow-start",
+    input: z.object({}),
+    async run(ctx) {
+      await ctx.commit("start", async (tx) => {
+        const now = ctx.clock.now();
+        await transitionEvent(tx, {
+          eventId,
+          from: "DRAFT",
+          to: "ACTIVE",
+          set: { startedAt: now, trackingLastTickAt: now },
+        });
+      });
+      await ctx.step("summary", async () => {
+        reached.resolve();
+        await gate.promise;
+      });
+    },
+  });
+  const third = await createTestApp({
+    db: database.db,
+    discord,
+    clock,
+    actions: [...definitions, slowStart],
+  });
+  third.tracker.start();
+  await third.app.actions.submit(slowStart.kind, {}, { source: "system" });
+  await reached.promise;
+  await third.tracker.stop();
+  for (const _ of [1, 2]) {
+    clock.advance(MINUTE);
+    await third.tracker.check();
+  }
+  expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
+  gate.resolve();
+  await third.app.actions.drain();
+  third.stop();
 });
 
 async function untilWaitingOnLock(): Promise<void> {

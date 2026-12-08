@@ -228,10 +228,12 @@ test("Start is refused while setup is still creating the thread, and setup that 
   discord.failNext("createThread", new DiscordError("permission"));
   bot.clock.advance(5_000);
   await bot.app.actions.drain();
-  expect(await load(first.id)).toMatchObject({
+  const failed = await load(first.id);
+  expect(failed).toMatchObject({
     status: "FAILED",
     report: { headline: expect.stringContaining("so I left it as it is") },
   });
+  expect(JSON.stringify(failed.report)).not.toContain("Draft cancelled");
 });
 
 test("re-running setup after its commit writes no second event, and reuses a thread created before the crash, even listed after another event's, but not one another setup may own", async () => {

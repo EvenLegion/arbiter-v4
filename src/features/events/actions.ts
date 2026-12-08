@@ -93,6 +93,13 @@ async function ensureThread(
   return (await ctx.discord.createThread(parent, thread)).threadId;
 }
 
+const cancelOutcome = z.union([
+  z.enum(eventSessionState.enumValues),
+  z.object({ id: z.number() }).loose(),
+  z.null(),
+  z.undefined(),
+]);
+
 async function orCancel<T>(
   ctx: ActionContext,
   draft: { readonly eventId: number; readonly channelId: string },
@@ -102,7 +109,7 @@ async function orCancel<T>(
     return await run();
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error;
-    const kept = await ctx.commit(
+    const saved = await ctx.commit(
       "cancel",
       async (tx) => {
         const moved = await transitionEvent(tx, {
@@ -113,11 +120,14 @@ async function orCancel<T>(
         if (moved !== undefined) return null;
         return (await eventState(tx, draft.eventId)) ?? null;
       },
-      {
-        label: "Draft cancelled",
-        result: z.enum(eventSessionState.enumValues).nullable(),
-      },
+      { label: "Cancel if still a draft", result: cancelOutcome },
     );
+    const kept =
+      saved === undefined
+        ? ((await eventState(ctx.db, draft.eventId)) ?? null)
+        : typeof saved === "string"
+          ? saved
+          : null;
     if (kept !== null) throw new GaveUp(setupFailedKept(kept));
     throw new GaveUp(threadFailed(draft.channelId));
   }

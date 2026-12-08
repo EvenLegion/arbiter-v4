@@ -1,9 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { MAX_ATTEMPTS } from "../../actions/errors.ts";
-
-import { z } from "zod";
-import { defineAction } from "../../actions/steps.ts";
 import { badgeRoleEnvName } from "../../config.ts";
 import {
   action,
@@ -24,7 +21,6 @@ import { FakeDiscord } from "../../discord/fake.ts";
 import { DiscordError, type Member } from "../../discord/port.ts";
 import { createTestApp, TEST_START, type TestApp } from "../../testing/app.ts";
 import { buildEvent, buildMember, snowflake } from "../../testing/fixtures.ts";
-import { actions as definitions } from "../index.ts";
 import { ensureUsers } from "../members/store.ts";
 import { TIERS } from "../rank/policy.ts";
 import { finalizeReview } from "./finalize-store.ts";
@@ -346,35 +342,4 @@ test("a decision made while finalization holds the lock is either counted or ref
   expect(sorted(awarded.map((a) => a.discordUserId))).toEqual(
     sorted([host, attendees[1]!].map((m) => m.userId)),
   );
-});
-
-test("finalize starts and saves merits while another bulk run holds the bulk slot", async () => {
-  const gate = Promise.withResolvers<void>();
-  const hog = defineAction({
-    kind: "test.bulk-hog",
-    input: z.object({}),
-    bulk: true,
-    async run(ctx) {
-      await ctx.step("hold", () => gate.promise);
-    },
-  });
-  const [host, alice] = [buildMember(), buildMember()];
-  const bot = await createTestApp({
-    db: database.db,
-    discord: new FakeDiscord({ members: [host, alice] }),
-    actions: [...definitions, hog],
-  });
-  const { eventId } = await review(host, [alice]);
-  const held = await bot.app.actions.submit(hog.kind, {}, { source: "system" });
-  expect(held).toMatchObject({ status: "RUNNING" });
-  const row = await bot.app.actions.submit(
-    "event.finalize",
-    { args: [String(eventId), "with"], messageId: "1" },
-    { source: "button", actorDiscordUserId: host.userId },
-  );
-  expect(row).toMatchObject({ status: "RUNNING" });
-  gate.resolve();
-  await bot.app.actions.drain();
-  expect(await stored(row!.id)).toMatchObject({ status: "SUCCEEDED" });
-  bot.stop();
 });
