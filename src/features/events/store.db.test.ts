@@ -15,7 +15,7 @@ import { RetryLater } from "../../actions/errors.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
 import { buildMember, snowflake } from "../../testing/fixtures.ts";
-import { takeOverMessage } from "./message-refs.ts";
+import { saveMessageId, takeOverMessage } from "./message-refs.ts";
 import { syncEventMessages } from "./messages.ts";
 import { pendingMessageId } from "./policy.ts";
 import { eventState, lockChannel, transitionEvent } from "./store.ts";
@@ -367,7 +367,7 @@ test("a summary claimed by a running action is retried later; once that action e
   expect(ref!.messageId).toBe(posted!.messageId);
 });
 
-test("a stale summary claim is taken over once; a second taker with the same old claim is refused", async () => {
+test("a stale summary claim is taken over once; a second taker with the same old claim, and a save under it, are refused", async () => {
   const voice = channel(8);
   inVoice(voice, host.userId);
   const ended = await setup(host.userId, "Takeover Op");
@@ -397,6 +397,7 @@ test("a stale summary claim is taken over once; a second taker with the same old
   ]);
 
   expect(taken.filter(Boolean)).toHaveLength(1);
+  await saveMessageId(database.db, target, stale, snowflake(900_001));
   const [ref] = await database.db
     .select({ messageId: eventMessage.messageId })
     .from(eventMessage)
