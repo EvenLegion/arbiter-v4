@@ -13,6 +13,7 @@ import {
   feedbackMessage,
   noLongerIn,
   resyncRemedy,
+  summaryRemedy,
 } from "./view.ts";
 
 async function renameParent(
@@ -62,7 +63,7 @@ export const eventEnd = defineAction({
       {
         label: "Summary updated",
         required: false,
-        remedy: resyncRemedy(eventId),
+        remedy: summaryRemedy(eventId),
       },
     );
     await ctx.step(

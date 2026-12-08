@@ -231,5 +231,8 @@ export const pingNotSent = (reason: string) =>
 export const pingUnconfirmed = (channelId: string) =>
   `Ping not confirmed: Discord did not confirm that the Event Ping was sent. Check <#${channelId}>. The button stays disabled so the role is not pinged twice; if the ping is missing, ping the role there by hand.`;
 
+export const summaryRemedy = (eventId: number) =>
+  `Fix the cause above, then run \`/staff event resync event:${eventId}\` to update the summary in the tracking thread; the one in the voice channel stays as it is.`;
+
 export const resyncRemedy = (eventId: number) =>
   `Fix the cause above, then run \`/staff event resync event:${eventId}\` to post it again.`;
