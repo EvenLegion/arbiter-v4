@@ -438,7 +438,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-80 Release automation and image
 
-**Scope.** [ADR 0013](../adr/0013-versioning-and-release.md): `Dockerfile` (Node 26 slim, non-root, production install, health check on the readiness file), `.dockerignore`, `.github/workflows/release.yml` (`changesets/action` keeping the **Version Packages** PR open; when a release is published, build and push the version tag and `:latest`; on every push to `main`, `:edge` and `:sha-…`). The image is not built on pull requests. The version PR is not merged before AV4-90.
+**Scope.** [ADR 0013](../adr/0013-versioning-and-release.md): `Dockerfile` (Node 26 slim, non-root, production install, health check on the readiness file), `.dockerignore`, `.github/workflows/release.yml` (`changesets/action` keeping the **Version Packages** PR open; when a release is published, build and push the version tag, `:latest` and `:sha-…`; no image on other pushes to `main`, D52). The image is not built on pull requests. The version PR is not merged before AV4-90.
 
 **Tests.** None.
 
