@@ -8,6 +8,7 @@ import {
   StepFailed,
   Stopping,
   type ActionDefinition,
+  type Run,
   type Services,
   type Steps,
 } from "./steps.ts";
@@ -94,15 +95,19 @@ async function finish(
       replyToken: null,
     },
   });
-  if (ended && target !== null) {
-    if (!(await send(execution, row, target, text))) {
-      await recordDelivery(services.db, row.id, null);
-    }
-  }
   const ref = `A-${row.id}`;
-  if (!ended) services.log.warn({ ref }, "Lease lost before the action ended");
-  if (status === "FAILED" && row.replyToken === null) {
-    services.log.error({ ref, kind: row.kind, report: text }, "Action failed");
+  if (!ended) {
+    services.log.warn({ ref }, "Lease lost before the action ended");
+    return undefined;
+  }
+  const sent = target !== null && (await send(execution, row, target, text));
+  if (target !== null && !sent) await recordDelivery(services.db, row.id, null);
+  if (status !== "SUCCEEDED" && !sent) {
+    const details = { ref, kind: row.kind, status, report: text };
+    services.log.error(
+      details,
+      "Action did not succeed and its report was not delivered",
+    );
   }
   return undefined;
 }
@@ -143,7 +148,24 @@ export async function execute(
   const discord = definition.bulk
     ? services.discord.as("background")
     : services.discord;
-  const run = startRun({ ...execution, discord, row });
+  let run: Run;
+  try {
+    run = startRun({ ...execution, discord, row });
+  } catch (error) {
+    log.error({ err: error, ref }, "The action's steps could not be read");
+    const headline = failureMessage({ kind: "bug" }, ref);
+    const end = { status: "FAILED", headline } as const;
+    return finish(
+      execution,
+      row,
+      end,
+      { report: {}, write: undefined },
+      {
+        attempts,
+        lastError: error instanceof Error ? error.message : String(error),
+      },
+    );
+  }
   const progress = () => ({
     report: run.steps,
     write: run.certain() ? run.steps : undefined,
@@ -180,7 +202,9 @@ export async function execute(
     if (classified.kind !== "bug" && classified.kind !== "user") {
       log.warn({ err: error, ref }, "Action failed; it may be retried");
     }
-    const next = retry(classified, attempts, row.maxAttempts);
+    const since = row.startedAt ?? row.createdAt;
+    const runningFor = clock.now().getTime() - since.getTime();
+    const next = retry(classified, attempts, row.maxAttempts, runningFor);
     const lastError = error instanceof Error ? error.message : String(error);
     if (next.status === "QUEUED") {
       const runAt = new Date(clock.now().getTime() + next.delayMs);

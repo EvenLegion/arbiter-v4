@@ -7,6 +7,7 @@ import {
   claimActions,
   findByDedupeKey,
   insertAction,
+  LEASE_MS,
   type ActionRow,
   type NewAction,
 } from "./store.ts";
@@ -89,13 +90,14 @@ export function createActions(
     };
     const done = execute(execution, row)
       .then((runAt) => {
-        if (runAt !== undefined) later(runAt.getTime() - now().getTime());
+        if (runAt !== undefined) at(runAt.getTime());
       })
       .catch((error: unknown) => {
         log.error(
           { err: error, ref: `A-${row.id}` },
           "Could not record the action's outcome; it resumes when its lease expires",
         );
+        at(now().getTime() + LEASE_MS + 1_000);
       })
       .finally(() => {
         if (running.get(row.id) === done) running.delete(row.id);
@@ -154,13 +156,12 @@ export function createActions(
       });
   }
 
-  function later(delayMs: number, then?: () => void): void {
+  function later(delayMs: number, fire: () => void): void {
     if (!started || stopping) return;
     const handle = setTimeout(
       () => {
         timers.delete(handle);
-        wake();
-        then?.();
+        fire();
       },
       Math.max(0, delayMs),
     );
@@ -168,9 +169,19 @@ export function createActions(
     timers.add(handle);
   }
 
+  function at(time: number): void {
+    later(time - now().getTime(), () => {
+      if (now().getTime() < time) at(time);
+      else wake();
+    });
+  }
+
   function poll(): void {
     const age = now().getTime() - startedAt;
-    later(age < STARTUP_WINDOW_MS ? FAST_POLL_MS : FALLBACK_POLL_MS, poll);
+    later(age < STARTUP_WINDOW_MS ? FAST_POLL_MS : FALLBACK_POLL_MS, () => {
+      wake();
+      poll();
+    });
   }
 
   async function submit(
@@ -206,6 +217,9 @@ export function createActions(
     if (row?.status === "QUEUED") {
       maybeQueued = true;
       wake();
+    }
+    if (!inserted && row?.status === "RUNNING") {
+      at((row.leaseUntil ?? now()).getTime() + 1_000);
     }
     return row;
   }

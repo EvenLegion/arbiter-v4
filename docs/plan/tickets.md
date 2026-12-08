@@ -197,6 +197,9 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - db: a crash mid-run resumes without redoing finished items; pre-marked `once` effects become `WARNED` "may not have been delivered". A second launch with the same `singletonKey` is refused, and accepted once the first has ended. Cancel leaves the rest `SKIPPED` and the action `CANCELLED`.
 - unit: five identical permanent failures stop the run. The report shows 20 failures inline and a CSV beyond. Progress is sent only when it changed. Delivery falls back from the reply to a DM when the token has expired.
 - unit: the worker gives a free slot to an interactive action while a bulk one runs.
+- db: the claim's interactive-plus-bulk union branch: with both kinds queued and both classes free, one statement claims the bulk action and the interactive ones, and never a second bulk one.
+
+**Engine additions later tickets need** (from AV4-07's architecture review). AV4-07 does not yet provide: `singletonKey` at insert (this ticket); a `runAt` on `submit`, or inserting a follow-on action inside a commit's transaction, for scheduled or follow-on actions (the first ticket that needs one adds it); and `background` priority for a non-bulk action, since the engine gives `discord.as("background")` only to `bulk: true` definitions (AV4-51 adds a priority option to `defineAction`). `reportDeliveredVia` records an attempt, not proof of delivery (D45): `/staff actions` shows it as such.
 
 **Smoke.** The crash drill and the expired-reply drill.
 
@@ -361,7 +364,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-51 Division reconcile and member events
 
-**Scope.** `features/divisions/reconcile.ts`: mirror Discord roles into `DivisionMembership` for divisions that have a role, in one transaction, after `ensureUsers`; divisions without a role are left alone. Action `member.joined` (ensure the user, restore the badge, post v3's welcome message once; `dedupeKey` from the join time). Action `member.roles-changed` (reconcile divisions, then nickname without staff, then badge; when only badge or divider roles changed, badge only). The bot's own recent role changes are ignored. Both run at background priority.
+**Scope.** `features/divisions/reconcile.ts`: mirror Discord roles into `DivisionMembership` for divisions that have a role, in one transaction, after `ensureUsers`; divisions without a role are left alone. Action `member.joined` (ensure the user, restore the badge, post v3's welcome message once; `dedupeKey` from the join time). Action `member.roles-changed` (reconcile divisions, then nickname without staff, then badge; when only badge or divider roles changed, badge only). The bot's own recent role changes are ignored. Both run at background priority, which needs a priority option on `defineAction`: AV4-07 gives `background` only to `bulk: true` actions.
 
 **Tests.**
 - unit: the membership plan adds and removes for divisions with a role and never touches one without. Which reconciles a role change needs. The echo filter.

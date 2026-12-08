@@ -20,6 +20,9 @@ export function failureMessage(classified: Classified, ref: string): string {
   if (classified.kind === "user") return classified.message;
   if (classified.kind === "permanent") return discordReason(classified.discord);
   if (classified.kind === "bug") return `Unexpected error, ref ${ref}.`;
+  if (classified.kind === "rate_limited") {
+    return `Discord kept rate-limiting this action for over an hour, so I stopped. (ref ${ref})`;
+  }
   return `Discord or the database did not respond, and I stopped retrying. (ref ${ref})`;
 }
 

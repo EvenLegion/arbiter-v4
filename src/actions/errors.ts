@@ -83,13 +83,21 @@ export type Retry =
   | { readonly status: "QUEUED"; readonly attempts: number; delayMs: number }
   | { readonly status: "FAILED"; readonly attempts: number };
 
+export const RATE_LIMITED_FOR_MS = 60 * 60_000;
+
+export const SHORTEST_RETRY_MS = 1_000;
+
 export function retry(
   classified: Classified,
   attempts: number,
   maxAttempts: number,
+  runningForMs = 0,
 ): Retry {
   if (classified.kind === "rate_limited") {
-    return { status: "QUEUED", attempts, delayMs: classified.retryAfterMs };
+    if (runningForMs > RATE_LIMITED_FOR_MS)
+      return { status: "FAILED", attempts };
+    const delayMs = Math.max(SHORTEST_RETRY_MS, classified.retryAfterMs);
+    return { status: "QUEUED", attempts, delayMs };
   }
   if (classified.kind === "user" || classified.kind === "permanent") {
     return { status: "FAILED", attempts };

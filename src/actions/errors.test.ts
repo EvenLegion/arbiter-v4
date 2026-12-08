@@ -71,6 +71,16 @@ test("a UserError fails at once and a rate limit reschedules without an attempt"
     attempts: 3,
     delayMs: 42_000,
   });
+  const now = new DiscordError("rate_limited", "now", { retryAfterMs: 0 });
+  expect(retry(classify(now), 0, MAX_ATTEMPTS)).toEqual({
+    status: "QUEUED",
+    attempts: 0,
+    delayMs: 1_000,
+  });
+  expect(retry(classify(limited), 3, MAX_ATTEMPTS, 61 * 60_000)).toEqual({
+    status: "FAILED",
+    attempts: 3,
+  });
 });
 
 test("only a connection lost after sending may have committed", () => {
