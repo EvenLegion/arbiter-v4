@@ -1,3 +1,4 @@
+import type { ActionDefinition } from "../actions/steps.ts";
 import { createApp, type Bot } from "../app.ts";
 import { settableClock, type SettableClock } from "../clock.ts";
 import { loadConfig } from "../config.ts";
@@ -16,6 +17,7 @@ export async function createTestApp(options: {
   readonly db: Db;
   readonly discord?: FakeDiscord;
   readonly clock?: SettableClock;
+  readonly actions?: readonly ActionDefinition[];
 }): Promise<TestApp> {
   const discord = options.discord ?? new FakeDiscord();
   const clock = options.clock ?? settableClock(TEST_START);
@@ -25,6 +27,10 @@ export async function createTestApp(options: {
     LOG_LEVEL: "silent",
   });
   const log = createLog(config.logLevel);
-  const bot = await createApp({ config, clock, log, db: options.db, discord });
+  const parts = { config, clock, log, db: options.db, discord };
+  const bot = await createApp(
+    parts,
+    options.actions === undefined ? {} : { actions: options.actions },
+  );
   return { ...bot, discord, clock };
 }

@@ -1,0 +1,62 @@
+import { expect, test } from "vitest";
+import { z } from "zod";
+import { settableClock } from "../clock.ts";
+import { loadConfig } from "../config.ts";
+import { createDb } from "../db/client.ts";
+import { FakeDiscord } from "../discord/fake.ts";
+import { NOT_RECORDED } from "../discord/replies.ts";
+import { createRouter } from "../discord/router.ts";
+import { command } from "../discord/routes.ts";
+import { createDivisionCache } from "../features/members/divisions.ts";
+import { createLog } from "../log.ts";
+import { commandInteraction } from "../testing/interaction.ts";
+import { defineAction } from "./steps.ts";
+import { createActions } from "./worker.ts";
+
+test("a failed insert edits the reply to say nothing was recorded", async () => {
+  const unreachable = "postgres://127.0.0.1:1/arbiter_test";
+  const log = createLog("silent");
+  const db = createDb(unreachable, { log });
+  const clock = settableClock(new Date("2026-12-08T00:00:00Z"));
+  const discord = new FakeDiscord();
+  const services = {
+    config: loadConfig({ DATABASE_URL: unreachable, DISCORD_FAKE: "1" }),
+    clock,
+    log,
+    db,
+    discord,
+    divisions: createDivisionCache(db, clock),
+  };
+  const ping = defineAction({
+    kind: "test.ping",
+    input: z.object({}),
+    run: async () => "pong",
+  });
+  const actions = createActions(services, [ping]);
+  const router = createRouter({
+    app: { ...services, actions },
+    routes: [
+      command({
+        name: "ping",
+        description: "Ping",
+        kind: "action",
+        action: ping,
+        reply: "ephemeral",
+        requires: "member",
+      }),
+    ],
+    authorize: () => true,
+    recordAction: actions.record,
+  });
+  const built = commandInteraction("ping");
+
+  await router.ingress(built.ix);
+  await db.close();
+
+  expect(built.responses).toEqual([
+    { method: "deferReply", args: [{ ephemeral: true }] },
+  ]);
+  expect(discord.calls).toEqual([
+    { method: "editReply", args: [built.ix.token, { content: NOT_RECORDED }] },
+  ]);
+});

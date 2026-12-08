@@ -62,6 +62,7 @@ const stopIngress =
     memberEvent: (event) => bot.memberEvent(event),
   }) ?? (() => undefined);
 
+bot.app.actions.start();
 writeFileSync(READY_FILE, `${process.pid}\n`);
 log.info(
   {
@@ -80,6 +81,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   notReady();
   log.info({ signal }, "Stopping: ingress off");
   bot.stop();
+  await bot.app.actions.stop();
   await live?.destroy();
   await db.close();
   log.info("Stopped");

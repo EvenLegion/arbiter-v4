@@ -1,0 +1,298 @@
+import { z } from "zod";
+import type { App } from "../app.ts";
+import type { Discord } from "../discord/port.ts";
+import { discordReason } from "../discord/replies.ts";
+import { classify } from "./errors.ts";
+import { saveSteps, type ActionRow, type Tx } from "./store.ts";
+
+const stepRecord = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("done"),
+    label: z.string(),
+    result: z.unknown().optional(),
+  }),
+  z.object({ status: z.literal("started"), label: z.string() }),
+  z.object({
+    status: z.literal("failed"),
+    label: z.string(),
+    reason: z.string(),
+  }),
+  z.object({
+    status: z.literal("unknown"),
+    label: z.string(),
+    effect: z.enum(["commit", "retry"]).optional(),
+  }),
+]);
+
+const stepsSchema = z.record(z.string(), stepRecord);
+
+export type StepRecord = z.infer<typeof stepRecord>;
+
+export type Steps = Record<string, StepRecord>;
+
+export const readSteps = (value: unknown): Steps =>
+  stepsSchema.safeParse(value).data ?? {};
+
+export interface CommitOptions {
+  readonly label?: string;
+}
+
+export interface StepOptions extends CommitOptions {
+  readonly mode?: "retry" | "once";
+  readonly required?: boolean;
+}
+
+type Result<S extends z.ZodType> = { readonly result: S };
+
+type Once = { readonly required?: true };
+
+type Write<T> = (tx: Tx) => Promise<T>;
+
+export interface Commit {
+  (name: string, write: Write<unknown>, options?: CommitOptions): Promise<void>;
+  <S extends z.ZodType>(
+    name: string,
+    write: Write<z.input<S>>,
+    options: CommitOptions & Result<S>,
+  ): Promise<z.output<S>>;
+}
+
+export interface Step {
+  (
+    name: string,
+    run: () => Promise<unknown>,
+    options?: StepOptions,
+  ): Promise<void>;
+  <S extends z.ZodType>(
+    name: string,
+    run: () => Promise<z.input<S>>,
+    options: StepOptions & Result<S> & Once,
+  ): Promise<z.output<S>>;
+}
+
+export type Services = Omit<App, "actions">;
+
+export interface ActionContext extends Services {
+  readonly action: {
+    readonly id: number;
+    readonly ref: string;
+    readonly kind: string;
+    readonly actorDiscordUserId: string | null;
+  };
+  readonly commit: Commit;
+  readonly step: Step;
+}
+
+export interface ActionDefinition {
+  readonly kind: string;
+  readonly bulk: boolean;
+  validate(input: unknown): void;
+  run(ctx: ActionContext, payload: unknown): Promise<string | void>;
+}
+
+export function defineAction<Schema extends z.ZodType>(definition: {
+  readonly kind: string;
+  readonly input: Schema;
+  readonly bulk?: boolean;
+  run(ctx: ActionContext, input: z.output<Schema>): Promise<string | void>;
+}): ActionDefinition {
+  const { kind, input } = definition;
+  return {
+    kind,
+    bulk: definition.bulk ?? false,
+    validate: (value) => {
+      input.parse(value);
+    },
+    run: (ctx, payload) => definition.run(ctx, input.parse(payload)),
+  };
+}
+
+export class StepFailed extends Error {
+  override readonly name = "StepFailed";
+  readonly label: string;
+
+  constructor(label: string) {
+    super(`Required step "${label}" did not complete`);
+    this.label = label;
+  }
+}
+
+export class Stopping extends Error {
+  override readonly name = "Stopping";
+}
+
+export class LeaseLost extends Error {
+  override readonly name = "LeaseLost";
+}
+
+const done = (label: string, result: unknown): StepRecord =>
+  result === undefined
+    ? { status: "done", label }
+    : { status: "done", label, result: JSON.parse(JSON.stringify(result)) };
+
+const read = (schema: z.ZodType | undefined, record: StepRecord) =>
+  schema === undefined || record.status !== "done"
+    ? undefined
+    : schema.parse(record.result);
+
+export interface Run {
+  readonly ctx: ActionContext;
+  readonly steps: Steps;
+  partial(): boolean;
+  certain(): boolean;
+  interrupted(): { readonly name: string; readonly label: string } | undefined;
+}
+
+export function startRun(options: {
+  readonly services: Services;
+  readonly discord: Discord;
+  readonly row: ActionRow;
+  readonly workerId: string;
+  readonly stopping: () => boolean;
+}): Run {
+  const { services, row, workerId } = options;
+  const { db, clock } = services;
+  const ref = `A-${row.id}`;
+  const owner = { id: row.id, workerId, attempts: row.attempts };
+  const steps: Steps = { ...stepsSchema.parse(row.steps) };
+  let partial = false;
+  let certain = true;
+  let interrupted: { name: string; label: string } | undefined;
+
+  const boundary = () => {
+    if (options.stopping()) throw new Stopping(`${ref} stops for shutdown`);
+  };
+
+  const fail = (required: boolean, label: string): undefined => {
+    if (required) throw new StepFailed(label);
+    partial = true;
+    return undefined;
+  };
+
+  const persist = async () => {
+    if (!(await saveSteps(db, owner, steps, clock.now()))) {
+      throw new LeaseLost(`${ref} is no longer leased to ${workerId}`);
+    }
+  };
+
+  function step(
+    name: string,
+    run: () => Promise<unknown>,
+    stepOptions?: StepOptions,
+  ): Promise<void>;
+  function step<S extends z.ZodType>(
+    name: string,
+    run: () => Promise<z.input<S>>,
+    stepOptions: StepOptions & Result<S> & Once,
+  ): Promise<z.output<S>>;
+  async function step(
+    name: string,
+    run: () => Promise<unknown>,
+    stepOptions: StepOptions & Partial<Result<z.ZodType>> = {},
+  ): Promise<unknown> {
+    const { label = name, mode = "retry", required = true } = stepOptions;
+    const prior = steps[name];
+    if (prior?.status === "done") return read(stepOptions.result, prior);
+    if (prior?.status === "started") {
+      steps[name] = { status: "unknown", label };
+      return fail(required, label);
+    }
+    if (prior !== undefined) return fail(required, label);
+    boundary();
+    if (mode === "once") {
+      steps[name] = { status: "started", label };
+      await persist().catch((error: unknown) => {
+        delete steps[name];
+        throw error;
+      });
+    }
+    let value: unknown;
+    try {
+      value = await run();
+    } catch (error) {
+      const classified = classify(error);
+      if (classified.kind === "permanent") {
+        const reason = discordReason(classified.discord);
+        steps[name] = { status: "failed", label, reason };
+        return fail(required, label);
+      }
+      if (mode === "retry") {
+        if (classified.kind !== "user") interrupted = { name, label };
+        throw error;
+      }
+      if (classified.kind === "rate_limited" || classified.kind === "user") {
+        delete steps[name];
+        throw error;
+      }
+      services.log.warn({ err: error, ref, step: name }, "Outcome unknown");
+      steps[name] = { status: "unknown", label };
+      return fail(required, label);
+    }
+    const record = done(label, value);
+    steps[name] = record;
+    return read(stepOptions.result, record);
+  }
+
+  function commit(
+    name: string,
+    write: Write<unknown>,
+    commitOptions?: CommitOptions,
+  ): Promise<void>;
+  function commit<S extends z.ZodType>(
+    name: string,
+    write: Write<z.input<S>>,
+    commitOptions: CommitOptions & Result<S>,
+  ): Promise<z.output<S>>;
+  async function commit(
+    name: string,
+    write: (tx: Tx) => Promise<unknown>,
+    commitOptions: CommitOptions & Partial<Result<z.ZodType>> = {},
+  ): Promise<unknown> {
+    const { label = name } = commitOptions;
+    const prior = steps[name];
+    if (prior?.status === "done") return read(commitOptions.result, prior);
+    boundary();
+    const now = clock.now();
+    let committing = false;
+    const record = await db
+      .transaction(async (tx) => {
+        const written = done(label, await write(tx));
+        const next = { ...steps, [name]: written };
+        if (!(await saveSteps(tx, owner, next, now))) {
+          throw new LeaseLost(`${ref} is no longer leased to ${workerId}`);
+        }
+        committing = true;
+        return written;
+      })
+      .catch((error: unknown) => {
+        if (committing) {
+          certain = false;
+          steps[name] = { status: "unknown", label, effect: "commit" };
+        }
+        throw error;
+      });
+    steps[name] = record;
+    return read(commitOptions.result, record);
+  }
+
+  const ctx: ActionContext = {
+    ...services,
+    discord: options.discord,
+    log: services.log.child({ ref }),
+    action: {
+      id: row.id,
+      ref,
+      kind: row.kind,
+      actorDiscordUserId: row.actorDiscordUserId,
+    },
+    commit,
+    step,
+  };
+  return {
+    ctx,
+    steps,
+    partial: () => partial,
+    certain: () => certain,
+    interrupted: () => interrupted,
+  };
+}
