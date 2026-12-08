@@ -14,19 +14,40 @@ import {
   PRUNE_RETRY_MS,
   submitPrune,
 } from "./features/admin/actions.ts";
+import {
+  crashIncident,
+  EXIT_POST_MS,
+  packageVersion,
+  readyIncident,
+  stoppingIncident,
+} from "./incidents/lifecycle.ts";
+import type { Incident } from "./incidents/render.ts";
+import { createIncidents } from "./incidents/reporter.ts";
 import { createLog } from "./log.ts";
 
 const READY_FILE = join(tmpdir(), "arbiter-ready");
 
 const config = loadConfig();
 const log = createLog(config.logLevel);
+const version = packageVersion();
 const notReady = () => rmSync(READY_FILE, { force: true });
 notReady();
 
+let announce: ((incident: Incident) => Promise<void>) | undefined;
+let stopIngress: () => void = () => undefined;
+let stopWork: () => void = () => undefined;
+let crashed: Promise<void> | undefined;
 const exitOnError = (what: string) => (error: unknown) => {
   notReady();
   log.fatal({ err: error }, `${what}; exiting`);
-  process.exit(1);
+  if (crashed !== undefined) return;
+  if (announce === undefined) process.exit(1);
+  stopIngress();
+  stopWork();
+  setTimeout(() => process.exit(1), EXIT_POST_MS + 500).unref();
+  crashed = announce(crashIncident(version, error)).finally(() => {
+    process.exit(1);
+  });
 };
 process.on("uncaughtException", exitOnError("Uncaught exception"));
 process.on("unhandledRejection", exitOnError("Unhandled rejection"));
@@ -51,14 +72,28 @@ const live = config.discord.fake
       log,
       onInvalidResponse: () => queue.invalidResponse(),
     });
-const bot = await createApp({
-  config,
+const discord = queuedDiscord(live?.discord ?? new FakeDiscord(), queue);
+const incidents = createIncidents({
+  discord: discord.as("interactive"),
   clock: systemClock,
   log,
-  db,
-  discord: queuedDiscord(live?.discord ?? new FakeDiscord(), queue),
+  channelId: config.channels.error,
 });
-const stopIngress =
+announce = (incident) => incidents.flushNow(incident, EXIT_POST_MS);
+const bot = await createApp(
+  {
+    config,
+    clock: systemClock,
+    log,
+    db,
+    discord,
+  },
+  { incidents },
+);
+stopWork = () => {
+  void bot.app.actions.stop();
+};
+stopIngress =
   live?.listen({
     interaction: (ix) => bot.router.ingress(ix),
     memberEvent: (event) => bot.memberEvent(event),
@@ -85,8 +120,10 @@ function prune(): void {
 prune();
 bot.tracker.start();
 writeFileSync(READY_FILE, `${process.pid}\n`);
+incidents.report(readyIncident(version));
 log.info(
   {
+    version,
     discord: live === null ? "fake" : "live",
     divisions: bot.app.divisions.list().length,
     readyFile: READY_FILE,
@@ -104,9 +141,12 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   bot.stop();
   clearTimeout(pruneTimer);
   await bot.tracker.stop();
-  await bot.app.actions.stop();
+  const handedBack = await bot.app.actions.stop();
+  await incidents.flushNow(stoppingIncident(version, handedBack), EXIT_POST_MS);
+  if (crashed !== undefined) await crashed;
   await live?.destroy();
   await db.close();
+  if (crashed !== undefined) await crashed;
   log.info("Stopped");
   process.exit(0);
 }

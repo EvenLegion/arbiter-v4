@@ -44,7 +44,7 @@ export interface Actions {
     options: Omit<NewAction, "kind" | "payload">,
   ): Promise<ActionRow | undefined>;
   start(): void;
-  stop(): Promise<void>;
+  stop(): Promise<number>;
   drain(): Promise<void>;
 }
 
@@ -81,6 +81,8 @@ export function createActions(
   const leaseEnds = new Map<number, number>();
   const expiring = new Set<number>();
   let lookupRetry = false;
+  let handedBack = 0;
+  const submissions = new Set<Promise<unknown>>();
   const slots = new Slots();
   let started = false;
   let stopping = false;
@@ -109,6 +111,9 @@ export function createActions(
       definition,
       workerId,
       stopping: () => stopping || expiring.has(row.id),
+      queuedAgain: () => {
+        if (stopping) handedBack += 1;
+      },
     };
     const done = execute(execution, row)
       .then((runAt) => {
@@ -282,7 +287,19 @@ export function createActions(
       });
   }
 
-  async function submit(
+  function submit(
+    kind: string,
+    input: unknown,
+    options: Omit<NewAction, "kind" | "payload">,
+  ): Promise<ActionRow | undefined> {
+    const submission = submitNow(kind, input, options);
+    submissions.add(submission);
+    return submission.finally(() => {
+      submissions.delete(submission);
+    });
+  }
+
+  async function submitNow(
     kind: string,
     input: unknown,
     options: Omit<NewAction, "kind" | "payload">,
@@ -380,8 +397,10 @@ export function createActions(
     async stop() {
       stopping = true;
       for (const handle of timers) clearTimeout(handle);
+      await Promise.allSettled(submissions);
       await claiming;
       await Promise.all(running.values());
+      return handedBack;
     },
     async drain() {
       for (;;) {

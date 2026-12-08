@@ -3,6 +3,7 @@ import { systemClock } from "../clock.ts";
 import { FakeDiscord } from "../discord/fake.ts";
 import { DiscordError } from "../discord/port.ts";
 import { createLog } from "../log.ts";
+import { EXIT_POST_MS, readyIncident, stoppingIncident } from "./lifecycle.ts";
 import { createIncidents, INCIDENT_LIMITS } from "./reporter.ts";
 import type { Incident } from "./render.ts";
 
@@ -119,4 +120,38 @@ test("an incident keeps the nonce of the slot it happened in, even when it is po
   ).toHaveLength(1);
   busy.stop();
   idle.stop();
+});
+
+test("a start and a stop each post one line", async () => {
+  const discord = new FakeDiscord();
+  const incidents = reporter(discord, CHANNEL);
+  incidents.report(readyIncident("4.3.1"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  incidents.stop();
+  await incidents.flushNow(stoppingIncident("4.3.0", 2), EXIT_POST_MS);
+  expect(posts(discord).map((embed) => embed?.title)).toEqual([
+    "Arbiter 4.3.1 is ready.",
+    "Arbiter 4.3.0 is stopping. Handed back 2 actions.",
+  ]);
+});
+
+class HungDiscord extends FakeDiscord {
+  override sendMessage(): ReturnType<FakeDiscord["sendMessage"]> {
+    return new Promise(() => undefined);
+  }
+}
+
+test("a post before exiting gives up after its timeout", async () => {
+  const incidents = reporter(new HungDiscord(), CHANNEL);
+  let settled = false;
+  const flushed = incidents
+    .flushNow(incident("crash"), EXIT_POST_MS)
+    .then(() => {
+      settled = true;
+    });
+  await vi.advanceTimersByTimeAsync(EXIT_POST_MS - 1);
+  expect(settled).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  await flushed;
+  expect(settled).toBe(true);
 });

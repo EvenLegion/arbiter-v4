@@ -128,6 +128,8 @@ Refusals are answers, not problems, and are not posted.
 | An action's outcome                       | posted after the fenced transition that ends the action, by the instance that made it            |
 | An interaction's failure                  | an action route fails only on the instance whose acknowledgement Discord accepted; a read route uses the nonce of the next row |
 | Process-level (tracker, queue, gateway)   | both instances compute the same nonce from the key and its 5-minute slot; Discord keeps one message |
+| Lifecycle: ready, crashed                 | the key names the version, so two versions in a deploy each post, and a crash loop posts one of each per slot |
+| Lifecycle: stopping                       | a fresh nonce per instance, since each instance's stop is its own event and carries its own hand-back count |
 | The digest                                | a system action with `dedupeKey = digest:<day>`                                                  |
 | Buttons on a post                         | ingress: one acknowledgement, one action                                                         |
 
@@ -145,8 +147,8 @@ An instance never posts about work it did not do: not an action it did not end, 
 - A refusal gives its way forward, or `NOTHING_MORE`.
 - Code that catches a failure and continues reports it through the incident reporter. A bare `log.error` for a failure nobody is told about is a review finding.
 - An incident is built from a report or a classified error. It never takes an error object, a payload or a token.
-- The incident reporter never throws, never awaits a send on the caller's path and never writes to the database.
-- New process-level incidents use a key that both instances compute alike.
+- The incident reporter never throws, never awaits a send on the caller's path and never writes to the database. The one exception is `flushNow`, used only on the way out (the stopping and crashed lines): it sends at once and is awaited for at most 3 s, so the line is sent before the process exits, and a failure or a timeout is logged and the exit goes ahead.
+- New process-level incidents use a key that both instances compute alike, except the stopping line, which is per instance (see the delivery table).
 - The retry transition stays the only way out of `FAILED`, and nothing leaves `SUCCEEDED`, `PARTIAL` or `CANCELLED`.
 
 ## Consequences
