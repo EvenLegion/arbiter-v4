@@ -57,3 +57,35 @@ export async function settleBadge(
     `Badge roles of ${userId} still changed after ${BADGE_ROUNDS} rounds`,
   );
 }
+
+export type TotalsOf = (
+  userIds: readonly string[],
+) => Promise<ReadonlyMap<string, number>>;
+
+export async function settleBadges(
+  ctx: Parameters<typeof reconcileBadge>[0],
+  userIds: readonly string[],
+  totalsOf: TotalsOf,
+): Promise<void> {
+  let pending = userIds;
+  for (let round = 0; round < BADGE_ROUNDS; round += 1) {
+    if (pending.length === 0) return;
+    const members = await Promise.all(
+      pending.map((userId) => ctx.discord.fetchMember(userId)),
+    );
+    const totals = await totalsOf(pending);
+    const changed: string[] = [];
+    for (const member of members) {
+      if (member === null) continue;
+      const total = totals.get(member.userId) ?? 0;
+      const outcome = await reconcileBadge(ctx, member, total);
+      if (outcome.kind === "change") changed.push(member.userId);
+    }
+    pending = changed;
+  }
+  if (pending.length === 0) return;
+  throw new DiscordError(
+    "unavailable",
+    `Badge roles of ${pending.length} members still changed after ${BADGE_ROUNDS} rounds`,
+  );
+}

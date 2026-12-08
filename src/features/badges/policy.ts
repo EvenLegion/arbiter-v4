@@ -1,4 +1,4 @@
-import type { Role } from "../../discord/port.ts";
+import type { Member, Role } from "../../discord/port.ts";
 import { TIERS, tierFor, type Tier } from "../rank/policy.ts";
 
 export interface BadgeRoles {
@@ -91,4 +91,90 @@ export function checkBadgeRoles(
     if (!role.manageable) return [{ label, roleId, problem: "unmanageable" }];
     return [];
   });
+}
+
+export type PlannedAction = "add" | "swap" | "remove" | "none" | "unconfigured";
+
+export const PLANNED_ACTIONS: readonly PlannedAction[] = [
+  "add",
+  "swap",
+  "remove",
+  "none",
+  "unconfigured",
+];
+
+export type DividerAction = "add" | "remove" | "none";
+
+export interface MemberPlan {
+  readonly userId: string;
+  readonly username: string;
+  readonly total: number;
+  readonly earned: Tier | null;
+  readonly roleConfigured: boolean;
+  readonly held: readonly Tier[];
+  readonly action: PlannedAction;
+  readonly divider: DividerAction;
+  readonly change: boolean;
+  readonly badgeRoleIds: readonly string[];
+}
+
+export interface BadgesPlan {
+  readonly members: readonly MemberPlan[];
+  readonly replaced: number;
+}
+
+function plannedAction(plan: BadgePlan, unconfigured: boolean): PlannedAction {
+  if (plan.kind !== "off" && plan.add !== null) {
+    return plan.remove.length > 0 ? "swap" : "add";
+  }
+  if (plan.kind !== "off" && plan.remove.length > 0) return "remove";
+  return unconfigured ? "unconfigured" : "none";
+}
+
+function dividerAction(plan: BadgePlan): DividerAction {
+  if (plan.kind === "off") return "none";
+  if (plan.addDivider !== null) return "add";
+  return plan.removeDivider === null ? "none" : "remove";
+}
+
+const bySnowflake = (a: Member, b: Member) =>
+  a.userId.length - b.userId.length ||
+  (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0);
+
+export function planBadges(
+  roles: BadgeRoles,
+  members: readonly Member[],
+  totals: ReadonlyMap<string, number>,
+  replaced: ReadonlySet<string>,
+): BadgesPlan {
+  const humans = members.filter((member) => !member.isBot);
+  const kept = humans.filter((member) => !replaced.has(member.userId));
+  const tierOf = new Map(
+    [...roles.roleIds].map(([tier, roleId]) => [roleId, tier]),
+  );
+  const badgeRole = (roleId: string) =>
+    tierOf.has(roleId) || roleId === roles.dividerRoleId;
+  const planned = kept.toSorted(bySnowflake).map((member): MemberPlan => {
+    const total = totals.get(member.userId) ?? 0;
+    const plan = planBadge(roles, total, member.roleIds);
+    const earned = tierFor(total);
+    const roleConfigured = earned !== null && roles.roleIds.has(earned.tier);
+    const held = TIERS.filter((tier) => {
+      const roleId = roles.roleIds.get(tier.tier);
+      return roleId !== undefined && member.roleIds.includes(roleId);
+    });
+    return {
+      userId: member.userId,
+      username: member.username,
+      total,
+      earned,
+      roleConfigured,
+      held,
+      action: plannedAction(plan, earned !== null && !roleConfigured),
+      divider: dividerAction(plan),
+      change: plan.kind === "change",
+      badgeRoleIds: member.roleIds.filter(badgeRole),
+    };
+  });
+  return { members: planned, replaced: humans.length - kept.length };
 }

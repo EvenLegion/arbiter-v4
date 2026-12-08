@@ -1,6 +1,15 @@
-import { button, command, type Route } from "../../discord/routes.ts";
+import { ApplicationCommandOptionType } from "discord-api-types/v10";
+import { button, command, group, type Route } from "../../discord/routes.ts";
 import { meritTotals } from "../merits/store.ts";
+import {
+  readMemberPlan,
+  readPlan,
+  readRoleIssues,
+  reconcileAllBadges,
+  reconcileMemberBadge,
+} from "./actions.ts";
 import { ladderPage, progressFor, rankCounts } from "./policy.ts";
+import { previewView } from "./reconcile-view.ts";
 import { ladderView, rankView } from "./view.ts";
 
 const rank = command({
@@ -44,4 +53,51 @@ const browseRanks = button({
   },
 });
 
-export const rankRoutes: readonly Route[] = [rank, browseRanks];
+const staffRank = group({ name: "staff rank", description: "Rank tools" });
+
+const sync = command({
+  name: "staff rank sync",
+  description: "Preview or apply badge roles for every member, or one member",
+  options: [
+    {
+      type: ApplicationCommandOptionType.User,
+      name: "member",
+      description: "Only this member",
+      required: false,
+    },
+    {
+      type: ApplicationCommandOptionType.Boolean,
+      name: "apply",
+      description: "Apply the changes (default: preview only)",
+      required: false,
+    },
+  ],
+  requires: "staff",
+  kind: "choose",
+  reply: "ephemeral",
+  choose: (options) => {
+    if (options["apply"] !== true) return null;
+    return typeof options["member"] === "string"
+      ? reconcileMemberBadge
+      : reconcileAllBadges;
+  },
+  run: async (ix, app) => {
+    await ix.deferReply({ ephemeral: true });
+    const member = ix.options["member"];
+    const [plan, issues] = await Promise.all([
+      typeof member === "string"
+        ? readMemberPlan(app, member, false)
+        : readPlan(app),
+      readRoleIssues(app),
+    ]);
+    const roles = app.config.badges;
+    await app.discord.editReply(ix.token, previewView({ plan, roles, issues }));
+  },
+});
+
+export const rankRoutes: readonly Route[] = [
+  rank,
+  browseRanks,
+  staffRank,
+  sync,
+];

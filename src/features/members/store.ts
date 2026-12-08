@@ -62,6 +62,16 @@ export async function isMergedAccount(
   return rows.length > 0;
 }
 
+export async function mergedAccounts(
+  db: Pick<Db, "select">,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({ discordUserId: user.discordUserId })
+    .from(user)
+    .where(isNotNull(user.mergedIntoUserId));
+  return new Set(rows.map((row) => row.discordUserId));
+}
+
 export async function saveBaseNickname(
   db: Pick<Db, "insert">,
   member: Profile,

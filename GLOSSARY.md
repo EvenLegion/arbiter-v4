@@ -179,7 +179,7 @@ The specific, final account of what an action did, delivered to the caller and s
 The single entry point for interactions and gateway events. It authorises, acknowledges and records.
 
 **Route**:
-The definition of one command, button, modal or autocomplete: its kind (`read`, `ui`, `action`), who may use it and what runs.
+The definition of one command, button, modal or autocomplete: its kind (`read`, `ui`, `action`, or `choose` for a command whose options pick a read or one of its actions), who may use it and what runs.
 
 **Port**:
 The interface the bot uses to talk to Discord. The live adapter and FakeDiscord both implement it.

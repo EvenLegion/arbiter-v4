@@ -12,6 +12,7 @@ import { giveMerit } from "./merits/actions.ts";
 import { meritRoutes } from "./merits/routes.ts";
 import { nameActions } from "./names/actions.ts";
 import { nameRoutes } from "./names/routes.ts";
+import { rankActions } from "./rank/actions.ts";
 import { rankRoutes } from "./rank/routes.ts";
 import { replaceMember } from "./replacement/actions.ts";
 import { replacementRoutes } from "./replacement/routes.ts";
@@ -40,4 +41,5 @@ export const actions: readonly ActionDefinition[] = [
   pruneAction,
   replaceMember,
   ...divisionActions,
+  ...rankActions,
 ];

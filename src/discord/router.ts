@@ -163,6 +163,12 @@ export function createRouter(options: {
         const route = table.commands.get(ix.command);
         if (route === undefined) return answerUnknown(ix);
         if (!(await allowed(ix, route.requires))) return;
+        if (route.kind === "choose") {
+          const chosen = route.choose(ix.options);
+          if (chosen === null) return route.run(ix, app);
+          const acknowledge = () => ix.deferReply(ephemeral(route.reply));
+          return record(ix, chosen, acknowledge, stage);
+        }
         if (route.kind !== "action") return route.run(ix, app);
         const acknowledge = () => ix.deferReply(ephemeral(route.reply));
         return record(ix, route.action, acknowledge, stage);
