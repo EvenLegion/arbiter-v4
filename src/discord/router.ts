@@ -51,6 +51,10 @@ const ACKNOWLEDGEMENTS = {
   respond: "replied",
 } as const;
 
+const answeredElsewhere = (error: unknown) =>
+  error instanceof DiscordError &&
+  (error.kind === "already_acknowledged" || error.kind === "token_expired");
+
 function tracked<I extends Interaction>(ix: I, ack: { state: AckState }): I {
   const copy: I = { ...ix };
   for (const [method, next] of Object.entries(ACKNOWLEDGEMENTS)) {
@@ -61,7 +65,9 @@ function tracked<I extends Interaction>(ix: I, ack: { state: AckState }): I {
         await Promise.resolve(Reflect.apply(original, ix, args));
         ack.state = next;
       } catch (error) {
-        if (ack.state === "none") ack.state = "lost";
+        if (ack.state === "none" && answeredElsewhere(error)) {
+          ack.state = "lost";
+        }
         throw error;
       }
     });
@@ -192,13 +198,9 @@ export function createRouter(options: {
   ): Promise<void> {
     const ref = ix.id;
     if (ack.state === "lost") {
-      const expected =
-        error instanceof DiscordError &&
-        (error.kind === "already_acknowledged" ||
-          error.kind === "token_expired");
-      app.log[expected ? "info" : "warn"](
+      app.log.info(
         { err: error, ref },
-        "Interaction not acknowledged here; dropped",
+        "Interaction answered elsewhere or expired; dropped",
       );
       return;
     }
@@ -234,6 +236,7 @@ export function createRouter(options: {
       const ix = tracked(raw, ack);
       try {
         await dispatch(ix, stage);
+        if (ack.state === "none") throw new Error("The route sent no response");
       } catch (error) {
         await answerFailure(ix, ack, error, stage.recording);
       }

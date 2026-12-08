@@ -117,6 +117,55 @@ describe("ingress", () => {
     ]);
   });
 
+  it("answers a rejected reply with an ephemeral failure", async () => {
+    const rank = command({
+      name: "rank",
+      description: "Rank",
+      kind: "read",
+      requires: "member",
+      run: (ix) => ix.reply({ content: "x".repeat(2001) }),
+    });
+    const { ingress } = setup([rank]);
+    const built = commandInteraction("rank");
+    built.failNext("reply", new DiscordError("invalid"));
+    await ingress(built);
+    expect(built.responses).toEqual([
+      {
+        method: "reply",
+        args: [
+          {
+            content: `Discord rejected the request. Nothing was changed. (ref ${built.ix.id})`,
+            ephemeral: true,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("answers for a handler that sent no response", async () => {
+    const rank = command({
+      name: "rank",
+      description: "Rank",
+      kind: "read",
+      requires: "member",
+      run: () => Promise.resolve(),
+    });
+    const { ingress } = setup([rank]);
+    const built = commandInteraction("rank");
+    await ingress(built);
+    expect(built.responses).toEqual([
+      {
+        method: "reply",
+        args: [
+          {
+            content: `Something went wrong. Nothing was changed. (ref ${built.ix.id})`,
+            ephemeral: true,
+          },
+        ],
+      },
+    ]);
+  });
+
   it("answers an unknown custom ID after 1.5 s", async () => {
     vi.useFakeTimers();
     const browse = button({

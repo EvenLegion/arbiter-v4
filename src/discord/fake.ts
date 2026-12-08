@@ -20,7 +20,6 @@ export interface FakeThread {
   readonly threadId: string;
   readonly channelId: string;
   readonly name: string;
-  readonly archived: boolean;
 }
 
 export interface FakeData {
@@ -124,7 +123,7 @@ export class FakeDiscord implements Discord {
   async createThread(channelId: string, thread: NewThread) {
     const threadId = await this.write("createThread", [channelId, thread]);
     const { name } = thread;
-    this.data.threads.push({ threadId, channelId, name, archived: false });
+    this.data.threads.push({ threadId, channelId, name });
     return thread.message === undefined
       ? { threadId }
       : { threadId, starterMessageId: `${threadId}-starter` };
@@ -140,9 +139,6 @@ export class FakeDiscord implements Discord {
 
   async archiveThread(threadId: string) {
     await this.write("archiveThread", [threadId]);
-    this.data.threads = this.data.threads.map((thread) =>
-      thread.threadId === threadId ? { ...thread, archived: true } : thread,
-    );
   }
 
   async sendMessage(channelId: string, message: Message, options?: Nonce) {
