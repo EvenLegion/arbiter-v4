@@ -180,7 +180,13 @@ export class FakeDiscord implements Discord {
     message: Message,
     options: { ephemeral: boolean },
   ) {
-    await this.write("followUp", [token, message, options]);
+    return {
+      messageId: await this.write("followUp", [token, message, options]),
+    };
+  }
+
+  async editFollowUp(token: string, messageId: string, message: Message) {
+    await this.write("editFollowUp", [token, messageId, message]);
   }
 
   as(): Discord {

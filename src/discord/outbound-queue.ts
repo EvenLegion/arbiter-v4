@@ -198,6 +198,8 @@ export function queuedDiscord(
       interactive(() => inner.editReply(token, message)),
     followUp: (token, message, options) =>
       interactive(() => inner.followUp(token, message, options)),
+    editFollowUp: (token, messageId, message) =>
+      interactive(() => inner.editFollowUp(token, messageId, message)),
     as: (next) => queuedDiscord(inner, queue, next),
   };
 }

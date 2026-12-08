@@ -13,6 +13,7 @@ import {
   type Discord,
   type Message,
   type NewThread,
+  type TextFile,
 } from "../port.ts";
 import { mapped } from "./errors.ts";
 import { toMember } from "./members.ts";
@@ -39,6 +40,23 @@ const withNonce = (message: Message, options?: { nonce?: string }) =>
     ? message
     : { ...message, nonce: options.nonce, enforce_nonce: true };
 
+export function upload(message: {
+  readonly files?: readonly TextFile[];
+}): RequestData {
+  const { files = [], ...body } = message;
+  if (files.length === 0) return { body };
+  return {
+    body: {
+      ...body,
+      attachments: files.map((file, id) => ({ id, filename: file.name })),
+    },
+    files: files.map((file) => ({
+      name: file.name,
+      data: Buffer.from(file.content),
+    })),
+  };
+}
+
 type Verb = "get" | "post" | "put" | "patch" | "delete";
 
 export function liveDiscord(guild: Guild, applicationId: string): Discord {
@@ -50,8 +68,12 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
   };
   const idOf = async (verb: Verb, route: RouteLike, options: RequestData) =>
     created.parse(await call(verb, route, options)).id;
-  const send = async (channelId: string, body: object) => ({
-    messageId: await idOf("post", Routes.channelMessages(channelId), { body }),
+  const send = async (channelId: string, message: Message) => ({
+    messageId: await idOf(
+      "post",
+      Routes.channelMessages(channelId),
+      upload(message),
+    ),
   });
 
   async function createThread(channelId: string, thread: NewThread) {
@@ -160,9 +182,11 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     sendMessage: (channelId, message, options) =>
       send(channelId, withNonce(message, options)),
     editMessage: (channelId, messageId, message) =>
-      write("patch", Routes.channelMessage(channelId, messageId), {
-        body: message,
-      }),
+      write(
+        "patch",
+        Routes.channelMessage(channelId, messageId),
+        upload(message),
+      ),
     sendDm: async (userId, message, options) => {
       const dm = await idOf("post", Routes.userChannels(), {
         body: { recipient_id: userId },
@@ -171,12 +195,18 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     },
     editReply: (token, message) =>
       write("patch", Routes.webhookMessage(applicationId, token), {
-        body: message,
+        ...upload(message),
         auth: false,
       }),
-    followUp: (token, message, options) =>
-      write("post", Routes.webhook(applicationId, token), {
-        body: withEphemeral(message, options.ephemeral),
+    followUp: async (token, message, options) => ({
+      messageId: await idOf("post", Routes.webhook(applicationId, token), {
+        ...upload(withEphemeral(message, options.ephemeral)),
+        auth: false,
+      }),
+    }),
+    editFollowUp: (token, messageId, message) =>
+      write("patch", Routes.webhookMessage(applicationId, token, messageId), {
+        ...upload(message),
         auth: false,
       }),
     as: () => adapter,

@@ -1,8 +1,12 @@
 import { z } from "zod";
 import type { App } from "../app.ts";
+import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
-import { classify } from "./errors.ts";
+import { classify, RATE_LIMITED_FOR_MS } from "./errors.ts";
+import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
+import { itemSummary, type Progress } from "./item-summary.ts";
+import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
 
 const stepRecord = z.discriminatedUnion("status", [
@@ -10,12 +14,14 @@ const stepRecord = z.discriminatedUnion("status", [
     status: z.literal("done"),
     label: z.string(),
     result: z.unknown().optional(),
+    items: itemSummary.optional(),
   }),
   z.object({ status: z.literal("started"), label: z.string() }),
   z.object({
     status: z.literal("failed"),
     label: z.string(),
     reason: z.string(),
+    items: itemSummary.optional(),
   }),
   z.object({
     status: z.literal("unknown"),
@@ -81,6 +87,7 @@ export interface ActionContext extends Services {
   };
   readonly commit: Commit;
   readonly step: Step;
+  readonly forEachItem: ForEachItem;
 }
 
 export interface ActionDefinition {
@@ -88,6 +95,7 @@ export interface ActionDefinition {
   readonly bulk: boolean;
   readonly priority: Priority;
   validate(input: unknown): void;
+  singletonKey(input: unknown): string | null;
   run(ctx: ActionContext, payload: unknown): Promise<string | void>;
 }
 
@@ -96,6 +104,7 @@ export function defineAction<Schema extends z.ZodType>(definition: {
   readonly input: Schema;
   readonly priority?: Priority;
   readonly bulk?: boolean;
+  singletonKey?(input: z.output<Schema>): string;
   run(ctx: ActionContext, input: z.output<Schema>): Promise<string | void>;
 }): ActionDefinition {
   const { kind, input } = definition;
@@ -107,26 +116,10 @@ export function defineAction<Schema extends z.ZodType>(definition: {
     validate: (value) => {
       input.parse(value);
     },
+    singletonKey: (value) =>
+      definition.singletonKey?.(input.parse(value)) ?? null,
     run: (ctx, payload) => definition.run(ctx, input.parse(payload)),
   };
-}
-
-export class StepFailed extends Error {
-  override readonly name = "StepFailed";
-  readonly label: string;
-
-  constructor(label: string) {
-    super(`Required step "${label}" did not complete`);
-    this.label = label;
-  }
-}
-
-export class Stopping extends Error {
-  override readonly name = "Stopping";
-}
-
-export class LeaseLost extends Error {
-  override readonly name = "LeaseLost";
 }
 
 const done = (label: string, result: unknown): StepRecord =>
@@ -144,6 +137,7 @@ export interface Run {
   readonly steps: Steps;
   partial(): boolean;
   certain(): boolean;
+  fannedOut(): boolean;
   interrupted(): { readonly name: string; readonly label: string } | undefined;
 }
 
@@ -153,19 +147,26 @@ export function startRun(options: {
   readonly row: ActionRow;
   readonly workerId: string;
   readonly stopping: () => boolean;
+  readonly progress?: (progress: Progress) => Promise<void>;
 }): Run {
   const { services, row, workerId } = options;
   const { db, clock } = services;
   const ref = `A-${row.id}`;
   const owner = { id: row.id, workerId, attempts: row.attempts };
   const steps: Steps = { ...stepsSchema.parse(row.steps) };
+  let saved = JSON.stringify(steps);
+  let cancelled = row.cancelRequestedAt !== null;
   let partial = false;
   let certain = true;
+  let fannedOut = false;
   let interrupted: { name: string; label: string } | undefined;
 
   const boundary = () => {
     if (options.stopping()) throw new Stopping(`${ref} stops for shutdown`);
+    if (cancelled) throw new Cancelled(`${ref} was cancelled`);
   };
+
+  const lost = () => new LeaseLost(`${ref} is no longer leased to ${workerId}`);
 
   const fail = (required: boolean, label: string): undefined => {
     if (required) throw new StepFailed(label);
@@ -173,10 +174,12 @@ export function startRun(options: {
     return undefined;
   };
 
-  const persist = async () => {
-    if (!(await saveSteps(db, owner, steps, clock.now()))) {
-      throw new LeaseLost(`${ref} is no longer leased to ${workerId}`);
-    }
+  const persist = async (tx: Db | Tx = db, progress?: Progress) => {
+    const json = JSON.stringify(steps);
+    const result = await saveSteps(tx, owner, steps, clock.now(), progress);
+    if (result === undefined) throw lost();
+    cancelled ||= result.cancelRequestedAt !== null;
+    saved = json;
   };
 
   function step(
@@ -262,9 +265,9 @@ export function startRun(options: {
       .transaction(async (tx) => {
         const written = done(label, await write(tx));
         const next = { ...steps, [name]: written };
-        if (!(await saveSteps(tx, owner, next, now))) {
-          throw new LeaseLost(`${ref} is no longer leased to ${workerId}`);
-        }
+        const result = await saveSteps(tx, owner, next, now);
+        if (result === undefined) throw lost();
+        cancelled ||= result.cancelRequestedAt !== null;
         committing = true;
         return written;
       })
@@ -276,8 +279,34 @@ export function startRun(options: {
         throw error;
       });
     steps[name] = record;
+    saved = JSON.stringify(steps);
     return read(commitOptions.result, record);
   }
+
+  const forEachItem = createForEachItem({
+    db,
+    clock,
+    log: services.log,
+    ref,
+    owner,
+    steps,
+    dirty: () => JSON.stringify(steps) !== saved,
+    persist,
+    fail,
+    partial: () => {
+      partial = true;
+    },
+    began: () => {
+      fannedOut = true;
+    },
+    stopping: options.stopping,
+    cancelled: () => cancelled,
+    lastChance: () =>
+      clock.now().getTime() - (row.startedAt ?? row.createdAt).getTime() >
+      RATE_LIMITED_FOR_MS,
+    progress: options.progress ?? (() => Promise.resolve()),
+    lost,
+  });
 
   const ctx: ActionContext = {
     ...services,
@@ -291,12 +320,14 @@ export function startRun(options: {
     },
     commit,
     step,
+    forEachItem,
   };
   return {
     ctx,
     steps,
     partial: () => partial,
     certain: () => certain,
+    fannedOut: () => fannedOut,
     interrupted: () => interrupted,
   };
 }

@@ -120,6 +120,7 @@ test("two claimers on one database never claim the same action", async () => {
           bulkFree: 0,
         });
         claimed[workerId]!.push(...rows.map((row) => row.id));
+        for (const row of rows) expect(row.startedAt).toEqual(TEST_START);
       }),
     );
   }
@@ -162,8 +163,12 @@ test("an expired lease is reclaimed with attempts + 1, fencing out the earlier r
 
   const [again] = await claim(new Date(later.getTime() + LEASE_MS + 1));
   const owner = { id: crashed!.id, workerId: "next" };
-  expect(await saveSteps(db, { ...owner, attempts: 1 }, {}, later)).toBe(false);
-  expect(await saveSteps(db, { ...owner, attempts: 2 }, {}, later)).toBe(true);
+  expect(
+    await saveSteps(db, { ...owner, attempts: 1 }, {}, later),
+  ).toBeUndefined();
+  expect(
+    await saveSteps(db, { ...owner, attempts: 2 }, {}, later),
+  ).toBeDefined();
   expect(again?.attempts).toBe(2);
 });
 
@@ -183,4 +188,36 @@ test("stop() returns running actions to QUEUED with no attempt counted", async (
     leaseUntil: null,
     steps: { first: { status: "done", label: "first" } },
   });
+});
+
+test("one claim statement takes the bulk action and the interactive ones, never a second bulk one", async () => {
+  const { db } = bot.app;
+  const insert = (kind: string) =>
+    insertAction(
+      db,
+      { kind, payload: {}, source: "system" },
+      { now: TEST_START, runningOn: null },
+    );
+  for (const kind of ["union.bulk", "union.bulk", "union.a", "union.a"]) {
+    await insert(kind);
+  }
+  await insert("union.a");
+
+  const before = db.statements();
+  const rows = await claimActions(db, {
+    workerId: "union",
+    now: TEST_START,
+    kinds: ["union.a"],
+    bulkKinds: ["union.bulk"],
+    free: 4,
+    bulkFree: 1,
+  });
+
+  expect(db.statements() - before).toBe(1);
+  expect(rows.map((row) => row.kind).toSorted()).toEqual([
+    "union.a",
+    "union.a",
+    "union.a",
+    "union.bulk",
+  ]);
 });

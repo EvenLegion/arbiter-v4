@@ -67,6 +67,8 @@ export function createEchoFilter(clock: Clock): EchoFilter {
       editReply: (token, message) => discord.editReply(token, message),
       followUp: (token, message, options) =>
         discord.followUp(token, message, options),
+      editFollowUp: (token, messageId, message) =>
+        discord.editFollowUp(token, messageId, message),
       addRole: (userId, roleId, reason) =>
         edited(userId, roleId, "add", () =>
           discord.addRole(userId, roleId, reason),

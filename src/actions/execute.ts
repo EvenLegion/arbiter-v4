@@ -1,71 +1,55 @@
+import type { Db } from "../db/client.ts";
+import { deliverReport, progressReporter, reportTargets } from "./delivery.ts";
 import { classify, retry } from "./errors.ts";
+import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
 import { buildReport, failureMessage, renderReport } from "./report.ts";
 import {
+  Cancelled,
   LeaseLost,
-  readSteps,
-  startRun,
+  Reschedule,
   StepFailed,
   Stopping,
+} from "./interrupts.ts";
+import {
+  readSteps,
+  startRun,
   type ActionDefinition,
   type Run,
   type Services,
   type Steps,
 } from "./steps.ts";
-import { recordDelivery, transition, type ActionRow } from "./store.ts";
+import {
+  recordDelivery,
+  transition,
+  type ActionRow,
+  type Tx,
+} from "./store.ts";
+import { unfinishedFanOuts } from "./unfinished.ts";
+
+export const CANCELLED = "Cancelled with `/staff actions cancel`.";
+
+export const CANCELLED_BEFORE =
+  "Cancelled with `/staff actions cancel` before it started. Nothing was changed.";
 
 export interface Execution {
   readonly services: Services;
   readonly definition: ActionDefinition;
   readonly workerId: string;
   readonly stopping: () => boolean;
+  readonly followUpId?: () => string | undefined;
 }
 
 interface Progress {
   readonly report: Steps;
   readonly write: Steps | undefined;
+  readonly items?: boolean;
 }
 
 type End = { readonly status: ActionStatus; readonly headline?: string };
 
 const written = (progress: Progress) =>
   progress.write === undefined ? {} : { steps: progress.write };
-
-type Delivery = "reply" | "followUp";
-
-function delivery(
-  row: ActionRow,
-  status: ActionStatus,
-  now: Date,
-): { readonly via: Delivery; readonly token: string } | null {
-  const { replyToken: token, replyExpiresAt } = row;
-  if (token === null || replyExpiresAt === null || replyExpiresAt <= now) {
-    return null;
-  }
-  if (row.source !== "button") return { via: "reply", token };
-  return status === "SUCCEEDED" ? null : { via: "followUp", token };
-}
-
-async function send(
-  { services }: Execution,
-  row: ActionRow,
-  target: { readonly via: Delivery; readonly token: string },
-  content: string,
-): Promise<boolean> {
-  try {
-    if (target.via === "followUp") {
-      const ephemeral = { ephemeral: true };
-      await services.discord.followUp(target.token, { content }, ephemeral);
-    } else {
-      await services.discord.editReply(target.token, { content });
-    }
-    return true;
-  } catch (error) {
-    const ref = `A-${row.id}`;
-    services.log.warn({ err: error, ref }, "Report not delivered; stored");
-    return false;
-  }
-}
 
 async function finish(
   execution: Execution,
@@ -74,36 +58,55 @@ async function finish(
   progress: Progress,
   failure: { readonly attempts: number; readonly lastError: string | null },
 ): Promise<undefined> {
-  const { services, workerId } = execution;
+  const { services, workerId, definition } = execution;
   const { status } = end;
   const headline = end.headline;
-  const report = buildReport({ status, headline, steps: progress.report });
-  const text = renderReport(report);
-  const target = delivery(row, status, services.clock.now());
-  const ended = await transition(services.db, {
-    id: row.id,
-    from: "RUNNING",
-    to: status,
-    fence: { workerId, attempts: row.attempts },
-    set: {
-      ...written(progress),
-      ...failure,
-      report,
-      reportDeliveredVia: target?.via ?? null,
-      finishedAt: services.clock.now(),
-      leaseUntil: null,
-      replyToken: null,
-    },
-  });
+  const mayHaveItems =
+    definition.bulk || row.attempts > 0 || progress.items === true;
+  const unfinished =
+    status === "FAILED" && mayHaveItems
+      ? await unfinishedFanOuts(services.db, row.id, progress.report)
+      : { steps: {}, settle: [] };
+  const steps = { ...progress.report, ...unfinished.steps };
+  const report = buildReport({ status, headline, steps });
+  const message = renderReport(report);
+  const now = services.clock.now();
+  const targets = reportTargets(row, status, now, definition.bulk);
+  const planned = targets[0] ?? null;
+  const close = (db: Db | Tx) =>
+    transition(db, {
+      id: row.id,
+      from: "RUNNING",
+      to: status,
+      fence: { workerId, attempts: row.attempts },
+      set: {
+        ...written(progress),
+        ...failure,
+        report,
+        reportDeliveredVia: planned,
+        finishedAt: now,
+        leaseUntil: null,
+        replyToken: null,
+      },
+    });
+  const ended =
+    unfinished.settle.length === 0
+      ? await close(services.db)
+      : await services.db.transaction(async (tx) => {
+          const done = await close(tx);
+          if (done) await writeItems(tx, row.id, unfinished.settle, now);
+          return done;
+        });
   const ref = `A-${row.id}`;
   if (!ended) {
     services.log.warn({ ref }, "Lease lost before the action ended");
     return undefined;
   }
-  const sent = target !== null && (await send(execution, row, target, text));
-  if (target !== null && !sent) await recordDelivery(services.db, row.id, null);
-  if (status !== "SUCCEEDED" && !sent) {
-    const details = { ref, kind: row.kind, status, report: text };
+  const followUpId = execution.followUpId?.();
+  const via = await deliverReport(services, row, targets, message, followUpId);
+  if (via !== planned) await recordDelivery(services.db, row.id, via);
+  if (status !== "SUCCEEDED" && via === null) {
+    const details = { ref, kind: row.kind, status, report: message.content };
     services.log.error(
       details,
       "Action did not succeed and its report was not delivered",
@@ -146,15 +149,30 @@ export async function execute(
     });
   }
   const discord = services.discord.as(definition.priority);
+  if (
+    row.cancelRequestedAt !== null &&
+    Object.keys(readSteps(row.steps)).length === 0 &&
+    !(await hasItems(services.db, row.id))
+  ) {
+    const end = { status: "CANCELLED", headline: CANCELLED_BEFORE } as const;
+    const progress = { report: {}, write: undefined };
+    return finish(execution, row, end, progress, { attempts, lastError: null });
+  }
+  const reporter = progressReporter({
+    ...services,
+    row,
+    bulk: definition.bulk,
+  });
+  const running = { ...execution, followUpId: reporter.followUpId };
   let run: Run;
   try {
-    run = startRun({ ...execution, discord, row });
+    run = startRun({ ...running, discord, row, progress: reporter.report });
   } catch (error) {
     log.error({ err: error, ref }, "The action's steps could not be read");
     const headline = failureMessage({ kind: "bug" }, ref);
     const end = { status: "FAILED", headline } as const;
     return finish(
-      execution,
+      running,
       row,
       end,
       { report: {}, write: undefined },
@@ -164,9 +182,10 @@ export async function execute(
       },
     );
   }
-  const progress = () => ({
+  const outcome = () => ({
     report: run.steps,
     write: run.certain() ? run.steps : undefined,
+    items: run.fannedOut(),
   });
   try {
     const summary = await definition.run(run.ctx, row.payload);
@@ -174,7 +193,7 @@ export async function execute(
       status: run.partial() ? "PARTIAL" : "SUCCEEDED",
       ...(typeof summary === "string" ? { headline: summary } : {}),
     };
-    return await finish(execution, row, end, progress(), {
+    return await finish(running, row, end, outcome(), {
       attempts,
       lastError: null,
     });
@@ -183,14 +202,26 @@ export async function execute(
       log.info({ ref }, "Lease lost; another worker owns the action");
       return undefined;
     }
+    if (error instanceof Cancelled) {
+      const end = { status: "CANCELLED", headline: CANCELLED } as const;
+      return finish(running, row, end, outcome(), {
+        attempts,
+        lastError: null,
+      });
+    }
+    if (error instanceof Reschedule) {
+      const runAt = new Date(clock.now().getTime() + error.delayMs);
+      const set = { attempts, runAt, lastError: error.message };
+      return requeue(running, row, outcome(), set);
+    }
     if (error instanceof Stopping) {
       const set = { attempts, runAt: clock.now(), lastError: null };
-      return requeue(execution, row, progress(), set);
+      return requeue(running, row, outcome(), set);
     }
     if (error instanceof StepFailed) {
       const headline = `Stopped: ${error.label} did not complete.`;
       const end = { status: "FAILED", headline } as const;
-      return finish(execution, row, end, progress(), {
+      return finish(running, row, end, outcome(), {
         attempts,
         lastError: headline,
       });
@@ -207,7 +238,7 @@ export async function execute(
     if (next.status === "QUEUED") {
       const runAt = new Date(clock.now().getTime() + next.delayMs);
       const set = { attempts: next.attempts, runAt, lastError };
-      return requeue(execution, row, progress(), set);
+      return requeue(running, row, outcome(), set);
     }
     const headline = failureMessage(classified, ref);
     const end = { status: "FAILED", headline } as const;
@@ -224,10 +255,10 @@ export async function execute(
             },
           };
     return finish(
-      execution,
+      running,
       row,
       end,
-      { ...progress(), report },
+      { ...outcome(), report },
       {
         attempts: next.attempts,
         lastError,
