@@ -17,7 +17,11 @@ const stepRecord = z.discriminatedUnion("status", [
     label: z.string(),
     reason: z.string(),
   }),
-  z.object({ status: z.literal("unknown"), label: z.string() }),
+  z.object({
+    status: z.literal("unknown"),
+    label: z.string(),
+    commit: z.literal(true).optional(),
+  }),
 ]);
 
 const stepsSchema = z.record(z.string(), stepRecord);
@@ -256,7 +260,10 @@ export function startRun(options: {
         return written;
       })
       .catch((error: unknown) => {
-        if (committing) certain = false;
+        if (committing) {
+          certain = false;
+          steps[name] = { status: "unknown", label, commit: true };
+        }
         throw error;
       });
     steps[name] = record;
