@@ -3,9 +3,11 @@ import {
   Client,
   Events,
   GatewayIntentBits,
+  type Guild,
   type GuildMember,
   type Interaction as DiscordInteraction,
   type PartialGuildMember,
+  Partials,
   type RESTPutAPIApplicationGuildCommandsJSONBody,
   REST,
   RESTEvents,
@@ -14,7 +16,7 @@ import {
 import type { Log } from "../../log.ts";
 import type { Interaction, MemberEvent } from "../interactions.ts";
 import { LIMITS } from "../outbound-queue.ts";
-import type { Discord } from "../port.ts";
+import { DiscordError, type Discord } from "../port.ts";
 import { liveDiscord } from "./adapter.ts";
 import { mapped } from "./errors.ts";
 import { roleDifference, roleIdsOf, toMember } from "./members.ts";
@@ -46,6 +48,7 @@ export async function connectDiscord(options: {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildVoiceStates,
     ],
+    partials: [Partials.GuildMember],
     rest: {
       retries: 0,
       rejectOnRateLimit: (limit) => limit.retryAfter > LIMITS.longestWaitMs,
@@ -71,6 +74,33 @@ export async function connectDiscord(options: {
   }
   await guild.members.fetch();
   const applicationId = client.application.id;
+  let refill: Promise<DiscordError | null> = Promise.resolve(null);
+  const refetch = (target: Guild) => {
+    refill = target.members.fetch({ time: 30_000 }).then(
+      (members) => {
+        log.info({ members: members.size }, "Guild members refetched");
+        return null;
+      },
+      (error: unknown) => {
+        log.error({ err: error }, "Guild members could not be refetched");
+        return new DiscordError(
+          "unavailable",
+          "The server's member list could not be loaded",
+          { cause: error },
+        );
+      },
+    );
+  };
+  const membersLoaded = async () => {
+    const awaited = refill;
+    const failure = await awaited;
+    if (failure === null) return;
+    if (refill === awaited) refetch(guild);
+    throw failure;
+  };
+  client.on(Events.GuildAvailable, (available: Guild) => {
+    if (available.id === guildId) refetch(available);
+  });
   log.info(
     { guildId, members: guild.members.cache.size },
     "Discord gateway ready",
@@ -81,7 +111,7 @@ export async function connectDiscord(options: {
   };
 
   return {
-    discord: liveDiscord(guild, applicationId),
+    discord: liveDiscord(guild, applicationId, membersLoaded),
     listen(inbound) {
       const onInteraction = (raw: DiscordInteraction) => {
         const ix = toInteraction(client.rest, raw);
@@ -110,12 +140,25 @@ export async function connectDiscord(options: {
         after: GuildMember,
       ) => {
         if (after.guild.id !== guildId) return;
-        const difference = roleDifference(roleIdsOf(before), roleIdsOf(after));
+        const member = toMember(after);
+        if (before.partial) {
+          inbound
+            .memberEvent({
+              type: "memberRolesChanged",
+              member,
+              added: [],
+              removed: [],
+              unknownBefore: true,
+            })
+            .catch(logFailure("Member role change"));
+          return;
+        }
+        const difference = roleDifference(roleIdsOf(before), member.roleIds);
         if (difference === null) return;
         inbound
           .memberEvent({
             type: "memberRolesChanged",
-            member: toMember(after),
+            member,
             ...difference,
           })
           .catch(logFailure("Member role change"));

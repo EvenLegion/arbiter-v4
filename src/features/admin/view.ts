@@ -66,6 +66,9 @@ export function showView(row: ActionRow, items: ItemCounts): Message {
   if (report === undefined)
     return { content: clip(lines.join("\n")), ...quiet };
   const header = clip(lines.join("\n"), HEADER_LIMIT);
-  const rendered = renderReport(report, MESSAGE_LIMIT - header.length - 2);
+  const rendered = renderReport(
+    { ...report, ref: undefined },
+    MESSAGE_LIMIT - header.length - 2,
+  );
   return { ...rendered, content: `${header}\n\n${rendered.content ?? ""}` };
 }

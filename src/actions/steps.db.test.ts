@@ -80,6 +80,22 @@ const notify = defineAction({
   },
 });
 
+const ordered = defineAction({
+  kind: "test.ordered",
+  input: z.object({}),
+  async run(ctx) {
+    await ctx.step("summary", () => Promise.resolve(), { label: "Summary" });
+    await ctx.step("x", () => Promise.resolve(), { label: "X" });
+    await ctx.step("edit", () =>
+      ctx.discord.editMessage("1", "2", { content: "edited" }),
+    );
+    await ctx.step("role", () => ctx.discord.addRole("1", "900", "test"), {
+      label: "Badge role",
+      required: false,
+    });
+  },
+});
+
 let database: TestDatabase;
 const bots: TestApp[] = [];
 
@@ -88,7 +104,7 @@ const instance = async (offsetMs = 0) => {
   const bot = await createTestApp({
     db: database.db,
     clock,
-    actions: [rename, notify],
+    actions: [rename, notify, ordered],
   });
   bots.push(bot);
   return bot;
@@ -330,7 +346,7 @@ test("on the last attempt a 429 still waits, and a bug or a required step still 
   await bot.app.actions.drain();
   expect(await load(bug)).toMatchObject({
     status: "FAILED",
-    report: { headline: `Unexpected error, ref A-${bug}.` },
+    report: { headline: "I hit a bug, so I stopped." },
   });
 
   hooks.beforeRole = () => Promise.resolve();
@@ -339,4 +355,33 @@ test("on the last attempt a 429 still waits, and a bug or a required step still 
   await bot.app.actions.drain();
   expect(await load(required)).toMatchObject({ status: "FAILED" });
   expect(bot.discord.calls.map((call) => call.method)).toEqual([]);
+
+  bot.clock.advance(1_000);
+  await bot.app.actions.drain();
+  expect(await load(limited)).toMatchObject({ status: "SUCCEEDED" });
+});
+
+test("a report lists its steps in the order they ran after a requeue", async () => {
+  const bot = await instance();
+  bot.discord.failNext("editMessage", new DiscordError("unavailable"));
+  bot.discord.failNext("addRole", new DiscordError("permission"));
+  const row = await submit(bot, ordered.kind, {});
+  await bot.app.actions.drain();
+  expect(await load(row.id)).toMatchObject({ status: "QUEUED" });
+
+  bot.clock.advance(5_000);
+  await bot.app.actions.drain();
+
+  expect(await load(row.id)).toMatchObject({
+    status: "PARTIAL",
+    report: {
+      lines: [
+        "Summary: done.",
+        "X: done.",
+        "edit: done.",
+        "Badge role: not done. I am missing a Discord permission for that.",
+      ],
+      needsAttention: true,
+    },
+  });
 });

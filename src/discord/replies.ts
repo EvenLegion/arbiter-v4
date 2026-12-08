@@ -1,4 +1,4 @@
-import { UserError } from "../actions/errors.ts";
+import { classify, UserError } from "../actions/errors.ts";
 import { DiscordError, type DiscordErrorKind } from "./port.ts";
 import type { Requirement } from "./routes.ts";
 
@@ -9,6 +9,12 @@ export const OTHER_GUILD =
 
 export const DEV_ONLY =
   "`/dev` commands run only in the dev guild. Nothing was changed.";
+
+export const LIST_UNAVAILABLE =
+  "Could not load the list. Try again in a moment.";
+
+export const PICK_FROM_LIST =
+  "Pick a value from the list. Nothing was changed.";
 
 export const NOT_RECORDED = "Not recorded, nothing was changed. Try again.";
 
@@ -40,10 +46,19 @@ export function discordReason(kind: DiscordErrorKind): string {
   return DISCORD_FAILURES[kind];
 }
 
+export function discordKindOf(reason: string): string | undefined {
+  return Object.entries(DISCORD_FAILURES).find(
+    ([, text]) => text === reason,
+  )?.[0];
+}
+
 export function failure(error: unknown, ref: string): string {
   if (error instanceof UserError) return error.message;
   if (error instanceof DiscordError) {
     return `${DISCORD_FAILURES[error.kind]} Nothing was changed. (ref ${ref})`;
   }
-  return `Something went wrong. Nothing was changed. (ref ${ref})`;
+  if (classify(error).kind === "transient") {
+    return `My database did not respond. Nothing was changed. Try again in a minute. (ref ${ref})`;
+  }
+  return `I hit a bug and could not do that. Nothing was changed. (ref ${ref})`;
 }

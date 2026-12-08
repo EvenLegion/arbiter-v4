@@ -169,7 +169,8 @@ export function queuedDiscord(
   const interactive = <T>(call: () => Promise<T>) =>
     queue.run("interactive", call);
   return {
-    getMember: (userId) => inner.getMember(userId),
+    getMember: async (userId) =>
+      (await inner.getMember(userId)) ?? at(() => inner.fetchMember(userId)),
     fetchMember: (userId) => at(() => inner.fetchMember(userId)),
     listMembers: () => inner.listMembers(),
     listRoles: () => inner.listRoles(),
@@ -190,6 +191,7 @@ export function queuedDiscord(
       at(() => inner.findThread(channelId, name)),
     listThreads: (channelId, name) =>
       at(() => inner.listThreads(channelId, name)),
+    threadExists: (threadId) => at(() => inner.threadExists(threadId)),
     archiveThread: (threadId) => at(() => inner.archiveThread(threadId)),
     findMessage: (channelId, footer) =>
       at(() => inner.findMessage(channelId, footer)),

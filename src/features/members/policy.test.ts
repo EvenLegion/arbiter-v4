@@ -103,12 +103,14 @@ test.each([
 
 const accepting = [
   {
+    id: 1,
     code: "INT",
     kind: "INITIATE",
     displayNamePrefix: "INT",
     discordRoleId: "900000000000000001",
   },
   {
+    id: 2,
     code: "LGN",
     kind: "LEGIONNAIRE",
     displayNamePrefix: "LGN",

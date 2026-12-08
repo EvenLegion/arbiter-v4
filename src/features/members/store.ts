@@ -1,4 +1,4 @@
-import { eq, isNotNull, and, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { user } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
@@ -64,11 +64,20 @@ export async function isMergedAccount(
 
 export async function mergedAccounts(
   db: Pick<Db, "select">,
+  discordUserIds?: readonly string[],
 ): Promise<Set<string>> {
+  if (discordUserIds?.length === 0) return new Set();
   const rows = await db
     .select({ discordUserId: user.discordUserId })
     .from(user)
-    .where(isNotNull(user.mergedIntoUserId));
+    .where(
+      and(
+        isNotNull(user.mergedIntoUserId),
+        discordUserIds === undefined
+          ? undefined
+          : inArray(user.discordUserId, [...discordUserIds]),
+      ),
+    );
   return new Set(rows.map((row) => row.discordUserId));
 }
 

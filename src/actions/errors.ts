@@ -6,6 +6,8 @@ export class UserError extends Error {
   override readonly name = "UserError";
 }
 
+export class GaveUp extends UserError {}
+
 export class RetryLater extends Error {
   override readonly name = "RetryLater";
 }
@@ -43,7 +45,11 @@ export function errorText(error: unknown): string {
 }
 
 export type Classified =
-  | { readonly kind: "user"; readonly message: string }
+  | {
+      readonly kind: "user";
+      readonly message: string;
+      readonly gaveUp?: true;
+    }
   | { readonly kind: "permanent"; readonly discord: DiscordErrorKind }
   | { readonly kind: "rate_limited"; readonly retryAfterMs: number }
   | { readonly kind: "transient" }
@@ -100,6 +106,9 @@ export function mayHaveCommitted(error: unknown): boolean {
 }
 
 export function classify(error: unknown): Classified {
+  if (error instanceof GaveUp) {
+    return { kind: "user", message: error.message, gaveUp: true };
+  }
   if (error instanceof UserError) {
     return { kind: "user", message: error.message };
   }

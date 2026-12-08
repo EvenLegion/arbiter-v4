@@ -26,6 +26,7 @@ export interface FakeMessage {
   readonly messageId: string;
   readonly channelId: string;
   readonly message: Message;
+  readonly nonce?: string;
 }
 
 export interface FakeData {
@@ -152,6 +153,11 @@ export class FakeDiscord implements Discord {
     return { threadId, starterMessageId };
   }
 
+  threadExists(threadId: string) {
+    const exists = this.data.threads.some((t) => t.threadId === threadId);
+    return this.read("threadExists", exists);
+  }
+
   findThread(channelId: string, name: string) {
     const thread = this.data.threads.find(
       (t) => t.channelId === channelId && t.name === name,
@@ -183,7 +189,18 @@ export class FakeDiscord implements Discord {
   async sendMessage(channelId: string, message: Message, options?: Nonce) {
     const args = [channelId, message, options];
     const messageId = await this.write("sendMessage", args);
-    this.data.messages.push({ messageId, channelId, message });
+    const nonce = options?.nonce;
+    const earlier = this.data.messages.find(
+      (m) =>
+        nonce !== undefined && m.channelId === channelId && m.nonce === nonce,
+    );
+    if (earlier !== undefined) return { messageId: earlier.messageId };
+    this.data.messages.push({
+      messageId,
+      channelId,
+      message,
+      ...(nonce === undefined ? {} : { nonce }),
+    });
     return { messageId };
   }
 

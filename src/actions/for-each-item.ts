@@ -4,6 +4,7 @@ import type { Log } from "../log.ts";
 import { Cancelled, Reschedule, Stopping } from "./interrupts.ts";
 import type { Item, ItemSummary, Progress } from "./item-summary.ts";
 import { fanOut, type FanOutEnd } from "./items.ts";
+import { recordCause, type Cause } from "./report.ts";
 import type { StepRecord, Steps } from "./steps.ts";
 import type { Owner, Tx } from "./store.ts";
 
@@ -29,7 +30,7 @@ export interface ItemRun {
   readonly steps: Steps;
   dirty(): boolean;
   persist(tx?: Tx, progress?: Progress): Promise<void>;
-  fail(required: boolean, label: string): void;
+  fail(required: boolean, label: string, cause: Cause): void;
   partial(): void;
   began(): void;
   stopping(): boolean;
@@ -44,14 +45,19 @@ const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
     return { status: "done", label, items: end.summary };
   }
   if (end.end !== "stopped") return undefined;
-  return { status: "failed", label, reason: end.reason, items: end.summary };
+  const { reason, summary: items } = end;
+  return end.kind === undefined
+    ? { status: "failed", label, reason, items }
+    : { status: "failed", label, reason, kind: end.kind, items };
 };
 
 export function createForEachItem(run: ItemRun): ForEachItem {
   const { ref, steps } = run;
   return async (name, items, work, options = {}) => {
-    if (name.includes(":")) {
-      throw new Error(`${ref}: fan-out name ${name} may not contain ":"`);
+    if (name.includes(":") || /^\d+$/.test(name)) {
+      throw new Error(
+        `${ref}: fan-out name ${name} may not contain ":" or be a number`,
+      );
     }
     run.began();
     const { label = name, mode = "retry", required = true } = options;
@@ -61,7 +67,7 @@ export function createForEachItem(run: ItemRun): ForEachItem {
       return prior.items;
     }
     if (prior?.status === "failed" && prior.items) {
-      run.fail(required, label);
+      run.fail(required, label, recordCause(prior) ?? "discord");
       return prior.items;
     }
     if (prior !== undefined) throw new Error(`${ref}: ${name} is a step`);
@@ -90,7 +96,10 @@ export function createForEachItem(run: ItemRun): ForEachItem {
     if (end.end === "stopping") throw new Stopping(`${ref} stops for shutdown`);
     if (end.end === "later") throw new Reschedule(end.delayMs);
     if (end.end === "cancelled") throw new Cancelled(`${ref} was cancelled`);
-    if (end.end === "stopped") run.fail(required, label);
+    if (end.end === "stopped") {
+      const record = steps[name];
+      run.fail(required, label, (record && recordCause(record)) ?? "discord");
+    }
     if (end.summary.failed + end.summary.warned > 0) run.partial();
     return end.summary;
   };

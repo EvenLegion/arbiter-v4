@@ -3,11 +3,14 @@ import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
+import { causeOf, recordCause, type Cause } from "./report.ts";
 import { classify, RATE_LIMITED_FOR_MS, type Classified } from "./errors.ts";
 import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
 import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
+
+const seq = z.number().int().optional();
 
 const stepRecord = z.discriminatedUnion("status", [
   z.object({
@@ -15,18 +18,22 @@ const stepRecord = z.discriminatedUnion("status", [
     label: z.string(),
     result: z.unknown().optional(),
     items: itemSummary.optional(),
+    seq,
   }),
-  z.object({ status: z.literal("started"), label: z.string() }),
+  z.object({ status: z.literal("started"), label: z.string(), seq }),
   z.object({
     status: z.literal("failed"),
     label: z.string(),
     reason: z.string(),
+    kind: z.string().optional(),
     items: itemSummary.optional(),
+    seq,
   }),
   z.object({
     status: z.literal("unknown"),
     label: z.string(),
     effect: z.enum(["commit", "retry"]).optional(),
+    seq,
   }),
 ]);
 
@@ -36,8 +43,24 @@ export type StepRecord = z.infer<typeof stepRecord>;
 
 export type Steps = Record<string, StepRecord>;
 
+export const ordered = (steps: Steps): Steps =>
+  Object.fromEntries(
+    Object.entries(steps)
+      .map((entry, index) => ({ entry, at: entry[1].seq ?? index }))
+      .toSorted((a, b) => a.at - b.at)
+      .map(({ entry }) => entry),
+  );
+
+export const numbered = (steps: Steps): Steps =>
+  Object.fromEntries(
+    Object.entries(steps).map(([name, record], index) => [
+      name,
+      { ...record, seq: index },
+    ]),
+  );
+
 export const readSteps = (value: unknown): Steps =>
-  stepsSchema.safeParse(value).data ?? {};
+  ordered(stepsSchema.safeParse(value).data ?? {});
 
 export interface CommitOptions {
   readonly label?: string;
@@ -105,6 +128,7 @@ export interface ActionDefinition {
   readonly bulk: boolean;
   readonly priority: Priority;
   readonly reportsSuccess: boolean;
+  readonly interruptedNote?: string;
   validate(input: unknown): void;
   singletonKey(input: unknown): string | null;
   run(ctx: ActionContext, payload: unknown): Promise<string | void>;
@@ -117,6 +141,7 @@ export function defineAction<Schema extends z.ZodType>(definition: {
   readonly bulk?: boolean;
   singletonKey?(input: z.output<Schema>): string;
   readonly reportsSuccess?: boolean;
+  readonly interruptedNote?: string;
   run(ctx: ActionContext, input: z.output<Schema>): Promise<string | void>;
 }): ActionDefinition {
   const { kind, input } = definition;
@@ -126,6 +151,9 @@ export function defineAction<Schema extends z.ZodType>(definition: {
     bulk,
     priority: definition.priority ?? (bulk ? "background" : "interactive"),
     reportsSuccess: definition.reportsSuccess ?? false,
+    ...(definition.interruptedNote === undefined
+      ? {}
+      : { interruptedNote: definition.interruptedNote }),
     validate: (value) => {
       input.parse(value);
     },
@@ -167,7 +195,7 @@ export function startRun(options: {
   const ref = `A-${row.id}`;
   const owner = { id: row.id, workerId, attempts: row.attempts };
   const lastAttempt = row.attempts + 1 >= row.maxAttempts;
-  const steps: Steps = { ...stepsSchema.parse(row.steps) };
+  const steps: Steps = ordered(stepsSchema.parse(row.steps));
   let saved = JSON.stringify(steps);
   let cancelled = row.cancelRequestedAt !== null;
   let partial = false;
@@ -180,17 +208,29 @@ export function startRun(options: {
     if (cancelled) throw new Cancelled(`${ref} was cancelled`);
   };
 
+  const named = (name: string) => {
+    if (/^\d+$/.test(name)) {
+      throw new Error(`${ref}: step name ${name} may not be a number`);
+    }
+  };
+
   const lost = () => new LeaseLost(`${ref} is no longer leased to ${workerId}`);
 
-  const fail = (required: boolean, label: string): undefined => {
-    if (required) throw new StepFailed(label);
+  const fail = (required: boolean, label: string, cause: Cause): undefined => {
+    if (required) throw new StepFailed(label, cause);
     partial = true;
     return undefined;
   };
 
   const persist = async (tx: Db | Tx = db, progress?: Progress) => {
     const json = JSON.stringify(steps);
-    const result = await saveSteps(tx, owner, steps, clock.now(), progress);
+    const result = await saveSteps(
+      tx,
+      owner,
+      numbered(steps),
+      clock.now(),
+      progress,
+    );
     if (result === undefined) throw lost();
     cancelled ||= result.cancelRequestedAt !== null;
     saved = json;
@@ -217,13 +257,16 @@ export function startRun(options: {
     stepOptions: StepOptions & Partial<Result<z.ZodType>> = {},
   ): Promise<unknown> {
     const { label = name, mode = "retry", required = true } = stepOptions;
+    named(name);
     const prior = steps[name];
     if (prior?.status === "done") return read(stepOptions.result, prior);
     if (prior?.status === "started") {
       steps[name] = { status: "unknown", label };
-      return fail(required, label);
+      return fail(required, label, "interrupted");
     }
-    if (prior !== undefined) return fail(required, label);
+    if (prior !== undefined) {
+      return fail(required, label, recordCause(prior) ?? "discord");
+    }
     boundary();
     if (mode === "once") {
       steps[name] = { status: "started", label };
@@ -239,15 +282,16 @@ export function startRun(options: {
       const classified = classify(error);
       if (classified.kind === "permanent") {
         const reason = discordReason(classified.discord);
-        steps[name] = { status: "failed", label, reason };
-        return fail(required, label);
+        const kind = classified.discord;
+        steps[name] = { status: "failed", label, reason, kind };
+        return fail(required, label, causeOf(classified));
       }
       if (mode === "retry") {
         const skip = SKIPPED_ON_LAST_ATTEMPT.includes(classified.kind);
         if (!required && skip && lastAttempt) {
           services.log.warn({ err: error, ref, step: name }, "Step skipped");
           steps[name] = { status: "unknown", label, effect: "retry" };
-          return fail(required, label);
+          return fail(required, label, causeOf(classified));
         }
         if (classified.kind !== "user") interrupted = { name, label };
         throw error;
@@ -258,7 +302,7 @@ export function startRun(options: {
       }
       services.log.warn({ err: error, ref, step: name }, "Outcome unknown");
       steps[name] = { status: "unknown", label };
-      return fail(required, label);
+      return fail(required, label, causeOf(classified));
     }
     const record = done(label, value);
     steps[name] = record;
@@ -281,6 +325,7 @@ export function startRun(options: {
     commitOptions: CommitOptions & Partial<Result<z.ZodType>> = {},
   ): Promise<unknown> {
     const { label = name } = commitOptions;
+    named(name);
     const prior = steps[name];
     if (prior?.status === "done") return read(commitOptions.result, prior);
     boundary();
@@ -290,7 +335,7 @@ export function startRun(options: {
       .transaction(async (tx) => {
         const written = done(label, await write(tx));
         const next = { ...steps, [name]: written };
-        const result = await saveSteps(tx, owner, next, now);
+        const result = await saveSteps(tx, owner, numbered(next), now);
         if (result === undefined) throw lost();
         cancelled ||= result.cancelRequestedAt !== null;
         committing = true;

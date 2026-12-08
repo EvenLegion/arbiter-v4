@@ -4,6 +4,7 @@ import {
   divisionBreakdown,
   divisionChoices,
   findDivision,
+  grantsCapability,
   heldDivisionRoles,
   LEAVE,
   planMemberships,
@@ -188,4 +189,17 @@ describe("division lookup", () => {
     );
     expect(divisionChoices(many, "div")).toHaveLength(25);
   });
+});
+
+test("staff, Centurion and Optio divisions, and divisions sharing their role, grant capabilities", () => {
+  const divisions = [
+    { code: "EXEC", kind: "STAFF", discordRoleId: "1" },
+    { code: "CENT", kind: "LANCEARIUS", discordRoleId: "2" },
+    { code: "OPT", kind: "LANCEARIUS", discordRoleId: "3" },
+    { code: "ALIAS", kind: "SPECIAL", discordRoleId: "1" },
+    { code: "NVY", kind: "NAVY", discordRoleId: "4" },
+    { code: "SOL", kind: "SPECIAL", discordRoleId: null },
+  ] as const;
+  const granting = divisions.filter((d) => grantsCapability(d, divisions));
+  expect(granting.map((d) => d.code)).toEqual(["EXEC", "CENT", "OPT", "ALIAS"]);
 });

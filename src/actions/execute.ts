@@ -3,7 +3,13 @@ import { deliverReport, progressReporter, reportTargets } from "./delivery.ts";
 import { classify, errorText, retry } from "./errors.ts";
 import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
-import { buildReport, failureMessage, renderReport } from "./report.ts";
+import {
+  buildReport,
+  causeOf,
+  failureMessage,
+  renderReport,
+  type Cause,
+} from "./report.ts";
 import {
   Cancelled,
   LeaseLost,
@@ -12,6 +18,7 @@ import {
   Stopping,
 } from "./interrupts.ts";
 import {
+  numbered,
   readSteps,
   startRun,
   type ActionDefinition,
@@ -27,10 +34,13 @@ import {
 } from "./store.ts";
 import { unfinishedFanOuts } from "./unfinished.ts";
 
-export const CANCELLED = "Cancelled with `/staff actions cancel`.";
+const withNote = (headline: string, note: string | undefined) =>
+  note === undefined ? headline : `${headline} ${note}`;
+
+export const CANCELLED = "Stopped with `/staff actions cancel`.";
 
 export const CANCELLED_BEFORE =
-  "Cancelled with `/staff actions cancel` before it started. Nothing was changed.";
+  "Stopped with `/staff actions cancel` before it started. Nothing was changed.";
 
 export interface Execution {
   readonly services: Services;
@@ -51,10 +61,14 @@ interface Progress {
   readonly items?: boolean;
 }
 
-type End = { readonly status: ActionStatus; readonly headline?: string };
+type End = {
+  readonly status: ActionStatus;
+  readonly headline?: string;
+  readonly cause?: Cause;
+};
 
 const written = (progress: Progress) =>
-  progress.write === undefined ? {} : { steps: progress.write };
+  progress.write === undefined ? {} : { steps: numbered(progress.write) };
 
 async function finish(
   execution: Execution,
@@ -73,7 +87,9 @@ async function finish(
       ? await unfinishedFanOuts(services.db, row.id, progress.report)
       : { steps: {}, settle: [] };
   const steps = { ...progress.report, ...unfinished.steps };
-  const report = buildReport({ status, headline, steps });
+  const ref = `A-${row.id}`;
+  const { cause } = end;
+  const report = buildReport({ status, headline, steps, cause, ref });
   const message = renderReport(report);
   const now = services.clock.now();
   const targets = reportTargets(
@@ -107,7 +123,6 @@ async function finish(
           if (done) await writeItems(tx, row.id, unfinished.settle, now);
           return done;
         });
-  const ref = `A-${row.id}`;
   if (!ended) {
     services.log.warn({ ref }, "Lease lost before the action ended");
     return undefined;
@@ -152,9 +167,12 @@ export async function execute(
   const ref = `A-${row.id}`;
   const { attempts } = row;
   if (attempts >= row.maxAttempts) {
-    const headline = `Interrupted ${attempts} times, so I stopped. (ref ${ref})`;
+    const headline = withNote(
+      `Interrupted ${attempts} times, so I stopped.`,
+      definition.interruptedNote,
+    );
     const progress = { report: readSteps(row.steps), write: undefined };
-    const end = { status: "FAILED", headline } as const;
+    const end = { status: "FAILED", headline, cause: "interrupted" } as const;
     return finish(execution, row, end, progress, {
       attempts,
       lastError: headline,
@@ -166,7 +184,11 @@ export async function execute(
     Object.keys(readSteps(row.steps)).length === 0 &&
     !(await hasItems(services.db, row.id))
   ) {
-    const end = { status: "CANCELLED", headline: CANCELLED_BEFORE } as const;
+    const end = {
+      status: "CANCELLED",
+      headline: CANCELLED_BEFORE,
+      cause: "cancelled",
+    } as const;
     const progress = { report: {}, write: undefined };
     return finish(execution, row, end, progress, { attempts, lastError: null });
   }
@@ -185,8 +207,8 @@ export async function execute(
     run = startRun({ ...running, discord, row, progress: reporter.report });
   } catch (error) {
     log.error({ err: error, ref }, "The action's steps could not be read");
-    const headline = failureMessage({ kind: "bug" }, ref);
-    const end = { status: "FAILED", headline } as const;
+    const headline = failureMessage({ kind: "bug" });
+    const end = { status: "FAILED", headline, cause: "bug" } as const;
     return finish(
       running,
       row,
@@ -219,7 +241,11 @@ export async function execute(
       return undefined;
     }
     if (error instanceof Cancelled) {
-      const end = { status: "CANCELLED", headline: CANCELLED } as const;
+      const end = {
+        status: "CANCELLED",
+        headline: withNote(CANCELLED, definition.interruptedNote),
+        cause: "cancelled",
+      } as const;
       return finish(running, row, end, outcome(), {
         attempts,
         lastError: null,
@@ -235,8 +261,15 @@ export async function execute(
       return requeue(running, row, outcome(), set, 0);
     }
     if (error instanceof StepFailed) {
-      const headline = `Stopped: ${error.label} did not complete.`;
-      const end = { status: "FAILED", headline } as const;
+      const headline = withNote(
+        `${error.label} did not complete, so I stopped.`,
+        definition.interruptedNote,
+      );
+      const end = {
+        status: "FAILED",
+        headline,
+        cause: error.reason,
+      } as const;
       return finish(running, row, end, outcome(), {
         attempts,
         lastError: headline,
@@ -256,8 +289,15 @@ export async function execute(
       const set = { attempts: next.attempts, runAt, lastError };
       return requeue(running, row, outcome(), set, next.delayMs);
     }
-    const headline = failureMessage(classified, ref);
-    const end = { status: "FAILED", headline } as const;
+    const headline =
+      classified.kind === "user"
+        ? failureMessage(classified)
+        : withNote(failureMessage(classified), definition.interruptedNote);
+    const end = {
+      status: "FAILED",
+      headline,
+      cause: causeOf(classified),
+    } as const;
     const stopped = run.interrupted();
     const report: Steps =
       stopped === undefined

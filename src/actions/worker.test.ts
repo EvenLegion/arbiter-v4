@@ -1,3 +1,4 @@
+import { createIncidents } from "../incidents/reporter.ts";
 import { expect, test } from "vitest";
 import { z } from "zod";
 import { settableClock } from "../clock.ts";
@@ -31,6 +32,7 @@ function pingRouter() {
     db,
     discord,
     divisions: createDivisionCache(db, clock),
+    incidents: createIncidents({ discord, clock, log, channelId: undefined }),
   };
   const ping = defineAction({
     kind: "test.ping",

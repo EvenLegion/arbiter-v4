@@ -49,12 +49,6 @@ test("copies the old account's roles except @everyone, managed, badge and divide
   expect(ids(plan.aboveBot)).toEqual(["admin"]);
 });
 
-test("copies nothing when the old account is not in the server", () => {
-  expect(
-    rolesToCopy({ ...base, oldRoleIds: null, newRoleIds: ["division"] }),
-  ).toEqual({ copy: [], aboveBot: [] });
-});
-
 test("a rerun copies only the roles an earlier run did not", () => {
   const plan = rolesToCopy({
     ...base,

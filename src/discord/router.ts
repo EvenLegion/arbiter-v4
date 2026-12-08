@@ -1,9 +1,11 @@
+import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError } from "../actions/errors.ts";
 import type { App } from "../app.ts";
 import { parseCustomId } from "./custom-id.ts";
 import type {
   Actor,
   ButtonInteraction,
+  Choice,
   CommandInteraction,
   Interaction,
   ModalInteraction,
@@ -12,9 +14,11 @@ import { DiscordError } from "./port.ts";
 import {
   DEV_ONLY,
   failure,
+  LIST_UNAVAILABLE,
   NO_LONGER_ACTIVE,
   NOT_RECORDED,
   OTHER_GUILD,
+  PICK_FROM_LIST,
   refusal,
 } from "./replies.ts";
 import type {
@@ -31,6 +35,43 @@ import type {
 import { devAllowed } from "./routes.ts";
 
 export const UNKNOWN_ROUTE_DELAY_MS = 1500;
+
+export const UNAVAILABLE_TEXT = "(list unavailable)";
+
+export const UNAVAILABLE_NUMBER = 0;
+
+const NUMERIC: ReadonlySet<ApplicationCommandOptionType> = new Set([
+  ApplicationCommandOptionType.Integer,
+  ApplicationCommandOptionType.Number,
+]);
+
+function unavailableChoice(
+  route: CommandRoute | undefined,
+  option: string,
+): Choice {
+  const type = route?.options?.find((o) => o.name === option)?.type;
+  const numeric = type !== undefined && NUMERIC.has(type);
+  return {
+    name: LIST_UNAVAILABLE,
+    value: numeric ? UNAVAILABLE_NUMBER : UNAVAILABLE_TEXT,
+  };
+}
+
+function pickedUnavailable(
+  route: CommandRoute,
+  options: CommandInteraction["options"],
+): boolean {
+  return (route.options ?? []).some((option) => {
+    if (!("autocomplete" in option) || !option.autocomplete) {
+      return false;
+    }
+    const value = options[option.name];
+    const sentinel = NUMERIC.has(option.type)
+      ? UNAVAILABLE_NUMBER
+      : UNAVAILABLE_TEXT;
+    return value === sentinel;
+  });
+}
 
 export type Authorize = (actor: Actor, requirement: Requirement) => boolean;
 
@@ -118,6 +159,22 @@ const delay = (milliseconds: number) =>
     setTimeout(resolve, milliseconds);
   });
 
+export const AUTOCOMPLETE_DEADLINE_MS = 2_500;
+
+async function within<T>(work: Promise<T>, milliseconds: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Suggestion list took over ${milliseconds} ms`));
+    }, milliseconds);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const ephemeral = (visibility: Visibility) => ({
   ephemeral: visibility === "ephemeral",
 });
@@ -171,7 +228,9 @@ export function createRouter(options: {
         if (route === undefined) return answerUnknown(ix);
         if (!devAllowed(route, ix.guildId, app.config)) return ix.respond([]);
         if (!authorize(ix.actor, route.requires)) return ix.respond([]);
-        return ix.respond(await route.run(ix, app));
+        return ix.respond(
+          await within(route.run(ix, app), AUTOCOMPLETE_DEADLINE_MS),
+        );
       }
       case "command": {
         const route = table.commands.get(ix.command);
@@ -180,6 +239,9 @@ export function createRouter(options: {
           return ix.reply({ content: DEV_ONLY, ephemeral: true });
         }
         if (!(await allowed(ix, route.requires))) return;
+        if (pickedUnavailable(route, ix.options)) {
+          return ix.reply({ content: PICK_FROM_LIST, ephemeral: true });
+        }
         if (route.kind === "choose") {
           const chosen = route.choose(ix.options);
           if (chosen === null) return route.run(ix, app);
@@ -238,7 +300,10 @@ export function createRouter(options: {
         : failure(error, ref);
     try {
       if (ix.type === "autocomplete") {
-        if (ack.state === "none") await ix.respond([]);
+        if (ack.state === "none") {
+          const route = table.commands.get(ix.command);
+          await ix.respond([unavailableChoice(route, ix.focused.name)]);
+        }
       } else if (ack.state === "none") {
         await ix.reply({ content, ephemeral: true });
       } else if (ack.state === "deferred") {

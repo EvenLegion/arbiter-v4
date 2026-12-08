@@ -1,14 +1,16 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import type { Member } from "../../discord/port.ts";
-import { settleNickname } from "../nicknames/reconcile.ts";
+import { DiscordError, type Member } from "../../discord/port.ts";
+import { nicknameStep } from "../members/actions.ts";
 import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
 import {
   createNameRequest,
   editNameRequest,
   findNameRequest,
   linkReviewThread,
+  pendingReviewThread,
+  unlinkReviewThread,
   reviewNameRequest,
   type NameRequest,
 } from "./store.ts";
@@ -118,6 +120,19 @@ function linkedThread(request: NameRequest): string {
   return request.reviewThreadId;
 }
 
+async function threadStillExists(
+  ctx: ActionContext,
+  linked: { readonly threadId: string },
+): Promise<boolean> {
+  try {
+    return await ctx.discord.threadExists(linked.threadId);
+  } catch (error) {
+    if (error instanceof DiscordError && error.kind === "permission")
+      return true;
+    throw error;
+  }
+}
+
 export const requestName = defineAction({
   kind: "name.request",
   input: z.object({ requested_name: z.string(), reason: z.string() }),
@@ -127,6 +142,12 @@ export const requestName = defineAction({
     if (reason === "")
       throw new UserError("Requested name and reason are required.");
     const member = await actingMember(ctx);
+    const linked = await pendingReviewThread(ctx.db, member.userId);
+    if (linked !== undefined && !(await threadStillExists(ctx, linked))) {
+      await ctx.commit("unlink", (tx) => unlinkReviewThread(tx, linked), {
+        label: "Deleted review thread unlinked",
+      });
+    }
     const saved = await ctx.commit(
       "save",
       (tx) =>
@@ -182,17 +203,12 @@ export const reviewName = defineAction({
       },
     );
     const requesterId = request.requesterDiscordUserId;
-    if (approve) {
-      await ctx.step(
-        "nickname",
-        () =>
-          settleNickname(ctx, requesterId, {
-            includeStaff: true,
-            reason: "Approved name change request",
-          }),
-        { label: "Discord nickname", required: false },
-      );
-    }
+    const { tooLong } = approve
+      ? await nicknameStep(ctx, requesterId, {
+          includeStaff: true,
+          reason: "Approved name change request",
+        })
+      : {};
     const threadId = linkedThread(request);
     await ctx.step(
       "embed",
@@ -213,9 +229,9 @@ export const reviewName = defineAction({
       label: "Thread archived",
       required: false,
     });
-    return approve
-      ? `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`
-      : `Denied the request from <@${requesterId}>.`;
+    if (!approve) return `Denied the request from <@${requesterId}>.`;
+    const approved = `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`;
+    return tooLong === undefined ? approved : `${approved} ${tooLong}`;
   },
 });
 

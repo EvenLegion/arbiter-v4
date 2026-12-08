@@ -20,9 +20,12 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from "../../db/testing/test-database.ts";
+import { FakeDiscord } from "../../discord/fake.ts";
+import { createTestApp } from "../../testing/app.ts";
 import {
   buildAward,
   buildEvent,
+  buildMember,
   buildUser,
   snowflake,
 } from "../../testing/fixtures.ts";
@@ -369,4 +372,59 @@ test("a replacement is one transaction of at most 15 statements, each blocker re
     .where(eq(merit.id, stranded?.id ?? 0));
   expect(moved).toEqual({ userId: next.id });
   expect(await replace(pair)).toMatchObject({ counts: { awards: 0 } });
+});
+
+test("replacing an account that has left gives the new account its division roles, so the moved memberships stay", async () => {
+  const { db } = database;
+  const [marines, navy] = await db
+    .select({ id: division.id, name: division.name })
+    .from(division)
+    .where(inArray(division.code, ["MRN", "NVY"]))
+    .orderBy(division.code);
+  const roleIds = [snowflake(880_001), snowflake(880_002)];
+  for (const [index, row] of [marines!, navy!].entries()) {
+    await db
+      .update(division)
+      .set({ discordRoleId: roleIds[index]! })
+      .where(eq(division.id, row.id));
+  }
+  const newcomer = buildMember();
+  const [old] = await db.insert(user).values(buildUser()).returning();
+  await db
+    .insert(divisionMembership)
+    .values(
+      [navy!, marines!].map((d) => ({ userId: old!.id, divisionId: d.id })),
+    );
+  const roles = [marines!, navy!].map((d, index) => ({
+    id: roleIds[index]!,
+    name: d.name,
+    position: 1,
+    manageable: true,
+    managed: false,
+  }));
+  const discord = new FakeDiscord({ members: [newcomer], roles });
+  const bot = await createTestApp({ db, discord });
+
+  await bot.app.actions.submit(
+    "member.replace",
+    { args: [old!.discordUserId, newcomer.userId], messageId: "1" },
+    { source: "button", actorDiscordUserId: newcomer.userId },
+  );
+  await bot.app.actions.drain();
+
+  const added = discord.calls.filter((call) => call.method === "addRole");
+  expect(added.map((call) => call.args[1])).toEqual(
+    expect.arrayContaining(roleIds),
+  );
+  expect(added).toHaveLength(2);
+  const kept = await db
+    .select({ divisionId: divisionMembership.divisionId })
+    .from(divisionMembership)
+    .innerJoin(user, eq(user.id, divisionMembership.userId))
+    .where(eq(user.discordUserId, newcomer.userId));
+  expect(kept.map((row) => row.divisionId)).toEqual(
+    expect.arrayContaining([navy!.id, marines!.id]),
+  );
+  expect(kept).toHaveLength(2);
+  bot.stop();
 });

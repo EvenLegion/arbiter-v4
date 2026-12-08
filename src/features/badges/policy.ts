@@ -67,16 +67,11 @@ export function planBadge(
 export interface BadgeRoleIssue {
   readonly label: string;
   readonly roleId: string;
-  readonly problem: "missing" | "unmanageable";
+  readonly problem: "missing" | "unmanageable" | "division";
 }
 
-export function checkBadgeRoles(
-  roles: BadgeRoles,
-  guildRoles: readonly Role[],
-): BadgeRoleIssue[] {
-  if (roles.roleIds.size === 0) return [];
-  const byId = new Map(guildRoles.map((role) => [role.id, role]));
-  const configured = [
+function configuredBadgeRoles(roles: BadgeRoles) {
+  return [
     ...TIERS.flatMap((tier) => {
       const roleId = roles.roleIds.get(tier.tier);
       return roleId === undefined ? [] : [{ label: tier.label, roleId }];
@@ -85,12 +80,35 @@ export function checkBadgeRoles(
       ? []
       : [{ label: "Divider", roleId: roles.dividerRoleId }]),
   ];
-  return configured.flatMap(({ label, roleId }): BadgeRoleIssue[] => {
-    const role = byId.get(roleId);
-    if (role === undefined) return [{ label, roleId, problem: "missing" }];
-    if (!role.manageable) return [{ label, roleId, problem: "unmanageable" }];
-    return [];
-  });
+}
+
+export function divisionCollisions(
+  roles: BadgeRoles,
+  divisionRoleIds: readonly (string | null)[],
+): BadgeRoleIssue[] {
+  const taken = new Set(divisionRoleIds);
+  return configuredBadgeRoles(roles)
+    .filter(({ roleId }) => taken.has(roleId))
+    .map(({ label, roleId }) => ({ label, roleId, problem: "division" }));
+}
+
+export function checkBadgeRoles(
+  roles: BadgeRoles,
+  guildRoles: readonly Role[],
+  divisionRoleIds: readonly (string | null)[] = [],
+): BadgeRoleIssue[] {
+  if (roles.roleIds.size === 0) return [];
+  const byId = new Map(guildRoles.map((role) => [role.id, role]));
+  const taken = new Set(divisionRoleIds);
+  return configuredBadgeRoles(roles).flatMap(
+    ({ label, roleId }): BadgeRoleIssue[] => {
+      if (taken.has(roleId)) return [{ label, roleId, problem: "division" }];
+      const role = byId.get(roleId);
+      if (role === undefined) return [{ label, roleId, problem: "missing" }];
+      if (!role.manageable) return [{ label, roleId, problem: "unmanageable" }];
+      return [];
+    },
+  );
 }
 
 export type PlannedAction = "add" | "swap" | "remove" | "none" | "unconfigured";
@@ -141,6 +159,15 @@ const bySnowflake = (a: Member, b: Member) =>
   a.userId.length - b.userId.length ||
   (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0);
 
+export function countedTotals(
+  totals: ReadonlyMap<string, number>,
+  replaced: ReadonlySet<string>,
+): Map<string, number> {
+  const counted = new Map(totals);
+  for (const userId of replaced) counted.set(userId, 0);
+  return counted;
+}
+
 export function planBadges(
   roles: BadgeRoles,
   members: readonly Member[],
@@ -153,10 +180,9 @@ export function planBadges(
   );
   const badgeRole = (roleId: string) =>
     tierOf.has(roleId) || roleId === roles.dividerRoleId;
+  const counted = countedTotals(totals, replaced);
   const planned = humans.toSorted(bySnowflake).map((member): MemberPlan => {
-    const total = replaced.has(member.userId)
-      ? 0
-      : (totals.get(member.userId) ?? 0);
+    const total = counted.get(member.userId) ?? 0;
     const plan = planBadge(roles, total, member.roleIds);
     const earned = tierFor(total);
     const roleConfigured = earned !== null && roles.roleIds.has(earned.tier);

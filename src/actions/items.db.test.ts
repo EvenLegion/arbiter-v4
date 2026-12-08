@@ -264,7 +264,7 @@ test("an action that runs out of attempts mid fan-out reports and settles the it
     report: {
       lines: [
         "plan: done.",
-        `dms: 50 of 100 done, 25 ${MAY_NOT_HAVE_BEEN_DELIVERED}, 25 skipped.`,
+        "dms: 50 of 100 done, 25 with a warning (see below), 25 skipped.",
         `Stopped: ${UNFINISHED}`,
       ],
     },

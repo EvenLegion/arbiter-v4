@@ -1,3 +1,4 @@
+import { createIncidents } from "../incidents/reporter.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "../actions/errors.ts";
 import { createActions } from "../actions/worker.ts";
@@ -8,6 +9,7 @@ import { createDb } from "../db/client.ts";
 import { createDivisionCache } from "../features/members/divisions.ts";
 import { createLog } from "../log.ts";
 import {
+  autocompleteInteraction,
   buttonInteraction,
   commandInteraction,
   type Response,
@@ -16,8 +18,16 @@ import { FakeDiscord } from "./fake.ts";
 import type { CommandInteraction, Interaction } from "./interactions.ts";
 import { DiscordError } from "./port.ts";
 import { DEV_ONLY } from "./replies.ts";
-import { type Authorize, createRouter, type RecordAction } from "./router.ts";
-import { button, command, type Route } from "./routes.ts";
+import {
+  AUTOCOMPLETE_DEADLINE_MS,
+  type Authorize,
+  createRouter,
+  type RecordAction,
+  UNAVAILABLE_TEXT,
+} from "./router.ts";
+import { autocomplete, button, command, type Route } from "./routes.ts";
+import { ApplicationCommandOptionType } from "discord-api-types/v10";
+import { LIST_UNAVAILABLE, PICK_FROM_LIST } from "./replies.ts";
 
 function setup(
   routes: Route[],
@@ -39,6 +49,12 @@ function setup(
     db,
     discord: new FakeDiscord(),
     divisions: createDivisionCache(db, clock),
+    incidents: createIncidents({
+      discord: new FakeDiscord(),
+      clock,
+      log,
+      channelId: undefined,
+    }),
   };
   const app: App = { ...services, actions: createActions(services, []) };
   const journals = new Map<string, Response[]>();
@@ -202,7 +218,7 @@ describe("ingress", () => {
         method: "reply",
         args: [
           {
-            content: `Something went wrong. Nothing was changed. (ref ${built.ix.id})`,
+            content: `I hit a bug and could not do that. Nothing was changed. (ref ${built.ix.id})`,
             ephemeral: true,
           },
         ],
@@ -278,6 +294,66 @@ describe("ingress", () => {
         args: [
           { content: "This control is no longer active.", ephemeral: true },
         ],
+      },
+    ]);
+  });
+
+  it("answers a failed suggestion list with one entry that says so, and refuses that entry", async () => {
+    const withEvent = command({
+      name: "staff merits give",
+      description: "Give a merit",
+      options: [
+        {
+          type: ApplicationCommandOptionType.Integer,
+          name: "event",
+          description: "Event",
+          autocomplete: true,
+        },
+      ],
+      kind: "action",
+      action: { kind: "merit.give" },
+      reply: "ephemeral",
+      requires: "staff",
+    });
+    const events = autocomplete({
+      command: "staff merits give",
+      option: "event",
+      requires: "staff",
+      run: () => Promise.reject(new Error("database is slow")),
+    });
+    const { ingress } = setup([withEvent, events]);
+    const asked = autocompleteInteraction("staff merits give", "event");
+    await ingress(asked);
+    expect(asked.responses).toEqual([
+      { method: "respond", args: [[{ name: LIST_UNAVAILABLE, value: 0 }]] },
+    ]);
+
+    const picked = commandInteraction("staff merits give", {
+      options: { event: 0 },
+    });
+    await ingress(picked);
+    expect(picked.responses).toEqual([
+      { method: "reply", args: [{ content: PICK_FROM_LIST, ephemeral: true }] },
+    ]);
+  });
+
+  it("answers a suggestion list that is still loading before Discord's deadline", async () => {
+    vi.useFakeTimers();
+    const events = autocomplete({
+      command: "staff merits give",
+      option: "event",
+      requires: "staff",
+      run: () => new Promise(() => undefined),
+    });
+    const { ingress } = setup([events]);
+    const asked = autocompleteInteraction("staff merits give", "event");
+    const done = ingress(asked);
+    await vi.advanceTimersByTimeAsync(AUTOCOMPLETE_DEADLINE_MS);
+    await done;
+    expect(asked.responses).toEqual([
+      {
+        method: "respond",
+        args: [[{ name: LIST_UNAVAILABLE, value: UNAVAILABLE_TEXT }]],
       },
     ]);
   });

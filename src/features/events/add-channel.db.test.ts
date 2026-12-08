@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { action, event, eventChannel } from "../../db/schema/index.ts";
+import { action, event, eventChannel, user } from "../../db/schema/index.ts";
 import {
   createTestDatabase,
   type TestDatabase,
@@ -11,6 +11,7 @@ import { buildMember, snowflake } from "../../testing/fixtures.ts";
 
 const host = buildMember();
 const other = buildMember();
+const stranger = buildMember();
 const channel = (n: number) => snowflake(710_000 + n);
 
 let database: TestDatabase;
@@ -20,8 +21,8 @@ let discord: FakeDiscord;
 beforeAll(async () => {
   database = await createTestDatabase();
   discord = new FakeDiscord({
-    members: [host, other],
-    voiceChannels: [1, 2, 3].map((n) => ({
+    members: [host, other, stranger],
+    voiceChannels: [1, 2, 3, 4, 5].map((n) => ({
       id: channel(n),
       name: `Voice ${n}`,
       parentId: null,
@@ -116,4 +117,30 @@ test("the parent channel and a channel reserved by another event are refused; ad
     renames.length + 1,
   );
   expect(await children(mine)).toEqual([{ channelId: channel(3) }]);
+});
+
+test("an operator the bot has never saved can add a channel, and the row names them", async () => {
+  const mine = await draftOn(channel(4), host.userId, "Dusk Op");
+  discord.data.voice = {};
+
+  const add = () =>
+    run(
+      "event.add-channel",
+      { event: mine, channel: channel(5) },
+      stranger.userId,
+    );
+  const statements = database.db.statements();
+  expect(await add()).toMatchObject({ status: "SUCCEEDED" });
+  expect(database.db.statements() - statements).toBe(15);
+  expect(await add()).toMatchObject({
+    status: "SUCCEEDED",
+    report: { headline: expect.stringContaining("already tracked") },
+  });
+  expect(await children(mine)).toEqual([{ channelId: channel(5) }]);
+  const [row] = await database.db
+    .select({ discordUserId: user.discordUserId })
+    .from(eventChannel)
+    .innerJoin(user, eq(user.id, eventChannel.addedByUserId))
+    .where(eq(eventChannel.channelId, channel(5)));
+  expect(row).toEqual({ discordUserId: stranger.userId });
 });

@@ -7,6 +7,7 @@ import {
 } from "../../actions/steps.ts";
 import {
   checkBadgeRoles,
+  countedTotals,
   planBadges,
   type BadgeRoleIssue,
   type BadgesPlan,
@@ -24,14 +25,17 @@ import {
   NOT_CONFIGURED,
   NOT_IN_SERVER,
   NOTHING_TO_DO,
+  RERUN_AFTER_STOP,
   notManageable,
   reconciled,
 } from "./reconcile-view.ts";
 
-type Reader = Pick<Services, "db" | "discord" | "config">;
+type Reader = Pick<Services, "db" | "discord" | "config" | "divisions">;
 
 export async function readRoleIssues(app: Reader): Promise<BadgeRoleIssue[]> {
-  return checkBadgeRoles(app.config.badges, await app.discord.listRoles());
+  const divisionRoleIds = app.divisions.list().map((d) => d.discordRoleId);
+  const roles = await app.discord.listRoles();
+  return checkBadgeRoles(app.config.badges, roles, divisionRoleIds);
 }
 
 async function checkReady(app: Reader): Promise<void> {
@@ -68,8 +72,13 @@ export async function readMemberPlan(
   return planBadges(app.config.badges, [member], totals, replaced);
 }
 
-const totalsOf = (app: Reader) => (userIds: readonly string[]) =>
-  meritTotals(app.db, userIds);
+const totalsOf = (app: Reader) => async (userIds: readonly string[]) => {
+  const [totals, replaced] = await Promise.all([
+    meritTotals(app.db, userIds),
+    mergedAccounts(app.db, userIds),
+  ]);
+  return countedTotals(totals, replaced);
+};
 
 const plannedItem = z.object({
   key: z.string(),
@@ -137,6 +146,7 @@ export const reconcileAllBadges = defineAction({
   input: z.object({}),
   bulk: true,
   singletonKey: () => "rank-sync",
+  interruptedNote: RERUN_AFTER_STOP,
   async run(ctx) {
     const count = await reconcileBadges(ctx);
     return count === 0 ? NOTHING_TO_DO : reconciled(count);

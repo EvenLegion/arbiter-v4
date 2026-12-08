@@ -139,7 +139,7 @@ test("a send Discord refused releases the claim; an unknown outcome keeps it", a
   discord.failNext("sendMessage", new DiscordError("unavailable"));
   expect(await ping(unknown)).toMatchObject({
     status: "FAILED",
-    report: { headline: expect.stringContaining("could not confirm") },
+    report: { headline: expect.stringContaining("Ping not confirmed") },
   });
   expect(await sentAt(unknown)).not.toBeNull();
 });

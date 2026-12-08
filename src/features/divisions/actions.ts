@@ -7,6 +7,7 @@ import { nicknameStep, settleDivisions } from "../members/actions.ts";
 import { ensureUsers, isMergedAccount } from "../members/store.ts";
 import {
   findDivision,
+  grantsCapability,
   planSelection,
   selectableDivisions,
   type RoleEdit,
@@ -159,10 +160,16 @@ async function changeMembership(
   input: MembershipInput,
 ): Promise<string> {
   const userId = input.member;
-  const division = findDivision(ctx.divisions.list(), input.division);
+  const divisions = ctx.divisions.list();
+  const division = findDivision(divisions, input.division);
   if (division === undefined) {
     throw new UserError(
       "Selected division was not found. Choose a division from autocomplete.",
+    );
+  }
+  if (add && grantsCapability(division, divisions)) {
+    throw new UserError(
+      `**${division.name}** grants staff or event rights, so it cannot be added with this command. Nothing was changed.`,
     );
   }
   const snapshot = await ctx.discord.fetchMember(userId);

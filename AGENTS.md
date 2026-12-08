@@ -6,7 +6,7 @@ Read before your first change:
 
 1. This file and [CODING_STANDARDS.md](CODING_STANDARDS.md).
 2. [GLOSSARY.md](GLOSSARY.md). Use its words in code, tests and messages.
-3. [docs/adr/](docs/adr/): sixteen short decisions. [0001](docs/adr/0001-durable-actions.md) is the core.
+3. [docs/adr/](docs/adr/): short decisions, numbered. [0001](docs/adr/0001-durable-actions.md) is the core.
 4. Your ticket in [docs/plan/tickets.md](docs/plan/tickets.md), and [docs/workflow.md](docs/workflow.md) for how work moves from idea to production.
 
 [docs/research/v3-deficiencies.md](docs/research/v3-deficiencies.md) explains why the design is what it is. It is background, not required reading.

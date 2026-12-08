@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { user } from "../../db/schema/index.ts";
 import {
@@ -6,7 +7,7 @@ import {
 } from "../../db/testing/test-database.ts";
 import type { Member } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
-import { ensureUsers } from "./store.ts";
+import { ensureUsers, mergedAccounts } from "./store.ts";
 
 let database: TestDatabase;
 let bot: TestApp;
@@ -107,4 +108,32 @@ test("ensureUsers for a merged account returns the user it was merged into, in o
       merged: false,
     });
   }
+});
+
+test("mergedAccounts for a batch returns only its replaced accounts, in one statement", async () => {
+  const { db } = bot.app;
+  const [kept] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.discordUserId, member(200).userId));
+  await db.insert(user).values({
+    discordUserId: member(202).userId,
+    discordUsername: "outside",
+    discordNickname: "Outside",
+    discordAvatarUrl: "",
+    mergedIntoUserId: kept?.id,
+    mergedAt: new Date(),
+  });
+  const batch = [member(201).userId, member(200).userId, member(0).userId];
+
+  for (let run = 0; run < 2; run += 1) {
+    const before = db.statements();
+    expect(await mergedAccounts(db, batch)).toEqual(
+      new Set([member(201).userId]),
+    );
+    expect(db.statements() - before).toBe(1);
+  }
+  const before = db.statements();
+  expect(await mergedAccounts(db, [])).toEqual(new Set());
+  expect(db.statements() - before).toBe(0);
 });

@@ -1,6 +1,6 @@
 import type { Clock } from "../clock.ts";
 import type { Db } from "../db/client.ts";
-import { discordReason } from "../discord/replies.ts";
+import { discordKindOf, discordReason } from "../discord/replies.ts";
 import type { Log } from "../log.ts";
 import {
   BACKOFF_MS,
@@ -43,6 +43,7 @@ export type FanOutEnd =
       readonly end: "stopped";
       readonly summary: ItemSummary;
       readonly reason: string;
+      readonly kind?: string;
     }
   | { readonly end: "stopping" }
   | { readonly end: "later"; readonly delayMs: number };
@@ -175,9 +176,7 @@ export async function fanOut<T extends Item>(
       }
       const attempts = prior.attempts + 1;
       const last = attempts >= MAX_ATTEMPTS;
-      const note = last
-        ? failureMessage(classified, run.ref)
-        : errorText(error);
+      const note = last ? failureMessage(classified) : errorText(error);
       set({ ...prior, status: last ? "FAILED" : "PENDING", note, attempts });
       return undefined;
     }
@@ -190,7 +189,7 @@ export async function fanOut<T extends Item>(
     [...states.values()].some((state) => state.status === "DONE"),
   );
   let interrupted: "stopping" | "cancelled" | undefined;
-  let stopped: { reason: string; note: string } | undefined;
+  let stopped: { reason: string; note: string; kind?: string } | undefined;
   let refusal: unknown;
   passes: for (let start = 0; start < queue.length; start += MARK_BATCH) {
     const batch = queue.slice(start, start + MARK_BATCH);
@@ -228,7 +227,7 @@ export async function fanOut<T extends Item>(
           throw refused;
         }
         refusal = refused;
-        stopped = giveUp(classify(refused), run.ref);
+        stopped = giveUp(classify(refused));
         break passes;
       }
       if (transient >= TRANSIENT_FAILURES) {
@@ -238,9 +237,11 @@ export async function fanOut<T extends Item>(
       const state = states.get(item.key);
       const same = streak(state?.status ?? "PENDING", state?.note ?? null);
       if (same !== undefined) {
+        const kind = discordKindOf(same);
         stopped = {
           reason: `The first ${IDENTICAL_FAILURES} failed the same way: ${same}`,
           note: `Not tried: the first ${IDENTICAL_FAILURES} failed the same way.`,
+          ...(kind === undefined ? {} : { kind }),
         };
         release(batch.slice(index + 1));
         break passes;
@@ -272,7 +273,12 @@ export async function fanOut<T extends Item>(
   const summary = summarize(items, states);
   const end: FanOutEnd =
     stopped !== undefined
-      ? { end: "stopped", summary, reason: stopped.reason }
+      ? {
+          end: "stopped",
+          summary,
+          reason: stopped.reason,
+          ...(stopped.kind === undefined ? {} : { kind: stopped.kind }),
+        }
       : interrupted === "cancelled"
         ? { end: "cancelled", summary }
         : { end: "done", summary };
@@ -282,7 +288,8 @@ export async function fanOut<T extends Item>(
   return end;
 }
 
-const giveUp = (classified: Classified, ref: string) => ({
-  reason: failureMessage(classified, ref),
+const giveUp = (classified: Classified) => ({
+  kind: "rate_limited",
+  reason: failureMessage(classified),
   note: "Not tried: Discord kept rate-limiting this action.",
 });

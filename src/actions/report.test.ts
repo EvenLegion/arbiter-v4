@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import {
   buildReport,
+  CAUSES,
   failureMessage,
   INLINE_PROBLEMS,
   MESSAGE_LIMIT,
   PROBLEMS_FILE,
   renderReport,
   toCsv,
+  type Cause,
   type ItemProblem,
 } from "./report.ts";
 
@@ -74,7 +76,7 @@ test("a failed fan-out says nothing was changed only when no item was done or ma
 });
 
 test("a report too long for one message shows whole lines, says how many more, and attaches the CSV", () => {
-  const note = failureMessage({ kind: "transient" }, "A-12345");
+  const note = failureMessage({ kind: "transient" }).repeat(2);
   const long = Array.from({ length: INLINE_PROBLEMS }, (_, n) => ({
     key: String(100_000_000_000_000_000n + BigInt(n)),
     label: `<@${100_000_000_000_000_000n + BigInt(n)}>`,
@@ -111,4 +113,88 @@ test("CSV cells that a spreadsheet could run as formulas are escaped", () => {
     "'=SUM(A1),'+1,'-2,'@cmd,'\tx,\"'\rx\",plain",
     '-3,,"a,""b"""',
   ]);
+});
+
+const outcome = (
+  status: "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED",
+  cause?: Cause,
+) =>
+  renderReport(
+    buildReport({
+      status,
+      headline: "Headline.",
+      steps: {},
+      cause,
+      ref: "A-812",
+    }),
+  ).content?.split("\n");
+
+const REFERENCE =
+  "Reference A-812. Staff can see details with `/staff actions show action:812`.";
+
+test("a reply opens with its outcome and closes with the reference unless it plainly succeeded or was refused", () => {
+  expect(outcome("SUCCEEDED")).toEqual(["Headline."]);
+  expect(outcome("FAILED", "user")).toEqual([
+    "Headline.",
+    "Nothing was changed.",
+  ]);
+  expect(outcome("PARTIAL")).toEqual(["**Partly done.** Headline.", REFERENCE]);
+  const bare = buildReport({
+    status: "PARTIAL",
+    headline: undefined,
+    steps: {},
+  });
+  expect(renderReport(bare).content).toBe("**Partly done.**");
+  expect(outcome("CANCELLED", "cancelled")).toEqual([
+    "**Cancelled.** Headline.",
+    REFERENCE,
+  ]);
+  for (const cause of CAUSES.filter((c) => c !== "user")) {
+    expect(outcome("FAILED", cause)).toEqual([
+      "**Failed.** Headline.",
+      "Nothing was changed.",
+      REFERENCE,
+    ]);
+  }
+});
+
+const attention = (
+  status: "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED",
+  steps: Parameters<typeof buildReport>[0]["steps"] = {},
+  cause?: Cause,
+) => buildReport({ status, headline: "H.", steps, cause }).needsAttention;
+const refused = (kind?: string) => ({
+  dm: { status: "failed" as const, label: "DM", reason: "No.", kind },
+});
+
+test("only a failure, or a partly done action with an unexpected problem, needs attention", () => {
+  expect(attention("SUCCEEDED")).toBe(false);
+  expect(attention("CANCELLED", {}, "cancelled")).toBe(false);
+  expect(attention("FAILED", {}, "user")).toBe(false);
+  expect(attention("FAILED", {}, "gave_up")).toBe(true);
+  expect(attention("FAILED", {}, "bug")).toBe(true);
+  expect(attention("PARTIAL", refused("cannot_dm"))).toBe(false);
+  expect(attention("PARTIAL", refused("unknown_member"))).toBe(false);
+  expect(attention("PARTIAL", refused("permission"))).toBe(true);
+  expect(attention("PARTIAL", refused())).toBe(true);
+  expect(attention("PARTIAL", { x: { status: "unknown", label: "X" } })).toBe(
+    true,
+  );
+  const items = {
+    total: 2,
+    done: 1,
+    failed: 1,
+    warned: 0,
+    skipped: 0,
+    problems: [],
+  };
+  expect(
+    attention("PARTIAL", { x: { status: "done", label: "X", items } }),
+  ).toBe(true);
+});
+
+test("a report stored before outcomes were recorded renders as it did", () => {
+  expect(renderReport({ headline: "Old.", lines: ["X: done."] }).content).toBe(
+    "Old.\nX: done.",
+  );
 });

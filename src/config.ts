@@ -81,6 +81,7 @@ export const envSchema = z
     EVENT_TRACKING_INTERVAL_SECONDS: optional(z.coerce.number().int().min(1)),
     EVENT_FEEDBACK_FORM_URL: optional(z.url()),
     LGN_SALUTE_EMOJI_ID: snowflake,
+    ERROR_CHANNEL_ID: snowflake,
     ...badgeVariables,
     [BADGE_DIVIDER_ENV_NAME]: snowflake,
   })
@@ -118,6 +119,7 @@ export type Config = {
     readonly botRequests: string;
     readonly eventTracking: string;
     readonly eventPing: string;
+    readonly error: string | undefined;
   };
   readonly events: {
     readonly pingRoleId: string;
@@ -181,6 +183,7 @@ export function loadConfig(
       botRequests: id(vars.BOT_REQUESTS_CHANNEL_ID),
       eventTracking: id(vars.EVENT_TRACKING_CHANNEL_ID),
       eventPing: id(vars.EVENT_PING_CHANNEL_ID),
+      error: vars.ERROR_CHANNEL_ID,
     },
     events: {
       pingRoleId: id(vars.EVENT_PING_ROLE_ID),

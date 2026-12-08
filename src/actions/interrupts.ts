@@ -1,10 +1,14 @@
+import type { Cause } from "./report.ts";
+
 export class StepFailed extends Error {
   override readonly name = "StepFailed";
   readonly label: string;
+  readonly reason: Cause;
 
-  constructor(label: string) {
+  constructor(label: string, reason: Cause) {
     super(`Required step "${label}" did not complete`);
     this.label = label;
+    this.reason = reason;
   }
 }
 

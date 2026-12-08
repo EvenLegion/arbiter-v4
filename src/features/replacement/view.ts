@@ -75,15 +75,29 @@ function overlapLines(overlaps: ReplacementOverlaps): string[] {
 const roleNames = (roles: readonly { readonly name: string }[]) =>
   roles.map((role) => `**${role.name}**`).join(", ");
 
-function roleLines(roles: RoleCopy | "old_absent" | "new_absent"): string[] {
-  if (roles === "new_absent") {
+export type RolePlan =
+  RoleCopy | { readonly oldAbsent: RoleCopy } | "new_absent";
+
+const BY_HAND =
+  "Staff and event roles are not copied from an absent account; grant them by hand.";
+
+function roleLines(plan: RolePlan): string[] {
+  if (plan === "new_absent") {
     return ["The new account is not in the server: no roles are copied."];
   }
-  if (roles === "old_absent") {
-    return ["The old account is not in the server: no roles are copied."];
+  const oldAbsent = "oldAbsent" in plan;
+  const roles = oldAbsent ? plan.oldAbsent : plan;
+  if (oldAbsent && roles.copy.length === 0) {
+    return [
+      `The old account is not in the server: no roles are copied. ${BY_HAND}`,
+    ];
   }
   if (roles.copy.length === 0) return ["Roles to copy: none."];
-  const lines = [`Roles to copy: ${roleNames(roles.copy)}.`];
+  const lines = [
+    oldAbsent
+      ? `The old account is not in the server. Roles of its divisions to copy: ${roleNames(roles.copy)}. ${BY_HAND}`
+      : `Roles to copy: ${roleNames(roles.copy)}.`,
+  ];
   if (roles.aboveBot.length > 0) {
     lines.push(
       `Above Arbiter's role, so they cannot be copied: ${roleNames(roles.aboveBot)}.`,
@@ -97,7 +111,7 @@ export function previewView(options: {
   readonly preview: ReplacementPreview;
   readonly blockers: readonly Blocker[];
   readonly totals: { readonly old: number; readonly new: number };
-  readonly roles: RoleCopy | "old_absent" | "new_absent";
+  readonly roles: RolePlan;
 }): Message {
   const { pair, preview, blockers, totals } = options;
   const [old, next] = [pair.oldDiscordUserId, pair.newDiscordUserId];
