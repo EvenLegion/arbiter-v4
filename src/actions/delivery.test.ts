@@ -136,6 +136,7 @@ const requeueAfter = async (options: {
   readonly source?: "command" | "button";
   readonly expiresInMs?: number;
   readonly progress?: boolean;
+  readonly bulk?: boolean;
 }) => {
   const discord = new FakeDiscord();
   const clock = settableClock(TEST_START);
@@ -147,7 +148,7 @@ const requeueAfter = async (options: {
       ...row(options.expiresInMs ?? 900_000),
       source: options.source ?? "command",
     },
-    bulk: true,
+    bulk: options.bulk ?? true,
   });
   if (options.progress === true) await reporter.report(counts);
   const runAt = new Date(TEST_START.getTime() + options.delayMs);
@@ -179,7 +180,7 @@ test("the interim text says where the report will arrive", async () => {
   expect(button.last).toEqual({
     content: [
       ...finished,
-      `The rest will run ${button.at}, and the report will arrive in a new message. (A-7)`,
+      `The rest will run ${button.at}, and this message will show the result. (A-7)`,
     ].join("\n"),
   });
   expect(expiring.last).toEqual({
@@ -196,4 +197,19 @@ test("the interim text says where the report will arrive", async () => {
       `The rest will run ${progress.at}, and this reply will show the report. (A-7)`,
     ].join("\n"),
   });
+});
+
+test("a simple button waiting over 5 s gets one private note; a wait of 5 s gets none", async () => {
+  const long = await requeueAfter({
+    delayMs: 30_000,
+    source: "button",
+    bulk: false,
+  });
+  const short = await requeueAfter({
+    delayMs: REQUEUE_REPLY_MS,
+    source: "button",
+    bulk: false,
+  });
+  expect(long.calls).toBe(1);
+  expect(short.calls).toBe(0);
 });

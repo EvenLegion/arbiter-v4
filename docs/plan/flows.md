@@ -70,8 +70,8 @@ stateDiagram-v2
 
 | State | Moved by | The caller sees |
 |---|---|---|
-| QUEUED (new) | worker claim; fallback poll (5 s for 5 min after start, then 15 min); after a failed claim, a retry at 5 s, 30 s, then every 2 min (D490) | nothing until it starts |
-| QUEUED (retry) | in-memory timer at `runAt`; fallback poll | commands: "Not finished yet. Done so far: … The rest will run in 2 minutes." when the wait is over 5 s. Simple buttons: nothing |
+| QUEUED (new) | worker claim; fallback poll (5 s for 5 min after start, then 15 min); after a failed claim, a retry at 5 s, 30 s, then every 2 min (D490) | after 5 s, if a caller is waiting: "Queued behind another bulk run (A-9). It starts when that one ends. (A-12)" or "Queued. It starts as soon as a slot is free. (A-12)"; one minute before the reply expires, that the result will arrive by DM (D530) |
+| QUEUED (retry) | in-memory timer at `runAt`; fallback poll | commands: "Not finished yet. Done so far: … The rest will run in 2 minutes." when the wait is over 5 s. Simple buttons: the same in a private note, which later waits and the final result edit (D530) |
 | RUNNING | the handler | bulk: "Working on it: 40 of 100 handled. (A-12)" every 15 s. Others: nothing until the end |
 | SUCCEEDED | terminal | the handler's headline, or "Done." Simple buttons: nothing (the message they sit on changes) |
 | PARTIAL | terminal | the headline, then "X: done." / "Y: not done. reason" lines |

@@ -8,6 +8,12 @@ import {
   mayHaveCommitted,
   UserError,
 } from "./errors.ts";
+import {
+  EXPIRY_NOTICE_MS,
+  expiryText,
+  QUEUED_NOTICE_MS,
+  queuedText,
+} from "./delivery.ts";
 import { execute } from "./execute.ts";
 import { Slots } from "./slots.ts";
 import type { ActionDefinition, Services } from "./steps.ts";
@@ -18,6 +24,7 @@ import {
   insertAction,
   LEASE_MS,
   nextRunAt,
+  queuedState,
   renewLeases,
   type ActionRow,
   type NewAction,
@@ -60,6 +67,12 @@ const inputOf: (ix: Parameters<RecordAction>[0]) => unknown = (ix) => {
 };
 
 const NEXT_LOOKUP_RETRY_MS = 30_000;
+
+const NOTICED: ReadonlySet<ActionRow["source"]> = new Set([
+  "command",
+  "modal",
+  "button",
+]);
 
 export const CLAIM_RETRY_MS = [5_000, 30_000, 120_000] as const;
 
@@ -108,6 +121,8 @@ export function createActions(
   let renewing = false;
   let armedFor: number | undefined;
   const timers = new Set<NodeJS.Timeout>();
+  const notes = new Map<number, string>();
+  const waiting = new Set<number>();
   let startedAt = clock.now().getTime();
 
   const now = () => clock.now();
@@ -127,14 +142,17 @@ export function createActions(
       definition,
       workerId,
       stopping: () => stopping || expiring.has(row.id),
+      notes,
       queuedAgain: () => {
         if (stopping) handedBack += 1;
       },
       committed: () => hooks.committed?.(row.kind),
     };
+    waiting.delete(row.id);
     const done = execute(execution, row)
       .then((runAt) => {
-        if (runAt !== undefined) at(runAt.getTime());
+        if (runAt === undefined) notes.delete(row.id);
+        else at(runAt.getTime());
       })
       .catch((error: unknown) => {
         log.error(
@@ -285,6 +303,58 @@ export function createActions(
     timers.add(handle);
   }
 
+  function watchQueued(row: ActionRow): void {
+    const expiresAt = row.replyExpiresAt?.getTime();
+    if (row.replyToken === null || expiresAt === undefined) return;
+    if (!NOTICED.has(row.source)) return;
+    waiting.add(row.id);
+    const bulk = definitionOf(row.kind).bulk;
+    const tell = (content: (holder: number | null) => string) => () =>
+      waiting.has(row.id)
+        ? noticeQueued(row, bulk, content).catch((error: unknown) => {
+            log.warn(
+              { err: error, ref: `A-${row.id}` },
+              "Queued notice not shown",
+            );
+          })
+        : Promise.resolve();
+    later(
+      QUEUED_NOTICE_MS,
+      () => void tell((holder) => queuedText(`A-${row.id}`, holder))(),
+    );
+    later(expiresAt - EXPIRY_NOTICE_MS - now().getTime(), () => {
+      void tell(() => expiryText(`A-${row.id}`, "Still queued."))().finally(
+        () => {
+          waiting.delete(row.id);
+        },
+      );
+    });
+  }
+
+  async function noticeQueued(
+    row: ActionRow,
+    bulk: boolean,
+    content: (holder: number | null) => string,
+  ): Promise<void> {
+    const state = await queuedState(db, row.id, bulk ? bulkKinds : []);
+    if (state?.status !== "QUEUED" || !waiting.has(row.id)) return;
+    const message = { content: content(state.holder) };
+    const token = row.replyToken ?? "";
+    if (row.source !== "button") {
+      await services.discord.editReply(token, message);
+      return;
+    }
+    const noted = notes.get(row.id);
+    if (noted !== undefined) {
+      await services.discord.editFollowUp(token, noted, message);
+      return;
+    }
+    const sent = await services.discord.followUp(token, message, {
+      ephemeral: true,
+    });
+    notes.set(row.id, sent.messageId);
+  }
+
   function at(time: number): void {
     later(time - now().getTime(), () => {
       if (now().getTime() < time) at(time);
@@ -388,6 +458,7 @@ export function createActions(
     if (row?.status === "QUEUED") {
       maybeQueued = true;
       wake();
+      if (inserted) watchQueued(row);
     }
     if (!inserted && row?.status === "RUNNING") {
       at((row.leaseUntil ?? now()).getTime() + 1_000);

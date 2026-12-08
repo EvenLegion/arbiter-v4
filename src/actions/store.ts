@@ -10,7 +10,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { union } from "drizzle-orm/pg-core";
+import { alias, union } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client.ts";
 import { action } from "../db/schema/index.ts";
 import { assertTransition, TERMINAL, type ActionStatus } from "./machine.ts";
@@ -303,5 +303,32 @@ export async function findByDedupeKey(
     .select()
     .from(action)
     .where(eq(action.dedupeKey, dedupeKey));
+  return row;
+}
+
+export async function queuedState(
+  db: Db,
+  id: number,
+  bulkKinds: readonly string[],
+): Promise<{ status: ActionStatus; holder: number | null } | undefined> {
+  const other = alias(action, "holder");
+  const holder =
+    bulkKinds.length === 0
+      ? sql<null>`null`
+      : sql<number | null>`(${db
+          .select({ id: other.id })
+          .from(other)
+          .where(
+            and(
+              eq(other.status, "RUNNING"),
+              inArray(other.kind, [...bulkKinds]),
+            ),
+          )
+          .orderBy(other.startedAt)
+          .limit(1)})`;
+  const [row] = await db
+    .select({ status: action.status, holder })
+    .from(action)
+    .where(eq(action.id, id));
   return row;
 }
