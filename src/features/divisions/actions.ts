@@ -79,6 +79,18 @@ async function editRoles(
   }
 }
 
+const plannedSelection = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("none") }),
+  z.object({ kind: z.literal("already"), name: z.string() }),
+  z.object({
+    kind: z.enum(["joined", "left"]),
+    name: z.string(),
+    edits: z
+      .array(z.object({ edit: z.enum(["add", "remove"]), roleId: z.string() }))
+      .readonly(),
+  }),
+]);
+
 export const selectDivision = defineAction({
   kind: "division.select",
   input: z.object({ args: z.tuple([z.string().max(32)]) }),
@@ -92,13 +104,17 @@ export const selectDivision = defineAction({
         "Could not find you in the server. Nothing was changed.",
       );
     }
-    const plan = planSelection(ctx.divisions.list(), member.roleIds, target);
-    if (plan.kind === "refused") {
+    const fresh = planSelection(ctx.divisions.list(), member.roleIds, target);
+    if (fresh.kind === "refused") {
       const role = legionnaireRole(ctx);
       const who = role === null ? "Legionnaires" : `<@&${role}> members`;
       throw new UserError(`Only ${who} can select a division.`);
     }
-    if (plan.kind === "unknown") throw new UserError(NO_LONGER_ACTIVE);
+    if (fresh.kind === "unknown") throw new UserError(NO_LONGER_ACTIVE);
+    const plan = await ctx.commit("plan", async () => fresh, {
+      label: "Selection",
+      result: plannedSelection,
+    });
     if (plan.kind === "none") {
       return "You are not currently a member of any division.";
     }
