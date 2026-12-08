@@ -55,7 +55,7 @@ export function memberSynced(
 }
 
 export function syncFinished(counts: SyncCounts): string {
-  const parts = [`${counts.change} to change`];
+  const parts = [`${counts.change} nickname change(s) planned`];
   if (counts.failed > 0) parts.push(`${counts.failed} too long`);
   if (counts.missing > 0) parts.push(`${counts.missing} not in the server`);
   if (counts.skipped_staff > 0)

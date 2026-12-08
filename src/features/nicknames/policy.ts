@@ -226,3 +226,18 @@ export function countSync(rows: readonly SyncRow[]): SyncCounts {
   for (const row of rows) counts[row.action] += 1;
   return counts;
 }
+
+export function staleNicknames(
+  users: readonly SyncUser[],
+  written: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const stale = new Map<string, string>();
+  for (const user of users) {
+    const nickname = composeNickname(user.baseNickname, user.divisions);
+    const fits = nickname.length <= NICKNAME_MAX_LENGTH;
+    if (!user.replaced && fits && nickname !== written.get(user.userId)) {
+      stale.set(user.userId, nickname);
+    }
+  }
+  return stale;
+}

@@ -6,16 +6,16 @@ import {
   type Services,
 } from "../../actions/steps.ts";
 import { DiscordError, type Member } from "../../discord/port.ts";
-import { nicknameStep, settleDivisions } from "../members/actions.ts";
+import { nicknameStep, profile, settleDivisions } from "../members/actions.ts";
 import { isMergedAccount, saveBaseNickname } from "../members/store.ts";
 import {
   buildNickname,
-  composeNickname,
   countSync,
   NICKNAME_MAX_LENGTH,
   NicknameTooLong,
   needsApply,
   planSync,
+  staleNicknames,
   SYNC_ACTIONS,
   type SyncMember,
   type SyncRow,
@@ -64,14 +64,23 @@ export const setNickname = defineAction({
     name: z.string().trim().min(1).max(NICKNAME_MAX_LENGTH),
   }),
   async run(ctx, { member: userId, name }) {
-    const member = await ctx.discord.fetchMember(userId);
-    if (member === null || member.isBot) throw new UserError(NOT_IN_SERVER);
-    const held = new Set(member.roleIds);
-    buildNickname(
-      name,
-      ctx.divisions
-        .list()
-        .filter((d) => d.discordRoleId !== null && held.has(d.discordRoleId)),
+    const member = await ctx.step(
+      "member",
+      async () => {
+        const read = await ctx.discord.fetchMember(userId);
+        if (read === null || read.isBot) throw new UserError(NOT_IN_SERVER);
+        const held = new Set(read.roleIds);
+        buildNickname(
+          name,
+          ctx.divisions
+            .list()
+            .filter(
+              (d) => d.discordRoleId !== null && held.has(d.discordRoleId),
+            ),
+        );
+        return read;
+      },
+      { label: "Member read", result: profile },
     );
     await ctx.commit(
       "save",
@@ -153,14 +162,7 @@ async function confirmNicknames(
   let written = new Map(items.map((item) => [item.key, item.nickname]));
   for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
     const users = await syncUsers(ctx.db, [...written.keys()]);
-    const stale = new Map<string, string>();
-    for (const user of users) {
-      const nickname = composeNickname(user.baseNickname, user.divisions);
-      const fits = nickname.length <= NICKNAME_MAX_LENGTH;
-      if (!user.replaced && fits && nickname !== written.get(user.userId)) {
-        stale.set(user.userId, nickname);
-      }
-    }
+    const stale = staleNicknames(users, written);
     if (stale.size === 0) return;
     for (const [userId, nickname] of stale) {
       await ctx.discord.setNickname(userId, nickname, SYNC_REASON);
@@ -208,7 +210,7 @@ export const syncNicknames = defineAction({
       const failed = new Set(summary.problems.map((problem) => problem.key));
       const written = plan.items.filter((item) => !failed.has(item.key));
       await ctx.step("confirm", () => confirmNicknames(ctx, written), {
-        label: "Confirm",
+        label: "Confirm (if not done, run the sync again)",
         required: false,
       });
     }

@@ -7,6 +7,7 @@ import {
   needsApply,
   planNickname,
   planSync,
+  staleNicknames,
   type NicknameSubject,
   type PrefixDivision,
   type SyncMember,
@@ -198,4 +199,21 @@ test("planSync leaves replaced accounts, bots and the server owner alone", () =>
     "skipped_owner",
   ]);
   expect(rows.filter(needsApply)).toEqual([]);
+});
+
+test("staleNicknames keeps only written members whose computed nickname moved since, if it fits and they are not replaced", () => {
+  const long = "X".repeat(NICKNAME_MAX_LENGTH);
+  const users = [
+    stored("1"),
+    stored("2", { divisions: [] }),
+    stored("3", { divisions: [], replaced: true }),
+    stored("4", { baseNickname: long }),
+  ];
+  const written = new Map([
+    ["1", "LGN | Name1"],
+    ["2", "LGN | Name2"],
+    ["3", "LGN | Name3"],
+    ["4", "Name4"],
+  ]);
+  expect([...staleNicknames(users, written)]).toEqual([["2", "Name2"]]);
 });
