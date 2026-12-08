@@ -26,5 +26,5 @@ export function prTitleProblem(
 ): string | undefined {
   if (branch === VERSION_BRANCH) return undefined;
   if (KEYED.test(title) || KEYLESS.test(title)) return undefined;
-  return `"${title}" is not a Conventional Commit title, such as "feat(merits): add /staff merits give (AV4-14)". ${KEYED_TYPES.join(", ")} need the ticket key; ${KEYLESS_TYPES.join(", ")} may leave it out.`;
+  return `"${title}" is not a Conventional Commit title, such as "feat(merits): add /staff merits give (AV4-14)". ${KEYED_TYPES.join(", ")} need the ticket key (AV4-n or STE-n); ${KEYLESS_TYPES.join(", ")} may leave it out.`;
 }

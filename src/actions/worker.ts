@@ -269,7 +269,8 @@ export function createActions(
         definitionOf(ref.kind).validate(input);
       } catch (error) {
         if (!(error instanceof z.ZodError)) throw error;
-        if (ix.type === "command") throw invalidInput(error);
+        const typed = error.issues[0]?.path[0] === "fields";
+        if (ix.type === "command" || typed) throw invalidInput(error);
         log.warn({ err: error, kind: ref.kind }, "Control input refused");
         throw new UserError(NO_LONGER_ACTIVE);
       }
