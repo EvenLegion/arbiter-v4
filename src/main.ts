@@ -10,6 +10,7 @@ import { FakeDiscord } from "./discord/fake.ts";
 import { connectDiscord } from "./discord/live/client.ts";
 import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
 import { guildCommands } from "./discord/routes.ts";
+import { PRUNE_EVERY_MS, submitPrune } from "./features/admin/actions.ts";
 import { routes } from "./features/index.ts";
 import { createLog } from "./log.ts";
 
@@ -63,6 +64,8 @@ const stopIngress =
   }) ?? (() => undefined);
 
 bot.app.actions.start();
+void submitPrune(bot.app);
+const prune = setInterval(() => void submitPrune(bot.app), PRUNE_EVERY_MS);
 writeFileSync(READY_FILE, `${process.pid}\n`);
 log.info(
   {
@@ -81,6 +84,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   notReady();
   log.info({ signal }, "Stopping: ingress off");
   bot.stop();
+  clearInterval(prune);
   await bot.app.actions.stop();
   await live?.destroy();
   await db.close();

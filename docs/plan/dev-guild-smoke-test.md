@@ -73,7 +73,9 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] Take Create Public Threads from the bot, run `/ticket name_change`: the report says the request was saved and the review thread was not. Give it back and run the command again: the thread opens for the saved request.
 - [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run for the same pair moves nothing and copies only roles that are still missing. A run naming a different new account is refused as already merged.
 - [ ] `/dev members sync` and `/dev nickname transform`: preview, then apply. Confirm in the Discord client that `/dev` commands are present here.
-- [ ] `/staff actions list`, `show` and `cancel` work on the runs above.
+- [ ] `/staff actions list`, `show` and `cancel` work on the runs above. `list status:FAILED` shows only failed actions, and no line pings the caller it mentions. `show` gives the item counts, the last error and "Report: an edit of the caller's reply was attempted."; on a run with more than 20 failures it lists 20 and attaches `problems.csv` with every one.
+- [ ] `/staff actions cancel action:n` on a running bulk run: it stops within about 15 s, its reply ends with "Cancelled with `/staff actions cancel`." and counts the skipped members. On a queued action it ends without starting. On an ended one it is refused.
+- [ ] After a restart, `/staff actions list` shows one `admin.prune` for the day, even with two instances running.
 - [ ] Start a bulk run, then start it again while it runs: the second is refused with "Already running as A-n, started by @you …". Once the first has ended, a new run is accepted.
 - [ ] A bulk run started by a command edits its reply with "Working on it: n of N handled" about every 15 s, and only when the count moved.
 
