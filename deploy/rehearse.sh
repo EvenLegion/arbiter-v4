@@ -12,6 +12,7 @@ work="$(mktemp -d)"
 failures=0
 made_network=0
 made_postgres=0
+registered=none
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 pass() { printf 'PASS: %s\n' "$*"; }
@@ -45,6 +46,23 @@ expect_serving() {
     pass "only $image:$want is running, and it is healthy"
   else
     miss "expected only $image:$want running and healthy"
+  fi
+}
+
+deploy() {
+  local status=0 line
+  "$work/deploy.sh" "$@" 2>&1 | tee "$work/deploy.out" || status=$?
+  line="$(sed -n 's/.*Registered the commands of \(.*\)$/\1/p' "$work/deploy.out" | tail -n 1)"
+  [[ -z "$line" ]] || registered="$line"
+  return "$status"
+}
+
+expect_registered() {
+  printf 'Registered command set: %s\n' "$registered"
+  if [[ "$registered" == "$1" ]]; then
+    pass "the registered command set is $1's"
+  else
+    miss "expected the command set of $1 to be registered"
   fi
 }
 
@@ -83,28 +101,33 @@ ENV
 export ARBITER_IMAGE="$image" ARBITER_PROJECT="$name"
 
 say "1. First start: 1.0.0"
-if "$work/deploy.sh" 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.0 failed"; fi
+if deploy 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.0 failed"; fi
 expect_serving 1.0.0
+expect_registered 1.0.0
 
 say "2. Dry run of the upgrade to 1.0.1"
-if "$work/deploy.sh" --dry-run 1.0.1; then pass "dry run exited 0"; else miss "dry run failed"; fi
+if deploy --dry-run 1.0.1; then pass "dry run exited 0"; else miss "dry run failed"; fi
 expect_serving 1.0.0
+expect_registered 1.0.0
 
 say "3. Upgrade: 1.0.0 to 1.0.1"
-if "$work/deploy.sh" 1.0.1; then pass "deploy.sh 1.0.1 exited 0"; else miss "deploy.sh 1.0.1 failed"; fi
+if deploy 1.0.1; then pass "deploy.sh 1.0.1 exited 0"; else miss "deploy.sh 1.0.1 failed"; fi
 expect_serving 1.0.1
+expect_registered 1.0.1
 
 say "4. Upgrade to 1.0.2, an image that never becomes healthy (timeout shortened to 20 s)"
-if ARBITER_HEALTH_TIMEOUT=20 "$work/deploy.sh" 1.0.2; then
+if ARBITER_HEALTH_TIMEOUT=20 deploy 1.0.2; then
   miss "deploy.sh 1.0.2 exited 0"
 else
   pass "deploy.sh 1.0.2 exited $?"
 fi
 expect_serving 1.0.1
+expect_registered 1.0.1
 
 say "5. Rollback: 1.0.0"
-if "$work/deploy.sh" 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.0 failed"; fi
+if deploy 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.0 failed"; fi
 expect_serving 1.0.0
+expect_registered 1.0.0
 
 if ((failures > 0)); then
   say "Rehearsal FAILED: $failures check(s)"

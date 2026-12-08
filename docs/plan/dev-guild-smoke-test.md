@@ -105,6 +105,8 @@ These are the reason v4 exists. Do not skip them.
 - [ ] **Restart during an active event.** Stop the bot for three minutes mid-event and start it. Tracking resumes on its own; after **End**, nobody is credited for the gap and the review shows tracked time about three minutes short.
 - [ ] **Upgrade during an active event.** With the bot running in Docker, run `deploy/deploy.sh` against the local Docker host with a newer image while an event is active and while clicking a review button every few seconds. No click fails or is handled twice, no tick is lost, a bulk run started before the upgrade finishes after it, and only one container is left.
 - [ ] **One acknowledgement per interaction.** During the upgrade drill, while both containers log "ingress on", run `/rank` and press a review button a few times each. Every interaction gets exactly one answer, none shows "This interaction failed", and `/staff actions list` shows one action per press. This is the only check of that row of ADR 0015.
+- [ ] **Failed upgrade keeps the old commands.** During the upgrade drill, deploy an image that adds a command and never becomes healthy (or stop the deploy before the old container stops). Typing `/` in the guild lists the old commands only, and each of them still works.
+- [ ] **Commands follow the upgrade.** After a successful upgrade drill, `deploy.sh` logs "Registered the commands of <version>" after the old slot stops, and `/` lists the new version's commands.
 - [ ] **Rate limits.** Run a bulk action over 50 or more members while another account uses `/rank` repeatedly. `/rank` answers at once throughout. The log shows no 429 from an interactive call and no "invalid request" warning.
 - [ ] **Member read limit.** During the bulk run above, record the rate limit Discord reports for `GET /guilds/{guild}/members/{user}` (the `X-RateLimit-Limit` and reset headers on a `fetchMember`), and note it in AV4-42 before finalization relies on `fetchMember` to confirm badges.
 - [ ] **Channel rename limit.** Rename the same voice channel three times in ten minutes through `/event add-channel` or setup and cancel. The third rename is delayed, the rest of the action completes at once, the reply lists the finished steps and when the rename will run, and the rename lands later with the report replacing that reply.
@@ -149,8 +151,8 @@ Every method of the live adapter must be exercised by at least one line above. T
 
 ### Live boot
 
-- [ ] `./dev` logs "Discord gateway ready" with the member count, "Guild commands registered" and "Ready: ingress on"; `$TMPDIR/arbiter-ready` exists.
-- [ ] With `DEV_GUILD_ID` unset, `/dev` is gone from the guild after a restart; set again, it is back.
+- [ ] `./dev` logs "Guild commands registered" before the bot starts, then "Discord gateway ready" with the member count and "Ready: ingress on"; `$TMPDIR/arbiter-ready` exists.
+- [ ] With `DEV_GUILD_ID` unset, `/dev` is gone from the guild after `./dev` is run again; set again, it is back.
 - [ ] Ctrl-C (SIGINT) or `kill` (SIGTERM) logs "Stopping: ingress off" then "Stopped", removes the readiness file and exits 0.
 - [ ] Revoke Manage Roles and run a bulk role action: 31 refusals in a minute log the invalid-request warning once and pause background calls.
 
