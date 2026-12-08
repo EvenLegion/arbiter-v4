@@ -57,6 +57,7 @@ export interface Execution {
   readonly definition: ActionDefinition;
   readonly workerId: string;
   readonly stopping: () => boolean;
+  readonly queuedAgain?: () => void;
   readonly followUpId?: () => string | undefined;
   readonly requeued?: (
     steps: Steps,
@@ -151,7 +152,7 @@ async function finish(
 }
 
 async function requeue(
-  { services, workerId, requeued }: Execution,
+  { services, workerId, requeued, queuedAgain }: Execution,
   row: ActionRow,
   progress: Progress,
   set: { attempts: number; runAt: Date; lastError: string | null },
@@ -164,7 +165,9 @@ async function requeue(
     fence: { workerId, attempts: row.attempts },
     set: { ...set, ...written(progress), workerId: null, leaseUntil: null },
   });
-  if (queued) await requeued?.(progress.report, set.runAt, delayMs);
+  if (!queued) return set.runAt;
+  queuedAgain?.();
+  await requeued?.(progress.report, set.runAt, delayMs);
   return set.runAt;
 }
 

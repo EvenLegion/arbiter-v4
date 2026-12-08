@@ -36,6 +36,7 @@ export interface IncidentStatus {
 
 export interface Incidents {
   report(incident: Incident): void;
+  flushNow(incident: Incident, timeoutMs: number): Promise<void>;
   status(): IncidentStatus;
   stop(): void;
 }
@@ -358,6 +359,36 @@ export function createIncidents(options: {
       }
       watch(incident);
       enqueue(incident);
+    },
+    async flushNow(incident, timeoutMs) {
+      if (channelId === undefined) return;
+      remember(incident.title);
+      const queued = {
+        incident,
+        nonce: nonceFor(incident, now()),
+        represents: 1,
+      };
+      const sent = send(queued).then(
+        () => "sent" as const,
+        (error: unknown) => {
+          failed(error, incident);
+          return "failed" as const;
+        },
+      );
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<"late">((resolve) => {
+        timer = setTimeout(() => {
+          resolve("late");
+        }, timeoutMs);
+      });
+      const result = await Promise.race([sent, late]);
+      clearTimeout(timer);
+      if (result === "late") {
+        log.warn(
+          { key: incident.key, title: incident.title, timeoutMs },
+          "Incident not confirmed before exiting",
+        );
+      }
     },
     status() {
       const since = Math.floor(now() / 60_000) - INCIDENT_LIMITS.historyMinutes;

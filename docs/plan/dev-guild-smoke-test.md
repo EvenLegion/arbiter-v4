@@ -170,6 +170,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 - [ ] `./dev` logs "Guild commands registered" before the bot starts, then "Discord gateway ready" with the member count and "Ready: ingress on"; `$TMPDIR/arbiter-ready` exists.
 - [ ] With `DEV_GUILD_ID` unset, `/dev` is gone from the guild after `./dev` is run again; set again, it is back.
 - [ ] Ctrl-C (SIGINT) or `kill` (SIGTERM) logs "Stopping: ingress off" then "Stopped", removes the readiness file and exits 0.
+- [ ] With `ERROR_CHANNEL_ID` set to a dev channel: a start posts one grey "Arbiter <version> is ready."; Ctrl-C posts "Arbiter <version> is stopping. Handed back n actions." before "Stopped". Restart the same version within five minutes: no second ready line. Unset, neither is posted. (A crash line has no trigger from Discord; its 3 s limit has a unit test.)
 - [ ] Revoke Manage Roles and run a bulk role action: 31 refusals in a minute log the invalid-request warning once and pause background calls.
 
 ## Sign-off

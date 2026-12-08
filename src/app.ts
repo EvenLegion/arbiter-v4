@@ -47,7 +47,10 @@ export interface Bot {
 
 export async function createApp(
   parts: Omit<App, "divisions" | "incidents" | "actions">,
-  options: { readonly actions?: readonly ActionDefinition[] } = {},
+  options: {
+    readonly actions?: readonly ActionDefinition[];
+    readonly incidents?: Incidents;
+  } = {},
 ): Promise<Bot> {
   const divisions = createDivisionCache(parts.db, parts.clock);
   await divisions.load();
@@ -63,12 +66,14 @@ export async function createApp(
   }
   const echoes = createEchoFilter(parts.clock);
   const discord = echoes.watch(parts.discord);
-  const incidents = createIncidents({
-    discord: parts.discord.as("interactive"),
-    clock: parts.clock,
-    log: parts.log,
-    channelId: parts.config.channels.error,
-  });
+  const incidents =
+    options.incidents ??
+    createIncidents({
+      discord: parts.discord.as("interactive"),
+      clock: parts.clock,
+      log: parts.log,
+      channelId: parts.config.channels.error,
+    });
   const services = { ...parts, discord, divisions, incidents };
   const tracker = createTracker(services);
   const actions = createActions(services, options.actions ?? definitions, {

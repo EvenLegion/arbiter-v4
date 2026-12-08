@@ -266,7 +266,7 @@ test("stop() returns running actions to QUEUED with no attempt counted", async (
 
   const stopped = bot.app.actions.stop();
   release.resolve();
-  await stopped;
+  expect(await stopped).toBe(1);
 
   expect(await load(row!.id)).toMatchObject({
     status: "QUEUED",
