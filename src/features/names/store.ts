@@ -1,0 +1,272 @@
+import { aliasedTable, and, eq } from "drizzle-orm";
+import { UserError } from "../../actions/errors.ts";
+import type { Db } from "../../db/client.ts";
+import {
+  division,
+  divisionMembership,
+  nameChangeRequest,
+  user,
+} from "../../db/schema/index.ts";
+import { ensureUsers, type Profile } from "../members/store.ts";
+import type { PrefixDivision } from "../nicknames/policy.ts";
+import { fitsNickname } from "./policy.ts";
+
+export type Tx = Pick<Db, "select" | "insert" | "update">;
+
+export type NameRequestStatus =
+  (typeof nameChangeRequest.$inferSelect)["status"];
+
+export interface NameRequest {
+  readonly id: number;
+  readonly requesterDiscordUserId: string;
+  readonly currentName: string;
+  readonly requestedName: string;
+  readonly reason: string;
+  readonly status: NameRequestStatus;
+  readonly reviewThreadId: string | null;
+}
+
+export const ALREADY_REVIEWED = "This request has already been reviewed.";
+
+export const TOO_LONG_TO_REQUEST =
+  "Requested name is too long once any division prefix is added. Please submit a shorter name that fits Discord nickname limits.";
+
+export const TOO_LONG_TO_APPROVE =
+  "Cannot approve this request because the resulting nickname, including any division prefix, would exceed Discord limits. Ask the requester for a shorter name.";
+
+export const TOO_LONG_TO_EDIT =
+  "Edited requested name is too long once any division prefix is added. Please choose a shorter name.";
+
+export const alreadyPending = (threadId: string) =>
+  `You already have a pending name change request: <#${threadId}>. Wait for staff to review it.`;
+
+const requester = aliasedTable(user, "requester");
+
+const requestColumns = {
+  id: nameChangeRequest.id,
+  requesterUserId: nameChangeRequest.requesterUserId,
+  requesterDiscordUserId: requester.discordUserId,
+  currentName: nameChangeRequest.currentName,
+  requestedName: nameChangeRequest.requestedName,
+  reason: nameChangeRequest.reason,
+  status: nameChangeRequest.status,
+  reviewThreadId: nameChangeRequest.reviewThreadId,
+};
+
+const divisionColumns = {
+  code: division.code,
+  kind: division.kind,
+  displayNamePrefix: division.displayNamePrefix,
+};
+
+type DivisionRow = {
+  readonly code: string | null;
+  readonly kind: PrefixDivision["kind"] | null;
+  readonly displayNamePrefix: string | null;
+};
+
+function divisionsOf(rows: readonly DivisionRow[]): PrefixDivision[] {
+  const byCode = new Map<string, PrefixDivision>();
+  for (const { code, kind, displayNamePrefix } of rows) {
+    if (code !== null && kind !== null) {
+      byCode.set(code, { code, kind, displayNamePrefix });
+    }
+  }
+  return [...byCode.values()];
+}
+
+export async function createNameRequest(
+  tx: Tx,
+  input: {
+    readonly member: Profile;
+    readonly requestedName: string;
+    readonly reason: string;
+  },
+): Promise<{ readonly request: NameRequest; readonly resumed: boolean }> {
+  const [ensured] = await ensureUsers(tx, [input.member]);
+  if (ensured === undefined) throw new Error("ensureUsers returned no user");
+  const rows = await tx
+    .select({
+      discordNickname: user.discordNickname,
+      discordUsername: user.discordUsername,
+      pending: {
+        id: nameChangeRequest.id,
+        currentName: nameChangeRequest.currentName,
+        requestedName: nameChangeRequest.requestedName,
+        reason: nameChangeRequest.reason,
+        reviewThreadId: nameChangeRequest.reviewThreadId,
+      },
+      ...divisionColumns,
+    })
+    .from(user)
+    .leftJoin(
+      nameChangeRequest,
+      and(
+        eq(nameChangeRequest.requesterUserId, user.id),
+        eq(nameChangeRequest.status, "PENDING"),
+      ),
+    )
+    .leftJoin(divisionMembership, eq(divisionMembership.userId, user.id))
+    .leftJoin(division, eq(division.id, divisionMembership.divisionId))
+    .where(eq(user.id, ensured.id))
+    .orderBy(nameChangeRequest.reviewThreadId, nameChangeRequest.id)
+    .for("update", { of: user });
+  const [first] = rows;
+  if (first === undefined) throw new Error(`User ${ensured.id} vanished`);
+  const { pending } = first;
+  if (pending !== null) {
+    if (pending.reviewThreadId !== null) {
+      throw new UserError(alreadyPending(pending.reviewThreadId));
+    }
+    const unfinished: NameRequest = {
+      ...pending,
+      requesterDiscordUserId: input.member.userId,
+      status: "PENDING",
+    };
+    return { request: unfinished, resumed: true };
+  }
+  if (!fitsNickname(input.requestedName, divisionsOf(rows))) {
+    throw new UserError(TOO_LONG_TO_REQUEST);
+  }
+  const currentName = first.discordNickname || first.discordUsername;
+  const [created] = await tx
+    .insert(nameChangeRequest)
+    .values({
+      requesterUserId: ensured.id,
+      currentName,
+      requestedName: input.requestedName,
+      reason: input.reason,
+    })
+    .returning({ id: nameChangeRequest.id });
+  if (created === undefined) throw new Error("The request was not inserted");
+  const request: NameRequest = {
+    id: created.id,
+    requesterDiscordUserId: input.member.userId,
+    currentName,
+    requestedName: input.requestedName,
+    reason: input.reason,
+    status: "PENDING",
+    reviewThreadId: null,
+  };
+  return { request, resumed: false };
+}
+
+async function lockPending(tx: Tx, requestId: number) {
+  const rows = await tx
+    .select({ ...requestColumns, ...divisionColumns })
+    .from(nameChangeRequest)
+    .innerJoin(requester, eq(requester.id, nameChangeRequest.requesterUserId))
+    .leftJoin(divisionMembership, eq(divisionMembership.userId, requester.id))
+    .leftJoin(division, eq(division.id, divisionMembership.divisionId))
+    .where(eq(nameChangeRequest.id, requestId))
+    .for("update", { of: nameChangeRequest });
+  const [first] = rows;
+  if (first === undefined) {
+    throw new UserError(`Name change request #${requestId} was not found.`);
+  }
+  if (first.status !== "PENDING") throw new UserError(ALREADY_REVIEWED);
+  const request: Row = {
+    ...toRequest(first),
+    requesterUserId: first.requesterUserId,
+  };
+  return { request, divisions: divisionsOf(rows) };
+}
+
+type Row = NameRequest & { readonly requesterUserId: string };
+
+const toRequest = (row: Row): NameRequest => ({
+  id: row.id,
+  requesterDiscordUserId: row.requesterDiscordUserId,
+  currentName: row.currentName,
+  requestedName: row.requestedName,
+  reason: row.reason,
+  status: row.status,
+  reviewThreadId: row.reviewThreadId,
+});
+
+export type Decision = "approve" | "deny";
+
+export async function reviewNameRequest(
+  tx: Tx,
+  input: {
+    readonly requestId: number;
+    readonly reviewer: Profile;
+    readonly decision: Decision;
+    readonly now: Date;
+  },
+): Promise<NameRequest> {
+  const [reviewer] = await ensureUsers(tx, [input.reviewer]);
+  if (reviewer === undefined) throw new Error("ensureUsers returned no user");
+  const { request, divisions } = await lockPending(tx, input.requestId);
+  const approve = input.decision === "approve";
+  if (approve && !fitsNickname(request.requestedName, divisions)) {
+    throw new UserError(TOO_LONG_TO_APPROVE);
+  }
+  const status = approve ? "APPROVED" : "DENIED";
+  await tx
+    .update(nameChangeRequest)
+    .set({
+      status,
+      reviewerUserId: reviewer.id,
+      reviewedAt: input.now,
+      updatedAt: input.now,
+    })
+    .where(
+      and(
+        eq(nameChangeRequest.id, request.id),
+        eq(nameChangeRequest.status, "PENDING"),
+      ),
+    );
+  if (approve) {
+    await tx
+      .update(user)
+      .set({ discordNickname: request.requestedName, updatedAt: input.now })
+      .where(eq(user.id, request.requesterUserId));
+  }
+  return { ...toRequest(request), status };
+}
+
+export async function editNameRequest(
+  tx: Tx,
+  input: {
+    readonly requestId: number;
+    readonly requestedName: string;
+    readonly now: Date;
+  },
+): Promise<{ readonly request: NameRequest; readonly previousName: string }> {
+  const { request, divisions } = await lockPending(tx, input.requestId);
+  if (!fitsNickname(input.requestedName, divisions)) {
+    throw new UserError(TOO_LONG_TO_EDIT);
+  }
+  await tx
+    .update(nameChangeRequest)
+    .set({ requestedName: input.requestedName, updatedAt: input.now })
+    .where(eq(nameChangeRequest.id, request.id));
+  return {
+    request: { ...toRequest(request), requestedName: input.requestedName },
+    previousName: request.requestedName,
+  };
+}
+
+export async function linkReviewThread(
+  tx: Tx,
+  requestId: number,
+  threadId: string,
+): Promise<void> {
+  await tx
+    .update(nameChangeRequest)
+    .set({ reviewThreadId: threadId })
+    .where(eq(nameChangeRequest.id, requestId));
+}
+
+export async function findNameRequest(
+  db: Pick<Db, "select">,
+  requestId: number,
+): Promise<NameRequest | undefined> {
+  const [row] = await db
+    .select(requestColumns)
+    .from(nameChangeRequest)
+    .innerJoin(requester, eq(requester.id, nameChangeRequest.requesterUserId))
+    .where(eq(nameChangeRequest.id, requestId));
+  return row === undefined ? undefined : toRequest(row);
+}
