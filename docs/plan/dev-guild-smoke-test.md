@@ -58,8 +58,10 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] Review: paging works; decision buttons set the shown state; two reviewers clicking at once end in one consistent state.
 - [ ] **Submit With Merits**: attendees with `MERIT` and the host receive awards; promotion DMs go only to members who crossed a floor; badge roles update; the review and summary show finalized. A second press is refused.
 - [ ] **Submit Without Merits** on another event: no awards, messages show finalized.
-- [ ] `/staff medals give medal: member:`: role added, DM received.
-- [ ] `/staff medals give medal: event:`: preview shows the count; **Confirm** gives the role to each eligible attendee; progress updates in place; a second run reports nothing to give.
+- [ ] `/staff medals give medal: member:`: role added, DM received. Run again: "already has", no second DM. A member outside INT, LGN and RES without an event is refused.
+- [ ] `/staff medals give` with a `Medal:` role moved above the bot's role: refused with the role named, nothing changed, for both the member and the event form.
+- [ ] `/staff medals give medal: event:`: preview shows the count; **Confirm** gives the role to each eligible attendee; progress updates in place; a second run reports nothing to give. The "Confirm (batches of 20)" line is in the report; time one batch of live member reads.
+- [ ] An event medal run with 2 or more recipients: each recipient gets their own DM (the per-member nonce is not deduplicated across DM channels).
 
 ### Membership and names
 

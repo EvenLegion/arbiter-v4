@@ -10,6 +10,8 @@ import { eventActions, eventRoutes } from "./events/routes.ts";
 import { acceptMember } from "./members/accept.ts";
 import { memberActions } from "./members/actions.ts";
 import { memberRoutes } from "./members/routes.ts";
+import { medalActions } from "./medals/actions.ts";
+import { medalRoutes } from "./medals/routes.ts";
 import { giveMerit } from "./merits/actions.ts";
 import { meritRoutes } from "./merits/routes.ts";
 import { nameActions } from "./names/actions.ts";
@@ -28,6 +30,7 @@ export const routes: readonly Route[] = [
   staff,
   ...rankRoutes,
   ...meritRoutes,
+  ...medalRoutes,
   ...divisionRoutes,
   ...nameRoutes,
   ...memberRoutes,
@@ -40,6 +43,7 @@ export const routes: readonly Route[] = [
 
 export const actions: readonly ActionDefinition[] = [
   giveMerit,
+  ...medalActions,
   ...nameActions,
   ...memberActions,
   acceptMember,

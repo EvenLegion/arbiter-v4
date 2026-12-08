@@ -5,6 +5,8 @@ import {
   event,
   eventMessage,
   eventParticipantStat,
+  eventReviewDecision,
+  user,
 } from "../../db/schema/index.ts";
 import { transitionEvent } from "../events/store.ts";
 import { durationSeconds, meritThreshold, type Durations } from "./policy.ts";
@@ -124,3 +126,21 @@ export async function loadReview(db: Queryable, eventId: number) {
 }
 
 export type ReviewView = NonNullable<Awaited<ReturnType<typeof loadReview>>>;
+
+export async function meritRecipients(
+  db: Queryable,
+  eventId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ discordUserId: user.discordUserId })
+    .from(eventReviewDecision)
+    .innerJoin(user, eq(user.id, eventReviewDecision.targetUserId))
+    .where(
+      and(
+        eq(eventReviewDecision.eventSessionId, eventId),
+        eq(eventReviewDecision.decision, "MERIT"),
+      ),
+    )
+    .orderBy(asc(user.discordUserId));
+  return rows.map((row) => row.discordUserId);
+}
