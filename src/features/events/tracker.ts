@@ -3,7 +3,9 @@ import type { Clock } from "../../clock.ts";
 import type { Config } from "../../config.ts";
 import type { Db } from "../../db/client.ts";
 import { event, eventChannel } from "../../db/schema/index.ts";
-import type { Discord, Member } from "../../discord/port.ts";
+import { DiscordError, type Discord, type Member } from "../../discord/port.ts";
+import { classify } from "../../actions/errors.ts";
+import type { Incidents } from "../../incidents/reporter.ts";
 import type { Log } from "../../log.ts";
 import { FALLBACK_POLL_MS, STARTUP_WINDOW_MS } from "../../actions/worker.ts";
 import { ensureUsers } from "../members/store.ts";
@@ -11,6 +13,13 @@ import { isDue, TRACKED_KINDS, voiceSnapshot } from "./policy.ts";
 import { tickEvent } from "./tick.sql.ts";
 
 export const CHECK_MS = 5_000;
+
+const tickCause = (error: unknown) =>
+  error instanceof DiscordError
+    ? "Discord refused a request"
+    : classify(error).kind === "transient"
+      ? "database did not respond"
+      : "unexpected error";
 export const STARTUP_RELOAD_MS = 60_000;
 const RETRIES = 2;
 
@@ -24,6 +33,7 @@ export interface Tracker {
 
 interface Tracked {
   readonly id: number;
+  name: string;
   lastTickAt: Date;
   channelIds: readonly string[];
   retry?: {
@@ -40,8 +50,9 @@ export function createTracker(deps: {
   readonly clock: Clock;
   readonly log: Log;
   readonly config: Config;
+  readonly incidents: Pick<Incidents, "report">;
 }): Tracker {
-  const { db, discord, clock, log } = deps;
+  const { db, discord, clock, log, incidents } = deps;
   const seconds = deps.config.events.trackingIntervalSeconds;
   const startupReloadMs = Math.min(STARTUP_RELOAD_MS, seconds * 1_000);
   let events = new Map<number, Tracked>();
@@ -71,7 +82,12 @@ export function createTracker(deps: {
   async function read(): Promise<void> {
     const rows = await db.query.event.findMany({
       where: eq(event.state, "ACTIVE"),
-      columns: { id: true, trackingLastTickAt: true, startedAt: true },
+      columns: {
+        id: true,
+        name: true,
+        trackingLastTickAt: true,
+        startedAt: true,
+      },
       with: {
         channels: {
           columns: { channelId: true },
@@ -85,9 +101,11 @@ export function createTracker(deps: {
       if (lastTickAt === null) continue;
       const tracked = events.get(row.id) ?? {
         id: row.id,
+        name: row.name,
         lastTickAt,
         channelIds: [],
       };
+      tracked.name = row.name;
       tracked.channelIds = row.channels.map((c) => c.channelId);
       if (lastTickAt > tracked.lastTickAt) tracked.lastTickAt = lastTickAt;
       next.set(row.id, tracked);
@@ -116,6 +134,13 @@ export function createTracker(deps: {
       else if (!missing.has(key)) {
         missing.add(key);
         log.warn({ eventId: tracked.id, channelId }, "Tracked channel missing");
+        incidents.report({
+          key: `tracked-channel:${tracked.id}:${channelId}`,
+          severity: "warning",
+          title: `A tracked channel no longer exists · ${tracked.name}`,
+          body: `**${tracked.name}** tracks a channel that no longer exists (${channelId}). Attendance there is not counted.`,
+          todo: "If the event is still running, add the channel people moved to with `/event add-channel` and ask them to join it; if it is over, end it.",
+        });
       }
       lists.push(members);
     }
@@ -156,6 +181,13 @@ export function createTracker(deps: {
       }
       delete tracked.retry;
       log.error({ err: error, eventId: tracked.id }, "Tick failed; dropped");
+      incidents.report({
+        key: `tick:${tracked.id}`,
+        severity: "error",
+        title: `Attendance not confirmed · ${tracked.name}`,
+        body: `I could not confirm attendance for **${tracked.name}** (${tickCause(error)}). It may still be credited on a later check.`,
+        todo: "Check the attendance at review before submitting it.",
+      });
     }
   }
 

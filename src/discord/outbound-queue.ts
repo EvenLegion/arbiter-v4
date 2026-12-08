@@ -12,9 +12,28 @@ export const LIMITS = {
   invalidPauseMs: 5 * 60_000,
 } as const;
 
+export interface Paused {
+  readonly until: Date;
+  readonly refused: number;
+  readonly commonest: number;
+}
+
 interface Entry {
   readonly settle: () => Promise<void>;
   readonly reject: (error: unknown) => void;
+}
+
+function commonest(statuses: readonly number[]): number {
+  const counts = new Map<number, number>();
+  for (const status of statuses) {
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+  }
+  let best = 0;
+  let most = 0;
+  for (const [status, count] of counts) {
+    if (count > most) [best, most] = [status, count];
+  }
+  return best;
 }
 
 export class OutboundQueue {
@@ -29,13 +48,19 @@ export class OutboundQueue {
     background: 0,
   };
   private backgroundStarts: number[] = [];
-  private invalid: number[] = [];
+  private invalid: { at: number; status: number }[] = [];
+  private readonly onPause: ((paused: Paused) => void) | undefined;
   private pausedUntil = 0;
   private timer: { at: number; handle: NodeJS.Timeout } | undefined;
 
-  constructor(options: { clock: Clock; log: Log }) {
+  constructor(options: {
+    clock: Clock;
+    log: Log;
+    onPause?: (paused: Paused) => void;
+  }) {
     this.clock = options.clock;
     this.log = options.log;
+    this.onPause = options.onPause;
   }
 
   run<T>(priority: Priority, call: () => Promise<T>): Promise<T> {
@@ -55,8 +80,8 @@ export class OutboundQueue {
     return promise;
   }
 
-  invalidResponse(): void {
-    this.countInvalid(this.now());
+  invalidResponse(status = 0): void {
+    this.countInvalid(this.now(), status);
     this.pump();
   }
 
@@ -143,16 +168,25 @@ export class OutboundQueue {
     this.pause(this.now() + (error.retryAfterMs ?? 0));
   }
 
-  private countInvalid(now: number): void {
+  private countInvalid(now: number, status: number): void {
     const since = now - LIMITS.invalidWindowMs;
-    this.invalid = [...this.invalid.filter((at) => at > since), now];
+    this.invalid = [
+      ...this.invalid.filter((seen) => seen.at > since),
+      { at: now, status },
+    ];
     if (this.invalid.length <= LIMITS.invalidResponses) return;
+    const counted = this.invalid;
     this.invalid = [];
     this.pause(now + LIMITS.invalidPauseMs);
     this.log.error(
       { pauseMs: LIMITS.invalidPauseMs },
       `More than ${LIMITS.invalidResponses} Discord responses with status 401, 403 or 429 in a minute; background calls are paused`,
     );
+    this.onPause?.({
+      until: new Date(this.pausedUntil),
+      refused: counted.length,
+      commonest: commonest(counted.map((seen) => seen.status)),
+    });
   }
 
   private pause(until: number): void {

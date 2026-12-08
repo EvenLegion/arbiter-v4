@@ -22,6 +22,7 @@ import {
   stoppingIncident,
 } from "./incidents/lifecycle.ts";
 import type { Incident } from "./incidents/render.ts";
+import { pausedIncident } from "./incidents/background.ts";
 import { createIncidents } from "./incidents/reporter.ts";
 import { createLog } from "./log.ts";
 
@@ -69,14 +70,20 @@ if (!config.discord.fake && config.events.feedbackFormUrl === undefined) {
 }
 
 const db = createDb(config.databaseUrl, { log });
-const queue = new OutboundQueue({ clock: systemClock, log });
+const queue = new OutboundQueue({
+  clock: systemClock,
+  log,
+  onPause: (paused) => {
+    incidents.report(pausedIncident(paused));
+  },
+});
 const live = config.discord.fake
   ? null
   : await connectDiscord({
       token: config.discord.token,
       guildId: config.guildId,
       log,
-      onInvalidResponse: () => queue.invalidResponse(),
+      onInvalidResponse: (status) => queue.invalidResponse(status),
     });
 const discord = queuedDiscord(live?.discord ?? new FakeDiscord(), queue);
 const incidents = createIncidents({
