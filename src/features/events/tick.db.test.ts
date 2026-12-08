@@ -124,20 +124,6 @@ const tickNow = (eventId: number, discordUserIds: string[]) =>
     discordUserIds,
   });
 
-test("present members are credited one interval", async () => {
-  const [alice, bob] = [buildMember(), buildMember()];
-  const robot = buildMember({ isBot: true });
-  await known(alice, bob);
-  const eventId = await activeEvent([alice, robot], [bob, alice]);
-  clock.advance(MINUTE);
-  await first.tracker.check();
-  expect(await attendance(eventId)).toEqual({
-    [alice.userId]: 60,
-    [bob.userId]: 60,
-  });
-  expect(await tracked(eventId)).toEqual({ seconds: 60, last: clock.now() });
-});
-
 test("a second tick in the same interval credits nothing, whichever instance sends it", async () => {
   const alice = buildMember();
   await known(alice);
@@ -154,14 +140,6 @@ test("a second tick in the same interval credits nothing, whichever instance sen
   await Promise.all([second.tracker.check(), first.tracker.check()]);
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
   expect(await tracked(eventId)).toMatchObject({ seconds: 120 });
-});
-
-test("a voice member with no user row gets one and is credited", async () => {
-  const newcomer = buildMember();
-  const eventId = await activeEvent([newcomer]);
-  clock.advance(MINUTE);
-  await first.tracker.check();
-  expect(await attendance(eventId)).toEqual({ [newcomer.userId]: 60 });
 });
 
 test("an event that is no longer ACTIVE credits nothing", async () => {

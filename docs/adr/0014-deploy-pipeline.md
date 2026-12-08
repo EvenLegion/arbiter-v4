@@ -16,7 +16,7 @@ The owner wants release and deploy to production automated. v3 runs on one VPS w
 2. If a release was published: build and push the image.
 3. `deploy` job, which calls `.github/workflows/deploy.yml` in the GitHub environment `production`: copy `deploy/compose.prod.yaml` and `deploy/deploy.sh` to the VPS over SSH and run `deploy.sh <version>`. Setup and the owner's checklist: [deploy/README.md](../../deploy/README.md).
 
-`deploy.sh` performs the upgrade of [ADR 0015](0015-zero-downtime-upgrades.md): pull the image, run migrations with the new image, start the new container beside the old one, wait until it is healthy, stop the old one. If any step before stopping the old container fails, it removes the new container and exits non-zero; the old version keeps serving.
+`deploy.sh` performs the upgrade of [ADR 0015](0015-zero-downtime-upgrades.md): pull the image, run migrations with the new image, start the new container beside the old one, wait until it is healthy, stop the old one, then register the new version's slash commands. If any step before stopping the old container fails, it removes the new container and exits non-zero; the old version keeps serving.
 
 Rollback is the same workflow, `deploy.yml`, started by hand (`workflow_dispatch`) with an earlier version. It is safe because migrations are expand-only ([ADR 0005](0005-schema-adoption.md)).
 

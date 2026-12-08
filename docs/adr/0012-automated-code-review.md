@@ -37,7 +37,7 @@ A PR is architecture-sensitive, and gets the label `architecture`, when it:
 - adds a migration;
 - changes an ADR or the "Review guidelines".
 
-Among the planned tickets: AV4-02, 03, 04, 06, 07, 10, 31, 42, 60, 81 and 82.
+Architecture-sensitive tickets in the v4 build: AV4-02, 03, 04, 06, 07, 10, 31, 42, 60, 81 and 82.
 
 ### Merge rule
 

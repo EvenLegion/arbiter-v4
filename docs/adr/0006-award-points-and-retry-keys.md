@@ -31,7 +31,7 @@ Retry keys:
 
 ### Totals
 
-`total = SUM(COALESCE(Merit.points, MeritType.meritAmount))`, in one function, `meritTotals` in `src/features/merits/store.ts`. Every read of a total goes through it.
+`total = SUM(COALESCE(Merit.points, MeritType.meritAmount))`, in `src/features/merits/store.ts`: `meritTotals`, and `meritTotalsByUser` as a subquery, share one `COALESCE` expression. Every read of a total goes through them.
 
 The `COALESCE` exists because v3 may write rows with no `points` if the owner rolls back after cutover. Merit type amounts must not be edited while rollback is possible. The contract migration (slice 8) re-runs the backfill, sets `points` `NOT NULL` and drops the join.
 

@@ -111,7 +111,7 @@ A voice channel whose occupants count as attending: the parent channel the event
 The seconds a member was seen in an event's tracked channels (`attendedSeconds`).
 
 **Tick**:
-One attendance sample, every 60 seconds, crediting 60 seconds to each member present.
+One attendance sample, once per tracking interval (`EVENT_TRACKING_INTERVAL_SECONDS`, 60 by default), crediting that interval to each member present. Postgres counts at most one tick per interval, whichever instance sends it.
 
 **Tracker**:
 The in-process timer that ticks each active event when its interval is due. It is not an action; Postgres decides which tick counts.
@@ -123,7 +123,7 @@ How much of an event the bot actually observed. Less than the event's duration w
 The step after an event ends where event operators confirm who receives merits.
 
 **Decision**:
-A per-attendee choice in a review: `MERIT` or `NO_MERIT`. Defaults to `MERIT` at 50% attendance or more. Its button carries the value it sets, so pressing it twice sets the same value.
+A per-attendee choice in a review: `MERIT` or `NO_MERIT`. Defaults to `MERIT` for attendance of at least half the event, measured against the shorter of its actual and expected durations. Its button carries the value it sets, so pressing it twice sets the same value.
 
 **Review ready**:
 The moment an ended event's attendance and default decisions are committed together (`reviewReadyAt`). An empty review can be ready.
@@ -170,7 +170,7 @@ _Avoid_: job, task, command (for the record)
 A named stage of an action whose completion is recorded. Mode `retry` may run again; mode `once` is never repeated blindly.
 
 **Item**:
-One member's share of a bulk action, with its own status and note.
+One member's share of a bulk action (or one batch of members, for a confirm), with its own status (`PENDING`, `STARTED`, `DONE`, `WARNED`, `FAILED`, `SKIPPED`) and note. `WARNED` is a deliberate outcome that is not retried, such as an award whose member has left.
 
 **Bulk action**:
 One action that plans changes for many members and applies them item by item.

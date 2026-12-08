@@ -6,6 +6,7 @@ The build, slice by slice. One ticket is one PR.
 - **Effort**: the reasoning-effort setting for the worker. `medium` for routine work, `high` for concurrency, data and engine work.
 - **Tests** is the whole list of tests for the ticket ([ADR 0010](../adr/0010-testing.md)). "unit" is a `*.test.ts`, "db" a `*.db.test.ts`. Do not add a suite per command. Where a ticket lists none, it needs none.
 - **Smoke** means lines added to the [smoke checklist](dev-guild-smoke-test.md) for what only Discord can prove. Every ticket that adds a command or a port method adds them, whether or not the ticket says so.
+- **Status**: `merged #n` names the pull request that shipped the ticket; `blocked` waits on the owner.
 - **v3**: where to read v3's behaviour, relative to the v3 repository root. Copy rules and message text, not structure.
 - Every ticket also needs `pnpm check` green and a release note ([AGENTS.md](../../AGENTS.md)).
 - Only AV4-04 adds a migration. If another ticket finds it needs one, it says so in its PR and a maintainer serialises it.
@@ -30,53 +31,53 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 `src/features/index.ts` and the smoke checklist are append-only lists that many tickets touch; rebase before merge.
 
-| Key    | Title                                              | Slice    | Depends on     | Size | Effort  |
-| ------ | -------------------------------------------------- | -------- | -------------- | ---- | ------- |
-| AV4-01 | Scaffold, tooling, CI, `./dev`                     | 1        | —              | M    | medium  |
-| AV4-02 | Database baseline, migrate runner, test databases  | 1        | 01             | L    | high    |
-| AV4-03 | Discord port, FakeDiscord, router and ingress      | 1        | 01             | M    | high    |
-| AV4-04 | v4 additive migration, reference seed, fixtures    | 1        | 02             | M    | high    |
-| AV4-05 | App wiring and members core                        | 1        | 02, 03         | M    | medium  |
-| AV4-06 | Outbound queue                                     | 1        | 03             | M    | high    |
-| AV4-07 | Action engine core                                 | 1        | 04, 05         | L    | high    |
-| AV4-08 | Live adapter, command registration, boot, shutdown | 1        | 05, 06         | M    | medium  |
-| AV4-09 | `/rank`                                            | 1        | 04, 05         | M    | medium  |
-| AV4-10 | Bulk items, progress, reports, `/staff actions`    | 1        | 06, 07         | L    | high    |
-| AV4-16 | Reply on long requeue                              | 1        | 10             | S    | medium  |
-| AV4-11 | Award store, totals, parity, benchmark             | 2        | 04, 05         | M    | high    |
-| AV4-12 | `/merits`                                          | 2        | 09, 11         | S    | medium  |
-| AV4-13 | Badge role reconcile                               | 2        | 05, 06, 11     | M    | high    |
-| AV4-14 | `/staff merits give`                               | 2        | 07, 11, 13     | M    | high    |
-| AV4-17 | Claim interactive actions first                    | 1        | 10, 51         | S    | medium  |
-| AV4-20 | `/staff rank sync`                                 | 3        | 10, 13         | M    | high    |
-| AV4-21 | `/staff division breakdown`                        | 3        | 09, 11         | S    | medium  |
-| AV4-30 | Event core, `/event setup`, cancel                 | 4        | 07             | L    | high    |
-| AV4-31 | Start and the attendance tracker                   | 4        | 30             | M    | high    |
-| AV4-32 | `/event add-channel`                               | 4        | 30             | M    | medium  |
-| AV4-33 | Event ping                                         | 4        | 31             | S    | medium  |
-| AV4-40 | End event and review readiness                     | 5        | 31             | M    | high    |
-| AV4-41 | Review paging and decisions                        | 5        | 40             | M    | high    |
-| AV4-42 | Finalize                                           | 5        | 10, 11, 13, 41 | L    | high    |
-| AV4-43 | `/staff medals give`                               | 5        | 10, 40         | M    | high    |
-| AV4-50 | Nickname policy and reconcile                      | 6        | 05, 06         | M    | medium  |
-| AV4-51 | Division reconcile and member events               | 6        | 07, 13, 50     | L    | high    |
-| AV4-52 | `/staff member accept`                             | 6        | 51             | S    | medium  |
-| AV4-53 | Division selector and staff corrections            | 6        | 51             | M    | medium  |
-| AV4-54 | `/staff nickname set` and `sync`                   | 6        | 10, 50         | M    | high    |
-| AV4-55 | `/ticket name_change`                              | 6        | 07, 50         | L    | high    |
-| AV4-56 | `/dev` tools                                       | 6        | 51, 54         | M    | medium  |
-| AV4-60 | Account replacement store                          | 7        | 11             | M    | high    |
-| AV4-61 | `/staff member migrate`                            | 7        | 13, 51, 60     | M    | high    |
-| AV4-62 | Writes resolve merged users                        | 7        | 60             | S    | medium  |
-| AV4-80 | Release automation and image                       | delivery | 08             | M    | medium  |
-| AV4-81 | Deploy pipeline, inert                             | delivery | 80             | M    | medium  |
-| AV4-82 | Zero-downtime overlap                              | delivery | 10, 31, 81     | S    | high    |
-| AV4-83 | Register commands after health                     | delivery | 82             | S    | medium  |
-| AV4-84 | Alert when the old slot outlives the overlap       | delivery | 82             | S    | medium  |
-| AV4-90 | Lifecycle test and docs refresh                    | wrap-up  | all above      | S    | medium  |
-| AV4-94 | First dev guild smoke pass                         | blocked  | owner (N4)     | —    | blocked |
-| AV4-95 | Cutover rehearsal                                  | 8        | owner          | —    | blocked |
-| AV4-96 | Contract migration                                 | 8        | rollback retired | —  | blocked |
+| Key    | Title                                              | Slice    | Depends on     | Size | Effort  | Status        |
+| ------ | -------------------------------------------------- | -------- | -------------- | ---- | ------- | ------------- |
+| AV4-01 | Scaffold, tooling, CI, `./dev`                     | 1        | —              | M    | medium  | merged #2     |
+| AV4-02 | Database baseline, migrate runner, test databases  | 1        | 01             | L    | high    | merged #7     |
+| AV4-03 | Discord port, FakeDiscord, router and ingress      | 1        | 01             | M    | high    | merged #6     |
+| AV4-04 | v4 additive migration, reference seed, fixtures    | 1        | 02             | M    | high    | merged #9     |
+| AV4-05 | App wiring and members core                        | 1        | 02, 03         | M    | medium  | merged #10    |
+| AV4-06 | Outbound queue                                     | 1        | 03             | M    | high    | merged #8     |
+| AV4-07 | Action engine core                                 | 1        | 04, 05         | L    | high    | merged #14    |
+| AV4-08 | Live adapter, command registration, boot, shutdown | 1        | 05, 06         | M    | medium  | merged #12    |
+| AV4-09 | `/rank`                                            | 1        | 04, 05         | M    | medium  | merged #15    |
+| AV4-10 | Bulk items, progress, reports, `/staff actions`    | 1        | 06, 07         | L    | high    | merged #26, #27 |
+| AV4-16 | Reply on long requeue                              | 1        | 10             | S    | medium  | merged #35    |
+| AV4-11 | Award store, totals, parity, benchmark             | 2        | 04, 05         | M    | high    | merged #17    |
+| AV4-12 | `/merits`                                          | 2        | 09, 11         | S    | medium  | merged #20    |
+| AV4-13 | Badge role reconcile                               | 2        | 05, 06, 11     | M    | high    | merged #19    |
+| AV4-14 | `/staff merits give`                               | 2        | 07, 11, 13     | M    | high    | merged #23    |
+| AV4-17 | Claim interactive actions first                    | 1        | 10, 51         | S    | medium  | merged #33    |
+| AV4-20 | `/staff rank sync`                                 | 3        | 10, 13         | M    | high    | merged #34    |
+| AV4-21 | `/staff division breakdown`                        | 3        | 09, 11         | S    | medium  | merged #21    |
+| AV4-30 | Event core, `/event setup`, cancel                 | 4        | 07             | L    | high    | merged #25    |
+| AV4-31 | Start and the attendance tracker                   | 4        | 30             | M    | high    | merged #38    |
+| AV4-32 | `/event add-channel`                               | 4        | 30             | M    | medium  | merged #36    |
+| AV4-33 | Event ping                                         | 4        | 31             | S    | medium  | merged #40    |
+| AV4-40 | End event and review readiness                     | 5        | 31             | M    | high    | merged #42    |
+| AV4-41 | Review paging and decisions                        | 5        | 40             | M    | high    | merged #45    |
+| AV4-42 | Finalize                                           | 5        | 10, 11, 13, 41 | L    | high    | merged #47    |
+| AV4-43 | `/staff medals give`                               | 5        | 10, 40         | M    | high    | merged #44    |
+| AV4-50 | Nickname policy and reconcile                      | 6        | 05, 06         | M    | medium  | merged #11    |
+| AV4-51 | Division reconcile and member events               | 6        | 07, 13, 50     | L    | high    | merged #29    |
+| AV4-52 | `/staff member accept`                             | 6        | 51             | S    | medium  | merged #30    |
+| AV4-53 | Division selector and staff corrections            | 6        | 51             | M    | medium  | merged #32    |
+| AV4-54 | `/staff nickname set` and `sync`                   | 6        | 10, 50         | M    | high    | merged #37    |
+| AV4-55 | `/ticket name_change`                              | 6        | 07, 50         | L    | high    | merged #24    |
+| AV4-56 | `/dev` tools                                       | 6        | 51, 54         | M    | medium  | merged #39    |
+| AV4-60 | Account replacement store                          | 7        | 11             | M    | high    | merged #22    |
+| AV4-61 | `/staff member migrate`                            | 7        | 13, 51, 60     | M    | high    | merged #31    |
+| AV4-62 | Writes resolve merged users                        | 7        | 60             | S    | medium  | merged #28    |
+| AV4-80 | Release automation and image                       | delivery | 08             | M    | medium  | merged #13    |
+| AV4-81 | Deploy pipeline, inert                             | delivery | 80             | M    | medium  | merged #18    |
+| AV4-82 | Zero-downtime overlap                              | delivery | 10, 31, 81     | S    | high    | merged #41    |
+| AV4-83 | Register commands after health                     | delivery | 82             | S    | medium  | merged #43    |
+| AV4-84 | Alert when the old slot outlives the overlap       | delivery | 82             | S    | medium  | merged #46    |
+| AV4-90 | Lifecycle test and docs refresh                    | wrap-up  | all above      | S    | medium  | merged #48    |
+| AV4-94 | First dev guild smoke pass                         | blocked  | owner (N4)     | —    | blocked | blocked       |
+| AV4-95 | Cutover rehearsal                                  | 8        | owner          | —    | blocked | blocked       |
+| AV4-96 | Contract migration                                 | 8        | rollback retired | —  | blocked | blocked       |
 
 ---
 

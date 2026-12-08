@@ -23,10 +23,10 @@ v3's `.env.example` has well over 200 variables: Redis, the API, observability, 
 - The division table is cached in memory at startup and refreshed hourly and on a lookup miss.
 - Gone: every `REDIS_*`, `API_*`, observability, per-division and log-file variable, `NODE_ENV`, `MEMBER_ROLE_SYNC_DEBOUNCE_MS`, `EVENT_MERIT_DEFAULT_MIN_ATTENDANCE_PCT`, the review page sizes (now constants).
 - `/dev` commands exist only when `DEV_GUILD_ID` is set and equals `DISCORD_GUILD_ID`, and every run checks the interaction's guild ID against `DEV_GUILD_ID`. Production's `.env` never sets it.
-- Logs are JSON lines on stdout (pino). Every line written while an action runs carries its `actionId`.
+- Logs are JSON lines on stdout (pino). Every line written while an action runs carries its `ref` (`A-<id>`).
 - `pnpm check:env` fails when `.env.example` and the zod schema list different variables.
 
 ## Consequences
 
-- A local `.env` needs four values to start the bot, and none to run the tests.
+- `./dev fake` needs only `DATABASE_URL`; a live start also needs the token, the guild ID, the channel IDs and `EVENT_PING_ROLE_ID`. The tests need none.
 - Changing a division's role is a row update, not a deploy.

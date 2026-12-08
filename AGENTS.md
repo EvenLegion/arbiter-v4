@@ -40,6 +40,7 @@ One package, no workspace.
 ```
 src/
   main.ts              composition root: config, db, Discord, router, worker, tracker, signals
+  register-commands.ts registers the guild's slash commands; run by ./dev and deploy.sh, not at boot
   app.ts               the App object handlers receive: { db, discord, config, clock, log, divisions, actions }
   config.ts            the only reader of process.env
   db/                  schema/, client.ts, migrate.ts, testing/
@@ -50,13 +51,14 @@ src/
     index.ts           the list of every feature's routes and actions
     <feature>/         routes.ts, actions.ts, policy.ts, store.ts, view.ts, *.test.ts, *.db.test.ts
   testing/             createTestApp, fixtures, interaction
+  *.db.test.ts         tests that run the whole app: lifecycle, overlap, startup window
 db/
   v3-baseline/         v3's migrations, verbatim. Never edit.
   migrations/          Drizzle migrations
   seed/
 lint/                  our oxlint rules and their tests
-scripts/               check-env-example.ts, check-migrations.ts, check-pr-title.ts, db-setup.ts, release/
-deploy/                compose.prod.yaml, deploy.sh
+scripts/               check-env-example.ts, check-migrations.ts, check-pr-title.ts, db-setup.ts, benchmark.ts, release/
+deploy/                compose.prod.yaml, deploy.sh, rehearse.sh, failure-summary.sh, README.md
 .changeset/            release notes
 docs/
 ```
