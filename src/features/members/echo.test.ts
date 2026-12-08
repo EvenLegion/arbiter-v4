@@ -1,0 +1,32 @@
+import { expect, test } from "vitest";
+import { settableClock } from "../../clock.ts";
+import { FakeDiscord } from "../../discord/fake.ts";
+import { createEchoFilter, ECHO_WINDOW_MS } from "./echo.ts";
+
+function setup() {
+  const clock = settableClock(new Date("2026-12-08T12:00:00.000Z"));
+  const echoes = createEchoFilter(clock);
+  const discord = echoes.watch(new FakeDiscord()).as("background");
+  return { clock, echoes, discord };
+}
+
+test("a role change the bot just made is an echo, once", async () => {
+  const { echoes, discord } = setup();
+  await discord.addRole("u1", "badge", "sync");
+  await discord.removeRole("u1", "old", "sync");
+  const change = { userId: "u1", added: ["badge"], removed: ["old"] };
+  expect(echoes.isEcho(change)).toBe(true);
+  expect(echoes.isEcho(change)).toBe(false);
+});
+
+test("a change the bot did not make, or made over a minute ago, is not an echo", async () => {
+  const { clock, echoes, discord } = setup();
+  await discord.addRole("u1", "badge", "sync");
+  const not = (userId: string, added: string[], removed: string[]) =>
+    expect(echoes.isEcho({ userId, added, removed })).toBe(false);
+  not("u1", ["badge", "navy"], []);
+  not("u1", [], ["badge"]);
+  not("u2", ["badge"], []);
+  clock.advance(ECHO_WINDOW_MS + 1);
+  not("u1", ["badge"], []);
+});

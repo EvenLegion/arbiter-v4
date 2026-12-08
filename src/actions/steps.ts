@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { App } from "../app.ts";
-import type { Discord } from "../discord/port.ts";
+import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
 import { classify } from "./errors.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
@@ -86,6 +86,7 @@ export interface ActionContext extends Services {
 export interface ActionDefinition {
   readonly kind: string;
   readonly bulk: boolean;
+  readonly priority: Priority;
   validate(input: unknown): void;
   run(ctx: ActionContext, payload: unknown): Promise<string | void>;
 }
@@ -93,13 +94,16 @@ export interface ActionDefinition {
 export function defineAction<Schema extends z.ZodType>(definition: {
   readonly kind: string;
   readonly input: Schema;
+  readonly priority?: Priority;
   readonly bulk?: boolean;
   run(ctx: ActionContext, input: z.output<Schema>): Promise<string | void>;
 }): ActionDefinition {
   const { kind, input } = definition;
+  const bulk = definition.bulk ?? false;
   return {
     kind,
-    bulk: definition.bulk ?? false,
+    bulk,
+    priority: definition.priority ?? (bulk ? "background" : "interactive"),
     validate: (value) => {
       input.parse(value);
     },

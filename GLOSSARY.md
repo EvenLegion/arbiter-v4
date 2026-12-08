@@ -154,6 +154,9 @@ _Avoid_: merge (in member-facing text), purge
 Read the truth, compare with the other side, apply the difference. Used for divisions (Discord → Postgres), badge roles and nicknames (Postgres → Discord).
 _Avoid_: sync (in code names for new work)
 
+**Echo**:
+A role change event caused by the bot's own role edit in the last minute. It records no action.
+
 ### The machine
 
 **Action**:

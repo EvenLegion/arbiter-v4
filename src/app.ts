@@ -7,11 +7,13 @@ import type { MemberEvent } from "./discord/interactions.ts";
 import type { Discord } from "./discord/port.ts";
 import { createRouter, type Router } from "./discord/router.ts";
 import { actions as definitions, routes } from "./features/index.ts";
+import { memberEventAction } from "./features/members/actions.ts";
 import {
   createDivisionCache,
   DIVISION_REFRESH_MS,
   type DivisionCache,
 } from "./features/members/divisions.ts";
+import { createEchoFilter } from "./features/members/echo.ts";
 import { allows } from "./features/members/policy.ts";
 import type { Log } from "./log.ts";
 
@@ -38,7 +40,9 @@ export async function createApp(
 ): Promise<Bot> {
   const divisions = createDivisionCache(parts.db, parts.clock);
   await divisions.load();
-  const services = { ...parts, divisions };
+  const echoes = createEchoFilter(parts.clock);
+  const discord = echoes.watch(parts.discord);
+  const services = { ...parts, discord, divisions };
   const actions = createActions(services, options.actions ?? definitions);
   const app: App = { ...services, actions };
   const refresh = setInterval(() => {
@@ -57,10 +61,17 @@ export async function createApp(
     recordAction: actions.record,
   });
   const memberEvent = async (event: MemberEvent) => {
-    app.log.debug(
-      { event: event.type, userId: event.member.userId },
-      "No action handles member events yet (AV4-51)",
-    );
+    const recorded = memberEventAction(event, echoes);
+    if (recorded === null) return;
+    const { kind, input, dedupeKey } = recorded;
+    try {
+      await actions.submit(kind, input, { source: "event", dedupeKey });
+    } catch (error) {
+      app.log.error(
+        { err: error, kind, userId: event.member.userId },
+        "Member event not recorded; nothing was changed",
+      );
+    }
   };
   return { app, router, memberEvent, stop: () => clearInterval(refresh) };
 }

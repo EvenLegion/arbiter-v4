@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { allows, capabilities, type DivisionRole } from "./policy.ts";
+import {
+  allows,
+  capabilities,
+  reconcilesFor,
+  type DivisionRole,
+} from "./policy.ts";
 
 const divisions: DivisionRole[] = [
   { code: "SEC", kind: "STAFF", discordRoleId: "900000000000000001" },
@@ -71,5 +76,26 @@ test.each([
   "$requirement with $granted is allowed: $allowed",
   ({ requirement, granted, allowed }) => {
     expect(allows(granted, requirement)).toBe(allowed);
+  },
+);
+
+const badges = {
+  roleIds: new Map([
+    [1, "ferrum-1"],
+    [2, "ferrum-2"],
+  ]),
+  dividerRoleId: "divider",
+};
+
+test.each([
+  { added: ["ferrum-2"], removed: ["ferrum-1"], needs: "badge" },
+  { added: ["divider"], removed: [], needs: "badge" },
+  { added: ["ferrum-1", "navy"], removed: [], needs: "full" },
+  { added: [], removed: ["navy"], needs: "full" },
+  { added: [], removed: [], needs: "full" },
+])(
+  "a change adding $added and removing $removed needs a $needs reconcile",
+  ({ added, removed, needs }) => {
+    expect(reconcilesFor(badges, { added, removed })).toBe(needs);
   },
 );

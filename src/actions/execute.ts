@@ -145,9 +145,7 @@ export async function execute(
       lastError: headline,
     });
   }
-  const discord = definition.bulk
-    ? services.discord.as("background")
-    : services.discord;
+  const discord = services.discord.as(definition.priority);
   let run: Run;
   try {
     run = startRun({ ...execution, discord, row });

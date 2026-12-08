@@ -74,6 +74,7 @@ export type Interaction =
 export interface MemberJoined {
   readonly type: "memberJoined";
   readonly member: Member;
+  readonly guildName: string;
   readonly joinedAt: Date | null;
 }
 
