@@ -183,3 +183,19 @@ test("planSync counts a stored user who is not in the server as missing", () => 
   expect(rows.map((row) => row.action)).toEqual(["missing", "change"]);
   expect(rows.filter(needsApply)).toHaveLength(1);
 });
+
+test("planSync leaves replaced accounts, bots and the server owner alone", () => {
+  const users = [stored("1", { replaced: true }), stored("2"), stored("3")];
+  const members = [
+    present("1", "Old"),
+    present("2", "Bot", { isBot: true }),
+    present("3", "Owner", { isOwner: true }),
+  ];
+  const rows = planSync(users, members, { includeStaff: true });
+  expect(rows.map((row) => row.action)).toEqual([
+    "replaced",
+    "skipped_bot",
+    "skipped_owner",
+  ]);
+  expect(rows.filter(needsApply)).toEqual([]);
+});
