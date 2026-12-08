@@ -22,7 +22,10 @@ const BAR_WIDTH = 12;
 
 export type BadgeEmojis = ReadonlyMap<number, string>;
 
-function emoji(tier: Tier | null, emojis: BadgeEmojis): string | null {
+export function badgeEmoji(
+  tier: Tier | null,
+  emojis: BadgeEmojis,
+): string | null {
   const id = tier === null ? undefined : emojis.get(tier.tier);
   if (tier === null || id === undefined) return null;
   return `<:${tier.label.toLowerCase().replace(/\s+/g, "_")}:${id}>`;
@@ -33,7 +36,14 @@ function bar(ratio: number): string {
   return `[${"=".repeat(filled)}${"-".repeat(BAR_WIDTH - filled)}]`;
 }
 
-const merits = (count: number) => `${count} merit${count === 1 ? "" : "s"}`;
+export function badgeName(tier: Tier, emojis: BadgeEmojis): string {
+  return [badgeEmoji(tier, emojis), `**${tier.label}**`]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export const merits = (count: number) =>
+  `${count} merit${count === 1 ? "" : "s"}`;
 
 function row(
   ...buttons: APIButtonComponent[]
@@ -48,7 +58,7 @@ export function rankView(options: {
   readonly emojis: BadgeEmojis;
 }): Message {
   const { name, total, progress, emojis } = options;
-  const current = emoji(progress.current, emojis);
+  const current = badgeEmoji(progress.current, emojis);
   const badge =
     progress.current === null
       ? "No badge yet"
@@ -57,7 +67,7 @@ export function rankView(options: {
     progress.next === null || progress.remaining === null
       ? "Highest badge reached"
       : [
-          [current, bar(progress.ratio), emoji(progress.next, emojis)]
+          [current, bar(progress.ratio), badgeEmoji(progress.next, emojis)]
             .filter(Boolean)
             .concat(`${progress.percent}%`)
             .join(" "),
@@ -106,10 +116,7 @@ export function ladderView(options: {
   const line = (label: string, count: number) =>
     `${label}: ${count} (${share(count, counts.members)})`;
   const lines = tiers.map((tier) =>
-    line(
-      [emoji(tier, emojis), `**${tier.label}**`].filter(Boolean).join(" "),
-      counts.byTier[tier.tier - 1] ?? 0,
-    ),
+    line(badgeName(tier, emojis), counts.byTier[tier.tier - 1] ?? 0),
   );
   return {
     embeds: [
