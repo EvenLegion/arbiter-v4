@@ -35,6 +35,7 @@ export interface Holder {
   readonly state: EventState;
   readonly threadId: string;
   readonly summaryMessageId: string | null;
+  readonly kind: ChannelKind;
 }
 
 export async function lockChannel(tx: Tx, channelId: string): Promise<void> {
@@ -72,6 +73,7 @@ export async function reserveChannel(
       state: event.state,
       threadId: event.threadId,
       summaryMessageId: eventMessage.messageId,
+      kind: eventChannel.kind,
     })
     .from(eventChannel)
     .innerJoin(event, eq(event.id, eventChannel.eventSessionId))

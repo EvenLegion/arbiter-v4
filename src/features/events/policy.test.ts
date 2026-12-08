@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import { eventSessionState } from "../../db/schema/index.ts";
 import {
   canTransition,
+  channelChoices,
+  childName,
   holdsChannel,
   isExpectedDuration,
   pendingMessageId,
@@ -73,4 +75,40 @@ test("a found thread is reused only when no event saved it and no other pending 
 test("only v3's five expected durations are accepted", () => {
   expect([60, 90, 120, 150, 180].every(isExpectedDuration)).toBe(true);
   expect([0, 30, 59, 61, 75, 210, -60].some(isExpectedDuration)).toBe(false);
+});
+
+test("channel choices leave out reserved channels, match the typed text in any case, and list the newest first", () => {
+  const channels = [
+    { id: "100000000000000001", name: "Ops Alpha" },
+    { id: "100000000000000300", name: "Lounge" },
+    { id: "100000000000000020", name: "ops bravo" },
+    { id: "99999999999999999", name: "Old Ops" },
+    { id: "100000000000000400", name: "Ops Reserved" },
+  ];
+  const reserved = new Set(["100000000000000400"]);
+  expect(channelChoices(channels, reserved, " OPS ")).toEqual([
+    { name: "ops bravo", value: "100000000000000020" },
+    { name: "Ops Alpha", value: "100000000000000001" },
+    { name: "Old Ops", value: "99999999999999999" },
+  ]);
+  expect(channelChoices(channels, reserved, "").map((c) => c.value)).toEqual([
+    "100000000000000300",
+    "100000000000000020",
+    "100000000000000001",
+    "99999999999999999",
+  ]);
+  const many = Array.from({ length: 30 }, (_, n) => ({
+    id: String(1000 + n),
+    name: "x".repeat(120),
+  }));
+  const limited = channelChoices(many, new Set(), "");
+  expect(limited).toHaveLength(25);
+  expect(limited[0]).toEqual({ name: "x".repeat(100), value: "1029" });
+});
+
+test("a rename that is absent or blank renames nothing; a given name is trimmed and cut to 100 characters", () => {
+  expect(childName(undefined)).toBeNull();
+  expect(childName("   ")).toBeNull();
+  expect(childName("  Overflow  ")).toBe("Overflow");
+  expect(childName(` ${"y".repeat(120)}`)).toBe("y".repeat(100));
 });

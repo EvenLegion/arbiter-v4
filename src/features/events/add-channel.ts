@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { UserError } from "../../actions/errors.ts";
+import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { addChild, stillHolds } from "./channel-store.ts";
+import { syncEventMessages } from "./messages.ts";
+import { childName } from "./policy.ts";
+import { loadEvent, type EventView } from "./store.ts";
+import {
+  alreadyParent,
+  alreadyTracked,
+  childAdded,
+  childNotice,
+  reservedMessage,
+} from "./view.ts";
+
+const NOT_LIVE = "Selected event must be in draft or active state.";
+
+async function targetChannel(
+  ctx: ActionContext,
+  actorId: string,
+  chosen: string | undefined,
+): Promise<string> {
+  if (chosen === undefined) {
+    const current = await ctx.discord.voiceChannelOf(actorId);
+    if (current === null) {
+      throw new UserError(
+        "You must be in a voice channel or choose a `channel`.",
+      );
+    }
+    return current;
+  }
+  const channels = await ctx.discord.listVoiceChannels();
+  if (!channels.some((channel) => channel.id === chosen)) {
+    throw new UserError(
+      "Selected `channel` was not found or is not a voice channel.",
+    );
+  }
+  return chosen;
+}
+
+const saved = z.object({ added: z.boolean(), name: z.string() });
+
+export const eventAddChannel = defineAction({
+  kind: "event.add-channel",
+  input: z.object({
+    event: z.number().int(),
+    channel: z.string().max(20).optional(),
+    rename: z.string().max(100).optional(),
+  }),
+  async run(ctx, input) {
+    const eventId = input.event;
+    const actorId = ctx.action.actorDiscordUserId;
+    if (actorId === null) throw new Error(`${ctx.action.ref} has no actor`);
+    const channelId = await ctx.step(
+      "channel",
+      () => targetChannel(ctx, actorId, input.channel),
+      { label: "Voice channel checked", result: z.string() },
+    );
+    const { added, name } = await ctx.commit(
+      "child",
+      async (tx) => {
+        const child = { eventId, channelId, actorDiscordUserId: actorId };
+        const result = await addChild(tx, child);
+        if (result.kind === "reserved") {
+          throw new UserError(reservedMessage(channelId, result.holder));
+        }
+        if (result.kind === "closed") throw new UserError(NOT_LIVE);
+        if (result.kind === "unknownActor") {
+          throw new UserError("I could not find your member record.");
+        }
+        if (result.kind === "parent") {
+          throw new UserError(alreadyParent(channelId, result.name));
+        }
+        return { added: result.kind === "added", name: result.name };
+      },
+      { label: "Sub channel saved", result: saved },
+    );
+    let view: EventView | undefined;
+    if (added) {
+      await ctx.step(
+        "summary",
+        async () => {
+          view = await syncEventMessages(ctx, eventId);
+        },
+        { label: "Summary updated", required: false },
+      );
+      view ??= await loadEvent(ctx.db, eventId);
+    }
+    const parentId =
+      view?.channels.find((c) => c.kind === "PARENT_VC")?.channelId ?? null;
+    if (added) {
+      const notice = childNotice(actorId, channelId, parentId, name);
+      const targets = [
+        ["thread", view?.threadId ?? null, "Notice posted in the thread"],
+        ["child", channelId, "Notice posted in the sub channel"],
+        ["parent", parentId, "Notice posted in the Main channel"],
+      ] as const;
+      for (const [key, target, label] of targets) {
+        if (target === null) continue;
+        await ctx.step(
+          `notice-${key}`,
+          () =>
+            ctx.discord.sendMessage(target, notice, {
+              nonce: `${ctx.action.id}:n${key}`,
+            }),
+          { label, mode: "once", required: false },
+        );
+      }
+    }
+    const rename = childName(input.rename);
+    if (rename !== null) {
+      await ctx.step(
+        "rename",
+        async () => {
+          if (!(await stillHolds(ctx.db, eventId, channelId))) return;
+          const actor = await ctx.discord.getMember(actorId);
+          await ctx.discord.renameChannel(
+            channelId,
+            rename,
+            `Event add-channel by ${actor?.username ?? actorId}`,
+          );
+        },
+        { label: "Sub channel renamed", required: false },
+      );
+    }
+    return added
+      ? childAdded(channelId, parentId, name)
+      : alreadyTracked(channelId, name);
+  },
+});
