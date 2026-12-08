@@ -10,6 +10,9 @@ import {
 import { createLog } from "../log.ts";
 import { createTestApp, TEST_START, type TestApp } from "../testing/app.ts";
 import { commandInteraction } from "../testing/interaction.ts";
+import { RetryLater } from "./errors.ts";
+import { execute } from "./execute.ts";
+import { Reschedule } from "./interrupts.ts";
 import { defineAction } from "./steps.ts";
 import { claimActions, insertAction, LEASE_MS, saveSteps } from "./store.ts";
 
@@ -44,11 +47,21 @@ const held = defineAction({
   },
 });
 
+const waiting = defineAction({
+  kind: "test.waiting",
+  input: z.object({ retry: z.boolean() }),
+  async run(ctx, { retry }) {
+    await ctx.step("draft", () => Promise.resolve(), { label: "Draft" });
+    if (retry) throw new RetryLater("Discord did not answer");
+    throw new Reschedule(60_000);
+  },
+});
+
 beforeAll(async () => {
   database = await createTestDatabase();
   bot = await createTestApp({
     db: database.db,
-    actions: [simple, committing, held],
+    actions: [simple, committing, held, waiting],
   });
 });
 
@@ -280,4 +293,50 @@ test("with background actions queued ahead of an interactive one and one free sl
     bulkFree: 1,
   });
   expect(bulk?.id).toBe(urgentBulk!.id);
+});
+
+let requeues = 0;
+
+const start = async (retry: boolean) => {
+  requeues += 1;
+  const token = `requeue-${requeues}`;
+  const row = await insertAction(
+    bot.app.db,
+    {
+      kind: waiting.kind,
+      payload: { retry },
+      source: "command",
+      actorDiscordUserId: "42",
+      replyToken: token,
+      replyExpiresAt: new Date(TEST_START.getTime() + 900_000),
+    },
+    { now: TEST_START, runningOn: "requeuer" },
+  );
+  const edits = () =>
+    bot.discord.calls.filter((call) => call.args[0] === token).length;
+  return { row: row!, edits };
+};
+const execution = (stopping: boolean) => ({
+  services: bot.app,
+  definition: waiting,
+  workerId: "requeuer",
+  stopping: () => stopping,
+});
+
+test("a requeue edits the reply only when its transition succeeded and the delay is over 5 s", async () => {
+  const stale = await start(false);
+  await execute(execution(false), { ...stale.row, attempts: 1 });
+  const stopped = await start(false);
+  await execute(execution(true), stopped.row);
+  const backoff = await start(true);
+  await execute(execution(false), backoff.row);
+  const rescheduled = await start(false);
+  await execute(execution(false), rescheduled.row);
+
+  expect([stale, stopped, backoff, rescheduled].map((r) => r.edits())).toEqual([
+    0, 0, 0, 1,
+  ]);
+  for (const { row } of [stopped, backoff, rescheduled]) {
+    expect(await load(row.id)).toMatchObject({ status: "QUEUED" });
+  }
 });

@@ -79,25 +79,39 @@ export const progressText = (progress: Progress, ref: string) => {
 export const expiryText = (ref: string) =>
   `Still working. This reply expires soon, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`;
 
-export function requeueText(
-  steps: Steps,
-  runAt: Date,
-  ref: string,
-  expires: boolean,
-): string {
+export function requeueText(options: {
+  readonly steps: Steps;
+  readonly runAt: Date;
+  readonly ref: string;
+  readonly expires: boolean;
+  readonly button: boolean;
+  readonly progress?: string | undefined;
+}): string {
+  const { steps, runAt, ref } = options;
   const done = Object.values(steps).filter((step) => step.status === "done");
   const lines = done.map((step) => `- ${step.label}: done.`);
   const when = `<t:${Math.ceil(runAt.getTime() / 1000)}:R>`;
-  const rest = expires
-    ? `The rest will run ${when}. This reply expires before then, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`
-    : `The rest will run ${when}, and this reply will show the report. (${ref})`;
+  const show = `\`/staff actions show action:${ref.slice(2)}\``;
+  const rest = options.expires
+    ? `The rest will run ${when}. This ${options.button ? "message" : "reply"} expires before then, so the report will arrive by DM and in ${show}.`
+    : options.button
+      ? `The rest will run ${when}, and the report will arrive in a new message. (${ref})`
+      : `The rest will run ${when}, and this reply will show the report. (${ref})`;
   const head = done.length > 0 ? ["Not finished yet. Done so far:"] : [];
-  return [...head, ...lines, rest].join("\n");
+  const progress =
+    options.progress === undefined
+      ? []
+      : [options.progress.replace(` (${ref})`, "")];
+  return [...progress, ...head, ...lines, rest].join("\n");
 }
 
 export interface ProgressReporter {
   readonly report: (progress: Progress) => Promise<void>;
-  readonly requeued: (steps: Steps, runAt: Date) => Promise<void>;
+  readonly requeued: (
+    steps: Steps,
+    runAt: Date,
+    delayMs: number,
+  ) => Promise<void>;
   readonly followUpId: () => string | undefined;
 }
 
@@ -153,14 +167,14 @@ export function progressReporter(options: {
     lastAt = now.getTime();
     return edit(text);
   };
-  const requeued = async (steps: Steps, runAt: Date) => {
-    const now = clock.now();
-    if (!open || !live(row, now)) return;
-    if (runAt.getTime() - now.getTime() < REQUEUE_REPLY_MS) return;
+  const requeued = async (steps: Steps, runAt: Date, delayMs: number) => {
+    if (!open || !live(row, clock.now())) return;
+    if (delayMs <= REQUEUE_REPLY_MS) return;
     const expiresAt = row.replyExpiresAt?.getTime() ?? 0;
     const expires = runAt.getTime() >= expiresAt - EXPIRY_NOTICE_MS;
     if (expires) open = false;
-    return edit(requeueText(steps, runAt, ref, expires));
+    const text = { steps, runAt, ref, expires, button, progress: last };
+    return edit(requeueText(text));
   };
   return { report, requeued, followUpId: () => followUpId };
 }

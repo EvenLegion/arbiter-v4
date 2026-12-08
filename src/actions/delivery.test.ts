@@ -119,39 +119,81 @@ test("a bulk action from a button shows progress in one ephemeral follow-up and 
   ]);
 });
 
-test.each([
-  ["longer than", REQUEUE_REPLY_MS, true],
-  ["shorter than", REQUEUE_REPLY_MS - 1, false],
-])(
-  "a requeue %s the threshold decides whether the reply lists the finished steps",
-  async (_, delayMs, replies) => {
-    const discord = new FakeDiscord();
-    const clock = settableClock(TEST_START);
-    const { requeued } = progressReporter({
-      discord,
-      clock,
-      log,
-      row: row(900_000),
-      bulk: false,
-    });
-    const steps = {
-      draft: { status: "done", label: "Draft" },
-      thread: { status: "done", label: "Thread" },
-      rename: { status: "started", label: "Channel rename" },
-    } as const;
-    const runAt = new Date(TEST_START.getTime() + delayMs);
+const steps = {
+  draft: { status: "done", label: "Draft" },
+  thread: { status: "done", label: "Thread" },
+  rename: { status: "started", label: "Channel rename" },
+} as const;
 
-    await requeued(steps, runAt);
+const finished = [
+  "Not finished yet. Done so far:",
+  "- Draft: done.",
+  "- Thread: done.",
+];
 
-    const at = Math.ceil(runAt.getTime() / 1000);
-    const content = [
-      "Not finished yet. Done so far:",
-      "- Draft: done.",
-      "- Thread: done.",
-      `The rest will run <t:${at}:R>, and this reply will show the report. (A-7)`,
-    ].join("\n");
-    expect(discord.calls).toEqual(
-      replies ? [{ method: "editReply", args: ["token", { content }] }] : [],
-    );
-  },
-);
+const requeueAfter = async (options: {
+  readonly delayMs: number;
+  readonly source?: "command" | "button";
+  readonly expiresInMs?: number;
+  readonly progress?: boolean;
+}) => {
+  const discord = new FakeDiscord();
+  const clock = settableClock(TEST_START);
+  const reporter = progressReporter({
+    discord,
+    clock,
+    log,
+    row: {
+      ...row(options.expiresInMs ?? 900_000),
+      source: options.source ?? "command",
+    },
+    bulk: true,
+  });
+  if (options.progress === true) await reporter.report(counts);
+  const runAt = new Date(TEST_START.getTime() + options.delayMs);
+  await reporter.requeued(steps, runAt, options.delayMs);
+  const at = `<t:${Math.ceil(runAt.getTime() / 1000)}:R>`;
+  const last = discord.calls.at(-1)?.args[1];
+  return { calls: discord.calls.length, last, at };
+};
+
+test("a requeue longer than the threshold edits the reply with the finished steps; one at the threshold sends nothing", async () => {
+  const long = await requeueAfter({ delayMs: REQUEUE_REPLY_MS + 1 });
+  const short = await requeueAfter({ delayMs: REQUEUE_REPLY_MS });
+
+  expect(long.last).toEqual({
+    content: [
+      ...finished,
+      `The rest will run ${long.at}, and this reply will show the report. (A-7)`,
+    ].join("\n"),
+  });
+  expect(short.calls).toBe(0);
+});
+
+test("the interim text says where the report will arrive", async () => {
+  const delayMs = 60_000;
+  const button = await requeueAfter({ delayMs, source: "button" });
+  const expiring = await requeueAfter({ delayMs, expiresInMs: 100_000 });
+  const progress = await requeueAfter({ delayMs, progress: true });
+
+  expect(button.last).toEqual({
+    content: [
+      ...finished,
+      `The rest will run ${button.at}, and the report will arrive in a new message. (A-7)`,
+    ].join("\n"),
+  });
+  expect(expiring.last).toEqual({
+    content: [
+      ...finished,
+      `The rest will run ${expiring.at}. This reply expires before then, so the report will arrive by DM and in \`/staff actions show action:7\`.`,
+    ].join("\n"),
+  });
+  expect(progress.calls).toBe(2);
+  expect(progress.last).toEqual({
+    content: [
+      "Working on it: 10 of 100 handled.",
+      ...finished,
+      `The rest will run ${progress.at}, and this reply will show the report. (A-7)`,
+    ].join("\n"),
+  });
+});
