@@ -73,6 +73,26 @@ const dms = defineAction({
   },
 });
 
+const both = defineAction({
+  kind: "test.bulk-both",
+  bulk: true,
+  input: z.object({ count: z.number() }),
+  async run(ctx, input) {
+    const members = planOf(input.count);
+    await ctx.forEachItem("roles", members, ({ key }) =>
+      ctx.discord.addRole(key, "900", "test"),
+    );
+    await ctx.forEachItem(
+      "dms",
+      members,
+      async ({ key }) => {
+        await ctx.discord.sendDm(key, { content: "hi" });
+      },
+      { mode: "once" },
+    );
+  },
+});
+
 let database: TestDatabase;
 const bots: TestApp[] = [];
 
@@ -81,7 +101,7 @@ const instance = async (offsetMs = 0) => {
   const bot = await createTestApp({
     db: database.db,
     clock,
-    actions: [roles, dms],
+    actions: [roles, dms, both],
   });
   bots.push(bot);
   return bot;
@@ -258,4 +278,40 @@ test("cancelling a fan-out that was requeued mid-run settles its items", async (
 
   expect(await itemCounts(row.id)).toEqual({ DONE: 60, SKIPPED: 40 });
   expect((await load(row.id)).status).toBe("CANCELLED");
+});
+
+test("two fan-outs over the same members keep their own items", async () => {
+  const bot = await instance();
+  const row = await submit(bot, both.kind, { count: 3 });
+  await bot.app.actions.drain();
+
+  expect(bot.discord.calls.map((call) => call.method)).toEqual([
+    ...Array.from({ length: 3 }, () => "addRole"),
+    ...Array.from({ length: 3 }, () => "sendDm"),
+  ]);
+  expect(await itemCounts(row.id)).toEqual({ DONE: 6 });
+});
+
+test("a rate limit that ends the action after an hour settles its items in the report", async () => {
+  const bot = await instance();
+  hooks.item = (key) =>
+    key === member(2).key
+      ? Promise.reject(
+          new DiscordError("rate_limited", "paused", { retryAfterMs: 30_000 }),
+        )
+      : Promise.resolve();
+  const row = await submit(bot, roles.kind, { count: 3 });
+  await bot.app.actions.drain();
+  expect((await load(row.id)).status).toBe("QUEUED");
+
+  bot.clock.advance(61 * 60_000);
+  await bot.app.actions.drain();
+
+  expect(await itemCounts(row.id)).toEqual({ DONE: 1, SKIPPED: 2 });
+  expect(await load(row.id)).toMatchObject({
+    status: "FAILED",
+    report: {
+      lines: expect.arrayContaining(["Roles: 1 of 3 done, 2 skipped."]),
+    },
+  });
 });

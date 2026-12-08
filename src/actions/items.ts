@@ -2,8 +2,13 @@ import type { Clock } from "../clock.ts";
 import type { Db } from "../db/client.ts";
 import { discordReason } from "../discord/replies.ts";
 import type { Log } from "../log.ts";
-import { BACKOFF_MS, classify, MAX_ATTEMPTS } from "./errors.ts";
-import { Cancelled, Reschedule, Stopping } from "./interrupts.ts";
+import {
+  BACKOFF_MS,
+  classify,
+  MAX_ATTEMPTS,
+  type Classified,
+} from "./errors.ts";
+
 import {
   insertItems,
   markItemsStarted,
@@ -21,7 +26,6 @@ import {
   type Progress,
 } from "./item-summary.ts";
 import { failureMessage, MAY_NOT_HAVE_BEEN_DELIVERED } from "./report.ts";
-import type { StepRecord, Steps } from "./steps.ts";
 import type { Owner, Tx } from "./store.ts";
 
 export const FLUSH_RESULTS = 50;
@@ -40,37 +44,8 @@ export type FanOutEnd =
   | { readonly end: "stopping" }
   | { readonly end: "later"; readonly delayMs: number };
 
-export interface ItemOptions {
-  readonly label?: string;
-  readonly mode?: "retry" | "once";
-  readonly required?: boolean;
-}
-
-export type ForEachItem = <T extends Item>(
-  name: string,
-  items: readonly T[],
-  work: (item: T) => Promise<void>,
-  options?: ItemOptions,
-) => Promise<ItemSummary>;
-
-export interface ItemRun {
-  readonly db: Db;
-  readonly clock: Clock;
-  readonly log: Log;
-  readonly ref: string;
-  readonly owner: Owner;
-  readonly steps: Steps;
-  dirty(): boolean;
-  persist(tx?: Tx, progress?: Progress): Promise<void>;
-  fail(required: boolean, label: string): void;
-  partial(): void;
-  stopping(): boolean;
-  cancelled(): boolean;
-  progress(progress: Progress): Promise<void>;
-  lost(): Error;
-}
-
-interface FanOutRun {
+export interface FanOutRun {
+  readonly name: string;
   readonly db: Db;
   readonly clock: Clock;
   readonly log: Log;
@@ -80,6 +55,7 @@ interface FanOutRun {
   interrupted(): "stopping" | "cancelled" | undefined;
   save(tx: Tx, progress: Progress): Promise<void>;
   settle(end: FanOutEnd): void;
+  lastChance(): boolean;
   progress(progress: Progress): Promise<void>;
   lost(): Error;
 }
@@ -106,8 +82,22 @@ export async function fanOut<T extends Item>(
   for (const key of keys) {
     states.set(key, { key, status: "PENDING", note: null, attempts: 0 });
   }
-  const inserted = await insertItems(db, owner.id, keys, clock.now());
-  const known = inserted === keys.length ? [] : await readItems(db, owner.id);
+  const prefix = `${run.name}:`;
+  const stored = (key: string) => `${prefix}${key}`;
+  const inserted = await insertItems(
+    db,
+    owner.id,
+    keys.map(stored),
+    clock.now(),
+  );
+  const known =
+    inserted === keys.length
+      ? []
+      : (await readItems(db, owner.id)).flatMap((row) =>
+          row.key.startsWith(prefix)
+            ? [{ ...row, key: row.key.slice(prefix.length) }]
+            : [],
+        );
   for (const row of known) {
     if (!states.has(row.key)) continue;
     if (row.status === "STARTED") {
@@ -123,7 +113,11 @@ export async function fanOut<T extends Item>(
     const progress = progressOf(summarize(items, states));
     await db.transaction(async (tx) => {
       await run.save(tx, progress);
-      await writeItems(tx, owner.id, writes, now);
+      const rows = writes.map((write) => ({
+        ...write,
+        key: stored(write.key),
+      }));
+      await writeItems(tx, owner.id, rows, now);
     });
     lastFlush = now.getTime();
     await run.progress(progress);
@@ -187,7 +181,8 @@ export async function fanOut<T extends Item>(
     [...states.values()].some((state) => state.status === "DONE"),
   );
   let interrupted: "stopping" | "cancelled" | undefined;
-  let stopped: string | undefined;
+  let stopped: { reason: string; note: string } | undefined;
+  let refusal: unknown;
   passes: for (let start = 0; start < queue.length; start += MARK_BATCH) {
     const batch = queue.slice(start, start + MARK_BATCH);
     interrupted = run.interrupted();
@@ -196,7 +191,7 @@ export async function fanOut<T extends Item>(
       const marked = await markItemsStarted(
         db,
         owner,
-        batch.map((item) => item.key),
+        batch.map((item) => stored(item.key)),
         clock.now(),
       );
       if (marked !== batch.length) throw run.lost();
@@ -215,12 +210,21 @@ export async function fanOut<T extends Item>(
       const refused = await attempt(item);
       if (refused !== undefined) {
         release(batch.slice(index + 1));
-        await flush();
-        throw refused;
+        if (!run.lastChance()) {
+          await flush();
+          throw refused;
+        }
+        refusal = refused;
+        stopped = giveUp(classify(refused), run.ref);
+        break passes;
       }
       const state = states.get(item.key);
-      stopped = streak(state?.status ?? "PENDING", state?.note ?? null);
-      if (stopped !== undefined) {
+      const same = streak(state?.status ?? "PENDING", state?.note ?? null);
+      if (same !== undefined) {
+        stopped = {
+          reason: `The first ${IDENTICAL_FAILURES} failed the same way: ${same}`,
+          note: `Not tried: the first ${IDENTICAL_FAILURES} failed the same way.`,
+        };
         release(batch.slice(index + 1));
         break passes;
       }
@@ -246,72 +250,22 @@ export async function fanOut<T extends Item>(
       delayMs: delayFor(Math.max(...left.map((state) => state.attempts))),
     };
   }
-  const note =
-    stopped === undefined
-      ? CANCELLED_NOTE
-      : `Not tried: the first ${IDENTICAL_FAILURES} failed the same way.`;
+  const note = stopped?.note ?? CANCELLED_NOTE;
   for (const state of left) set({ ...state, status: "SKIPPED", note });
   const summary = summarize(items, states);
   const end: FanOutEnd =
     stopped !== undefined
-      ? { end: "stopped", summary, reason: stopped }
+      ? { end: "stopped", summary, reason: stopped.reason }
       : interrupted === "cancelled"
         ? { end: "cancelled", summary }
         : { end: "done", summary };
   run.settle(end);
   await flush();
+  if (refusal !== undefined) throw refusal;
   return end;
 }
 
-const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
-  if (end.end === "done" || end.end === "cancelled") {
-    return { status: "done", label, items: end.summary };
-  }
-  if (end.end !== "stopped") return undefined;
-  const reason = `The first ${IDENTICAL_FAILURES} failed the same way: ${end.reason}`;
-  return { status: "failed", label, reason, items: end.summary };
-};
-
-export function createForEachItem(run: ItemRun): ForEachItem {
-  const { ref, steps } = run;
-  return async (name, items, work, options = {}) => {
-    const { label = name, mode = "retry", required = true } = options;
-    const prior = steps[name];
-    if (prior?.status === "done" && prior.items) {
-      if (prior.items.failed + prior.items.warned > 0) run.partial();
-      return prior.items;
-    }
-    if (prior?.status === "failed" && prior.items) {
-      run.fail(required, label);
-      return prior.items;
-    }
-    if (prior !== undefined) throw new Error(`${ref}: ${name} is a step`);
-    if (run.stopping()) throw new Stopping(`${ref} stops for shutdown`);
-    if (run.dirty()) await run.persist();
-    const interrupted = () => {
-      if (run.stopping()) return "stopping";
-      return run.cancelled() ? "cancelled" : undefined;
-    };
-    const settle = (end: FanOutEnd) => {
-      const record = settled(label, end);
-      if (record !== undefined) steps[name] = record;
-    };
-    const end = await fanOut(
-      {
-        ...run,
-        mode,
-        interrupted,
-        settle,
-        save: (tx, progress) => run.persist(tx, progress),
-      },
-      items,
-      work,
-    );
-    if (end.end === "stopping") throw new Stopping(`${ref} stops for shutdown`);
-    if (end.end === "later") throw new Reschedule(end.delayMs);
-    if (end.end === "cancelled") throw new Cancelled(`${ref} was cancelled`);
-    if (end.end === "stopped") run.fail(required, label);
-    if (end.summary.failed + end.summary.warned > 0) run.partial();
-    return end.summary;
-  };
-}
+const giveUp = (classified: Classified, ref: string) => ({
+  reason: failureMessage(classified, ref),
+  note: "Not tried: Discord kept rate-limiting this action.",
+});

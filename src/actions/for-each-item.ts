@@ -1,0 +1,92 @@
+import type { Clock } from "../clock.ts";
+import type { Db } from "../db/client.ts";
+import type { Log } from "../log.ts";
+import { Cancelled, Reschedule, Stopping } from "./interrupts.ts";
+import type { Item, ItemSummary, Progress } from "./item-summary.ts";
+import { fanOut, type FanOutEnd } from "./items.ts";
+import type { StepRecord, Steps } from "./steps.ts";
+import type { Owner, Tx } from "./store.ts";
+
+export interface ItemOptions {
+  readonly label?: string;
+  readonly mode?: "retry" | "once";
+  readonly required?: boolean;
+}
+
+export type ForEachItem = <T extends Item>(
+  name: string,
+  items: readonly T[],
+  work: (item: T) => Promise<void>,
+  options?: ItemOptions,
+) => Promise<ItemSummary>;
+
+export interface ItemRun {
+  readonly db: Db;
+  readonly clock: Clock;
+  readonly log: Log;
+  readonly ref: string;
+  readonly owner: Owner;
+  readonly steps: Steps;
+  dirty(): boolean;
+  persist(tx?: Tx, progress?: Progress): Promise<void>;
+  fail(required: boolean, label: string): void;
+  partial(): void;
+  stopping(): boolean;
+  cancelled(): boolean;
+  lastChance(): boolean;
+  progress(progress: Progress): Promise<void>;
+  lost(): Error;
+}
+
+const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
+  if (end.end === "done" || end.end === "cancelled") {
+    return { status: "done", label, items: end.summary };
+  }
+  if (end.end !== "stopped") return undefined;
+  return { status: "failed", label, reason: end.reason, items: end.summary };
+};
+
+export function createForEachItem(run: ItemRun): ForEachItem {
+  const { ref, steps } = run;
+  return async (name, items, work, options = {}) => {
+    const { label = name, mode = "retry", required = true } = options;
+    const prior = steps[name];
+    if (prior?.status === "done" && prior.items) {
+      if (prior.items.failed + prior.items.warned > 0) run.partial();
+      return prior.items;
+    }
+    if (prior?.status === "failed" && prior.items) {
+      run.fail(required, label);
+      return prior.items;
+    }
+    if (prior !== undefined) throw new Error(`${ref}: ${name} is a step`);
+    if (run.stopping()) throw new Stopping(`${ref} stops for shutdown`);
+    if (run.dirty()) await run.persist();
+    const interrupted = () => {
+      if (run.stopping()) return "stopping";
+      return run.cancelled() ? "cancelled" : undefined;
+    };
+    const settle = (end: FanOutEnd) => {
+      const record = settled(label, end);
+      if (record !== undefined) steps[name] = record;
+    };
+    const end = await fanOut(
+      {
+        ...run,
+        name,
+        mode,
+        interrupted,
+        settle,
+        save: (tx, progress) => run.persist(tx, progress),
+      },
+      items,
+      work,
+    );
+    if (end.end === "stopping") throw new Stopping(`${ref} stops for shutdown`);
+    if (end.end === "later") throw new Reschedule(end.delayMs);
+    if (end.end === "cancelled") throw new Cancelled(`${ref} was cancelled`);
+    if (end.end === "stopped") run.fail(required, label);
+    if (end.summary.failed + end.summary.warned > 0) run.partial();
+    return end.summary;
+  };
+}

@@ -3,10 +3,10 @@ import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
-import { classify } from "./errors.ts";
+import { classify, RATE_LIMITED_FOR_MS } from "./errors.ts";
 import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
-import { createForEachItem, type ForEachItem } from "./items.ts";
+import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
 
 const stepRecord = z.discriminatedUnion("status", [
@@ -296,6 +296,9 @@ export function startRun(options: {
     },
     stopping: options.stopping,
     cancelled: () => cancelled,
+    lastChance: () =>
+      clock.now().getTime() - (row.startedAt ?? row.createdAt).getTime() >
+      RATE_LIMITED_FOR_MS,
     progress: options.progress ?? (() => Promise.resolve()),
     lost,
   });
