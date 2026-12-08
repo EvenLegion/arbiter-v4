@@ -27,6 +27,15 @@ export async function insertItems(
   return inserted.length;
 }
 
+export async function hasItems(db: Db, actionId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ actionId: actionItem.actionId })
+    .from(actionItem)
+    .where(eq(actionItem.actionId, actionId))
+    .limit(1);
+  return row !== undefined;
+}
+
 export async function readItems(
   db: Db,
   actionId: number,

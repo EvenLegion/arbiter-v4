@@ -79,9 +79,10 @@ const both = defineAction({
   input: z.object({ count: z.number() }),
   async run(ctx, input) {
     const members = planOf(input.count);
-    await ctx.forEachItem("roles", members, ({ key }) =>
-      ctx.discord.addRole(key, "900", "test"),
-    );
+    await ctx.forEachItem("roles", members, async ({ key }) => {
+      await hooks.item(key);
+      await ctx.discord.addRole(key, "900", "test");
+    });
     await ctx.forEachItem(
       "dms",
       members,
@@ -278,6 +279,30 @@ test("cancelling a fan-out that was requeued mid-run settles its items", async (
 
   expect(await itemCounts(row.id)).toEqual({ DONE: 60, SKIPPED: 40 });
   expect((await load(row.id)).status).toBe("CANCELLED");
+});
+
+test("cancelling a requeued action whose first step is a fan-out settles its items", async () => {
+  const bot = await instance();
+  const { arrived, release } = hold(member(2).key);
+  const row = await submit(bot, both.kind, { count: 3 });
+  await arrived;
+  const stopped = bot.app.actions.stop();
+  release();
+  await stopped;
+  expect(await requestCancel(database.db, row.id, TEST_START)).toBe("QUEUED");
+
+  const next = await instance();
+  await next.app.actions.drain();
+
+  expect(next.discord.calls).toEqual([]);
+  expect(await itemCounts(row.id)).toEqual({ DONE: 2, SKIPPED: 1 });
+  expect(await load(row.id)).toMatchObject({
+    status: "CANCELLED",
+    report: {
+      headline: CANCELLED,
+      lines: ["roles: 2 of 3 done, 1 skipped."],
+    },
+  });
 });
 
 test("two fan-outs over the same members keep their own items", async () => {

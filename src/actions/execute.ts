@@ -1,5 +1,6 @@
 import { deliverReport, progressReporter, reportTargets } from "./delivery.ts";
 import { classify, retry } from "./errors.ts";
+import { hasItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
 import { buildReport, failureMessage, renderReport } from "./report.ts";
 import {
@@ -123,7 +124,8 @@ export async function execute(
   const discord = services.discord.as(definition.priority);
   if (
     row.cancelRequestedAt !== null &&
-    Object.keys(readSteps(row.steps)).length === 0
+    Object.keys(readSteps(row.steps)).length === 0 &&
+    !(await hasItems(services.db, row.id))
   ) {
     const end = { status: "CANCELLED", headline: CANCELLED_BEFORE } as const;
     const progress = { report: {}, write: undefined };
