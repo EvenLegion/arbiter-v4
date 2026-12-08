@@ -33,6 +33,7 @@ jobs:
       cancel-in-progress: false
     env:
       VERSION: ${{ inputs.version }}
+      EVENT: ${{ github.event_name }}
     # An explicit bash adds pipefail, so `deploy.sh | tee` fails the step when deploy.sh fails.
     defaults:
       run:
@@ -66,13 +67,17 @@ jobs:
         run: |
           scp deploy/compose.prod.yaml production:/opt/arbiter-v4/compose.yaml.new
           scp deploy/deploy.sh production:/opt/arbiter-v4/deploy.sh.new
-          ssh production 'cd /opt/arbiter-v4 && chmod +x deploy.sh.new && mv compose.yaml.new compose.yaml && mv deploy.sh.new deploy.sh'
+          ssh production 'chmod +x /opt/arbiter-v4/deploy.sh.new'
       - name: Deploy
         id: deploy
         run: |
           # VERSION is checked above (digits and dots) and is meant to expand here.
           # shellcheck disable=SC2029
-          ssh production /opt/arbiter-v4/deploy.sh "$VERSION" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          # After a release, skip a version older than the one serving; by hand, deploy as asked (a rollback).
+          flags=()
+          [[ "$EVENT" == workflow_dispatch ]] || flags=(--if-newer)
+          # deploy.sh.new installs itself and compose.yaml.new under the deploy lock, after the version check.
+          ssh production /opt/arbiter-v4/deploy.sh.new --install "${flags[@]}" "$VERSION" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
       # A failed run fails the job, so GitHub notifies the owner; the summary says what to do (AV4-84).
       - name: Report the failure
         if: failure() && steps.deploy.outcome == 'failure'

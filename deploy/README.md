@@ -99,9 +99,25 @@ also reads a `compose.override.yaml` beside `compose.yaml`; production has none.
 The deploy job fails, so GitHub sends the owner its failure notification, and the job's summary
 says what failed with `deploy.sh`'s last lines (`failure-summary.sh`). When the new slot is serving
 but the old one did not stop, the summary leads with that and with the command that stops the old
-slot. Run it on the VPS at once: the two instances overlap until then, and after five minutes the
+slot, then the command that registers the new version's slash commands, which the deploy did not
+reach. Run both on the VPS at once: the two instances overlap until then, and after five minutes the
 new one no longer watches for events the old one starts (ADR 0015). The next deploy refuses to run
 until one slot is stopped.
+
+The job log holds only `deploy.sh`'s own lines. Everything the commands it runs print (Docker's
+output, the migration and command registration runs, and the bot's log lines from a slot that did not
+become healthy) stays on the server in
+`/opt/arbiter-v4/logs/deploy-<version>-<time>.log` (readable by the deploy user only), whose path the
+job log names. `deploy.sh` runs in its own session and writes its output to `logs/run.*` before the
+job prints it, so a dropped SSH connection, a cancelled job or a job timeout does not stop a deploy
+halfway: read that file to see how it ended.
+
+A deploy started by a release skips a version older than the one serving (`--if-newer`), so two
+releases approved out of order cannot roll production back. The job copies its `compose.yaml` and
+`deploy.sh` beside the live ones as `.new` files and runs `deploy.sh.new --install`, which moves them
+into place under the deploy lock and only once the version check has passed, so a skipped release
+leaves the serving version's files alone. A deploy started by hand always deploys
+the version given.
 
 ## Rollback
 
@@ -117,8 +133,9 @@ deploy/rehearse.sh
 
 Needs only Docker. It builds the image from this checkout and two variants (an upgrade and one that
 never becomes healthy), starts Postgres in a container, and runs `deploy.sh` through a first start,
-a dry run, an upgrade, a failed upgrade, a rollback and an upgrade whose old slot refuses to stop
-(a `docker` wrapper fails its `down`), checking after each which container serves
+a dry run, an upgrade, a failed upgrade, a rollback, an upgrade whose old slot refuses to stop
+(a `docker` wrapper fails its `down`, and the summary's stop and registration commands are then run)
+and an older release that `--if-newer` skips, checking after each which container serves
 and whose command set was registered last (in fake mode the registration logs the commands and
 sends nothing).
 Everything it creates is named `arbiter-rehearsal-<run id>`, so two runs on one host do not meet, and each run removes only what it created.
