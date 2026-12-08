@@ -94,10 +94,11 @@ const merits = command({
   run: async (ix, app) => {
     const requested = ix.options["member"];
     const target = typeof requested === "string" ? requested : ix.actor.userId;
-    await ix.reply({
-      ...(await history(app, ix.actor, target, 1)),
-      ephemeral: true,
-    });
+    await ix.deferReply({ ephemeral: true });
+    await app.discord.editReply(
+      ix.token,
+      await history(app, ix.actor, target, 1),
+    );
   },
 });
 
@@ -108,7 +109,9 @@ const page = button({
   run: async (ix, app) => {
     const request = pageRequest(ix.args);
     if (request === null) throw new UserError(NO_LONGER_ACTIVE);
-    await ix.update(
+    await ix.deferUpdate();
+    await app.discord.editReply(
+      ix.token,
       await history(app, ix.actor, request.targetUserId, request.page),
     );
   },

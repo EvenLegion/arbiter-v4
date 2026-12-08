@@ -76,6 +76,10 @@ export async function connectDiscord(options: {
     "Discord gateway ready",
   );
 
+  const logFailure = (what: string) => (error: unknown) => {
+    log.error({ err: error }, `${what} failed`);
+  };
+
   return {
     discord: liveDiscord(guild, applicationId),
     listen(inbound) {
@@ -88,16 +92,18 @@ export async function connectDiscord(options: {
           );
           return;
         }
-        void inbound.interaction(ix);
+        inbound.interaction(ix).catch(logFailure("Interaction"));
       };
       const onJoin = (member: GuildMember) => {
         if (member.guild.id !== guildId) return;
-        void inbound.memberEvent({
-          type: "memberJoined",
-          member: toMember(member),
-          guildName: member.guild.name,
-          joinedAt: member.joinedAt,
-        });
+        inbound
+          .memberEvent({
+            type: "memberJoined",
+            member: toMember(member),
+            guildName: member.guild.name,
+            joinedAt: member.joinedAt,
+          })
+          .catch(logFailure("Member join"));
       };
       const onUpdate = (
         before: GuildMember | PartialGuildMember,
@@ -106,11 +112,13 @@ export async function connectDiscord(options: {
         if (after.guild.id !== guildId) return;
         const difference = roleDifference(roleIdsOf(before), roleIdsOf(after));
         if (difference === null) return;
-        void inbound.memberEvent({
-          type: "memberRolesChanged",
-          member: toMember(after),
-          ...difference,
-        });
+        inbound
+          .memberEvent({
+            type: "memberRolesChanged",
+            member: toMember(after),
+            ...difference,
+          })
+          .catch(logFailure("Member role change"));
       };
       client.on(Events.InteractionCreate, onInteraction);
       client.on(Events.GuildMemberAdd, onJoin);

@@ -19,17 +19,18 @@ const rank = command({
   kind: "read",
   run: async (ix, app) => {
     const { userId, nickname, globalName, username } = ix.actor;
+    await ix.deferReply({ ephemeral: true });
     const totals = await meritTotals(app.db, [userId]);
     const total = totals.get(userId) ?? 0;
-    await ix.reply({
-      ...rankView({
+    await app.discord.editReply(
+      ix.token,
+      rankView({
         name: nickname ?? globalName ?? username,
         total,
         progress: progressFor(total),
         emojis: app.config.badges.emojiIds,
       }),
-      ephemeral: true,
-    });
+    );
   },
 });
 
@@ -38,12 +39,14 @@ const browseRanks = button({
   requires: "member",
   kind: "read",
   run: async (ix, app) => {
+    await ix.deferUpdate();
     const [members, totals] = await Promise.all([
       app.discord.listMembers(),
       meritTotals(app.db),
     ]);
     const humans = members.filter((m) => !m.isBot).map((m) => m.userId);
-    await ix.update(
+    await app.discord.editReply(
+      ix.token,
       ladderView({
         page: ladderPage(Number(ix.args[0] ?? 1)),
         counts: rankCounts(humans, totals),

@@ -30,6 +30,7 @@ const give = command({
       description: "Medal role to give",
       required: true,
       autocomplete: true,
+      max_length: 100,
     },
     {
       type: ApplicationCommandOptionType.User,

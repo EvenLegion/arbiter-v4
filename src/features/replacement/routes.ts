@@ -72,10 +72,8 @@ export const replacementRoutes: readonly Route[] = [
         );
       }
       const newId = String(ix.options["member"]);
-      await ix.reply({
-        ...(await preview(app, oldId, newId)),
-        ephemeral: true,
-      });
+      await ix.deferReply({ ephemeral: true });
+      await app.discord.editReply(ix.token, await preview(app, oldId, newId));
     },
   }),
   button({

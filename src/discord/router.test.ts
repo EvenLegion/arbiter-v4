@@ -31,6 +31,7 @@ function setup(
     config: loadConfig({
       DATABASE_URL: "postgres://x/y",
       DISCORD_FAKE: "1",
+      DISCORD_GUILD_ID: "200000000000000001",
       ...env,
     }),
     clock,
@@ -120,11 +121,8 @@ describe("ingress", () => {
   const other = "200000000000000002";
   it.each([
     [{}, false],
-    [{ DISCORD_GUILD_ID: guild, DEV_GUILD_ID: other }, false],
-    [{ DEV_GUILD_ID: guild }, false],
-    [{ DISCORD_GUILD_ID: other, DEV_GUILD_ID: guild }, false],
-    [{ DISCORD_GUILD_ID: other, DEV_GUILD_ID: other }, false],
-    [{ DISCORD_GUILD_ID: guild, DEV_GUILD_ID: guild }, true],
+    [{ DEV_GUILD_ID: other }, false],
+    [{ DEV_GUILD_ID: guild }, true],
   ])("runs /dev only in the dev guild (%j)", async (env, runs) => {
     const ran = { content: "ran" };
     const run = vi.fn<(ix: CommandInteraction) => Promise<void>>((ix) =>
@@ -212,18 +210,48 @@ describe("ingress", () => {
     ]);
   });
 
-  it("rejects when the failure itself cannot be delivered", async () => {
+  it("resolves when the reply and the failure reply both fail", async () => {
     const rank = command({
       name: "rank",
       description: "Rank",
       kind: "read",
       requires: "member",
-      run: () => Promise.reject(new UserError("Event is not active.")),
+      run: async (ix) => {
+        const first = ix.reply({ content: "rank" });
+        built.failNext("reply", new DiscordError("unavailable"));
+        await first;
+      },
     });
     const { ingress } = setup([rank]);
     const built = commandInteraction("rank");
     built.failNext("reply", new DiscordError("unavailable"));
-    await expect(ingress(built)).rejects.toThrow("unavailable");
+    await expect(ingress(built)).resolves.toBeUndefined();
+    expect(built.responses).toEqual([]);
+  });
+
+  it("answers an interaction from another guild without running it", async () => {
+    const run = vi.fn<() => Promise<void>>(() => Promise.resolve());
+    const rank = command({
+      name: "rank",
+      description: "Rank",
+      kind: "read",
+      requires: "member",
+      run,
+    });
+    const { ingress } = setup([rank], () => true, {
+      DISCORD_GUILD_ID: other,
+    });
+    const built = commandInteraction("rank");
+    await ingress(built);
+    expect(run).not.toHaveBeenCalled();
+    expect(built.responses).toEqual([
+      {
+        method: "reply",
+        args: [
+          { content: "This control is no longer active.", ephemeral: true },
+        ],
+      },
+    ]);
   });
 
   it("answers an unknown custom ID after 1.5 s", async () => {

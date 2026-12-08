@@ -15,10 +15,11 @@ const page = button({
     if (!Number.isSafeInteger(eventId) || !Number.isSafeInteger(requested)) {
       throw new UserError(NO_LONGER_ACTIVE);
     }
+    await ix.deferUpdate();
     const review = await loadReview(app.db, eventId, requested);
     if (review === undefined) throw new UserError("Event session not found.");
     const interval = app.config.events.trackingIntervalSeconds;
-    await ix.update(reviewView(review, interval));
+    await app.discord.editReply(ix.token, reviewView(review, interval));
   },
 });
 
