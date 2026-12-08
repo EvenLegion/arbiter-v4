@@ -85,8 +85,13 @@ async function settleAwarded(
       ]);
       return planAwarded(ctx.config.badges, awarded, members, totals);
     },
-    { label: "Plan", result: planned },
+    {
+      label: "Badge roles and promotion DMs",
+      result: planned,
+      required: false,
+    },
   );
+  if (plan === undefined) return;
   if (plan.badges.length > 0) {
     const summary = await ctx.forEachItem(
       "badges",
