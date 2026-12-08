@@ -125,18 +125,17 @@ export const clip = (text: string, limit = MESSAGE_LIMIT) =>
 
 const moreLine = (more: number) => `…and ${more} more in ${PROBLEMS_FILE}.`;
 
-export function renderReport(report: Report): Message {
+export function renderReport(report: Report, limit = MESSAGE_LIMIT): Message {
   const problems = report.problems ?? [];
   const room =
-    MESSAGE_LIMIT -
-    (problems.length > 0 ? 1 + moreLine(problems.length).length : 0);
+    limit - (problems.length > 0 ? 1 + moreLine(problems.length).length : 0);
   let content = clip([report.headline, ...report.lines].join("\n"), room);
   let shown = 0;
   for (const problem of problems.slice(0, INLINE_PROBLEMS)) {
     const line = `\n- ${problem.label}: ${problem.note}`;
     const rest = problems.length - shown - 1;
     const footer = rest > 0 ? 1 + moreLine(rest).length : 0;
-    if (content.length + line.length + footer > MESSAGE_LIMIT) break;
+    if (content.length + line.length + footer > limit) break;
     content += line;
     shown += 1;
   }

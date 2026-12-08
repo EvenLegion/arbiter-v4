@@ -10,6 +10,11 @@ import { FakeDiscord } from "./discord/fake.ts";
 import { connectDiscord } from "./discord/live/client.ts";
 import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
 import { guildCommands } from "./discord/routes.ts";
+import {
+  PRUNE_EVERY_MS,
+  PRUNE_RETRY_MS,
+  submitPrune,
+} from "./features/admin/actions.ts";
 import { routes } from "./features/index.ts";
 import { createLog } from "./log.ts";
 
@@ -63,6 +68,23 @@ const stopIngress =
   }) ?? (() => undefined);
 
 bot.app.actions.start();
+let pruneTimer: NodeJS.Timeout | undefined;
+const schedulePrune = (delayMs: number) => {
+  pruneTimer = setTimeout(prune, delayMs);
+};
+function prune(): void {
+  submitPrune(bot.app).then(
+    () => schedulePrune(PRUNE_EVERY_MS),
+    (error: unknown) => {
+      log.error(
+        { err: error, retryInMs: PRUNE_RETRY_MS },
+        "The daily prune was not recorded; retrying",
+      );
+      schedulePrune(PRUNE_RETRY_MS);
+    },
+  );
+}
+prune();
 writeFileSync(READY_FILE, `${process.pid}\n`);
 log.info(
   {
@@ -81,6 +103,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   notReady();
   log.info({ signal }, "Stopping: ingress off");
   bot.stop();
+  clearTimeout(pruneTimer);
   await bot.app.actions.stop();
   await live?.destroy();
   await db.close();
