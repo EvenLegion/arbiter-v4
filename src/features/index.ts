@@ -13,6 +13,8 @@ import { meritRoutes } from "./merits/routes.ts";
 import { nameActions } from "./names/actions.ts";
 import { nameRoutes } from "./names/routes.ts";
 import { rankActions } from "./rank/actions.ts";
+import { nicknameActions } from "./nicknames/actions.ts";
+import { nicknameRoutes } from "./nicknames/routes.ts";
 import { rankRoutes } from "./rank/routes.ts";
 import { replaceMember } from "./replacement/actions.ts";
 import { replacementRoutes } from "./replacement/routes.ts";
@@ -26,6 +28,7 @@ export const routes: readonly Route[] = [
   ...divisionRoutes,
   ...nameRoutes,
   ...memberRoutes,
+  ...nicknameRoutes,
   ...eventRoutes,
   ...adminRoutes,
   ...replacementRoutes,
@@ -36,6 +39,7 @@ export const actions: readonly ActionDefinition[] = [
   ...nameActions,
   ...memberActions,
   acceptMember,
+  ...nicknameActions,
   ...eventActions,
   cancelAction,
   pruneAction,

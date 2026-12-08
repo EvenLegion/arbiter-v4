@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { division, divisionMembership, user } from "../../db/schema/index.ts";
-import type { PrefixDivision } from "./policy.ts";
+import type { PrefixDivision, SyncUser } from "./policy.ts";
 
 export interface NicknameInputs {
   readonly baseNickname: string;
@@ -31,4 +31,38 @@ export async function nicknameInputs(
       code === null || kind === null ? [] : [{ code, kind, displayNamePrefix }],
     ),
   };
+}
+
+export async function syncUsers(
+  db: Db,
+  discordUserId?: string,
+): Promise<SyncUser[]> {
+  const rows = await db
+    .select({
+      userId: user.discordUserId,
+      username: user.discordUsername,
+      baseNickname: user.discordNickname,
+      replaced: sql<boolean>`${user.mergedIntoUserId} is not null`,
+      code: division.code,
+      kind: division.kind,
+      displayNamePrefix: division.displayNamePrefix,
+    })
+    .from(user)
+    .leftJoin(divisionMembership, eq(divisionMembership.userId, user.id))
+    .leftJoin(division, eq(division.id, divisionMembership.divisionId))
+    .where(
+      discordUserId === undefined
+        ? undefined
+        : eq(user.discordUserId, discordUserId),
+    )
+    .orderBy(user.discordUserId);
+  const users = new Map<string, SyncUser & { divisions: PrefixDivision[] }>();
+  for (const { code, kind, displayNamePrefix, ...row } of rows) {
+    const found = users.get(row.userId) ?? { ...row, divisions: [] };
+    users.set(row.userId, found);
+    if (code !== null && kind !== null) {
+      found.divisions.push({ code, kind, displayNamePrefix });
+    }
+  }
+  return [...users.values()];
 }

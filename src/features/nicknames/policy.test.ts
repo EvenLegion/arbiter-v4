@@ -4,9 +4,13 @@ import {
   LEGACY_RANK_SYMBOLS,
   NICKNAME_MAX_LENGTH,
   NicknameTooLong,
+  needsApply,
   planNickname,
+  planSync,
   type NicknameSubject,
   type PrefixDivision,
+  type SyncMember,
+  type SyncUser,
 } from "./policy.ts";
 
 const division = (
@@ -106,4 +110,76 @@ test.each([
   },
 ] as const)("planNickname: $case", ({ member, includeStaff, expected }) => {
   expect(planNickname(member, { includeStaff })).toEqual(expected);
+});
+
+const stored = (userId: string, over: Partial<SyncUser> = {}): SyncUser => ({
+  userId,
+  username: `user${userId}`,
+  baseNickname: `Name${userId}`,
+  divisions: [legionnaire],
+  replaced: false,
+  ...over,
+});
+
+const present = (
+  userId: string,
+  nickname: string | null,
+  over: Partial<SyncMember> = {},
+): SyncMember => ({
+  userId,
+  nickname,
+  isBot: false,
+  isOwner: false,
+  isStaff: false,
+  ...over,
+});
+
+test("planSync applies only to members whose nickname differs, and fails one that would be too long", () => {
+  const long = "X".repeat(NICKNAME_MAX_LENGTH);
+  const users = [
+    stored("1"),
+    stored("2"),
+    stored("3", { baseNickname: long }),
+    stored("4"),
+  ];
+  const members = [
+    present("1", "LGN | Name1"),
+    present("2", "Name2"),
+    present("3", null),
+    present("4", null),
+  ];
+  const rows = planSync(users, members, { includeStaff: false });
+  expect(rows.map((row) => [row.userId, row.action])).toEqual([
+    ["1", "unchanged"],
+    ["2", "change"],
+    ["3", "failed"],
+    ["4", "change"],
+  ]);
+  expect(rows.filter(needsApply).map((row) => row.userId)).toEqual([
+    "2",
+    "3",
+    "4",
+  ]);
+  expect(rows[2]?.reason).toBe(new NicknameTooLong(`LGN | ${long}`).message);
+});
+
+test("planSync skips staff unless they are included", () => {
+  const users = [stored("1")];
+  const members = [present("1", "Name1", { isStaff: true })];
+  expect(planSync(users, members, { includeStaff: false })[0]?.action).toBe(
+    "skipped_staff",
+  );
+  expect(planSync(users, members, { includeStaff: true })[0]).toMatchObject({
+    action: "change",
+    current: "Name1",
+    planned: "LGN | Name1",
+  });
+});
+
+test("planSync counts a stored user who is not in the server as missing", () => {
+  const rows = planSync([stored("1"), stored("2")], [present("2", null)], {
+    includeStaff: false,
+  });
+  expect(rows.map((row) => row.action)).toEqual(["missing", "change"]);
+  expect(rows.filter(needsApply)).toHaveLength(1);
 });
