@@ -167,6 +167,11 @@ test("an overlapping history moves to the new user: totals add up, both attendan
   const { old, next, pair, events, x, y, z } = await seedPair(db);
   const ids = [old.discordUserId, next.discordUserId];
   const before = await meritTotals(db, ids);
+  const earlier = new Date("2026-01-01T00:00:00.000Z");
+  const [chained] = await db
+    .insert(user)
+    .values(buildUser({ mergedIntoUserId: old.id, mergedAt: earlier }))
+    .returning();
 
   const preview = await previewReplacement(db, pair);
   const counts = { nameChanges: 2, awards: 3, events: 3, eventChannels: 1 };
@@ -246,6 +251,14 @@ test("an overlapping history moves to the new user: totals add up, both attendan
     { mergedIntoUserId: next.id, mergedAt: now, discordNickname: "Marcus" },
     { mergedIntoUserId: null, mergedAt: null, discordNickname: "Marcus" },
   ]);
+  const [rechained] = await db
+    .select()
+    .from(user)
+    .where(eq(user.id, chained?.id ?? ""));
+  expect(rechained).toMatchObject({
+    mergedIntoUserId: next.id,
+    mergedAt: earlier,
+  });
   const [integration] = await db
     .select()
     .from(apiIntegration)
@@ -253,7 +266,14 @@ test("an overlapping history moves to the new user: totals add up, both attendan
   expect(integration?.createdByUserId).toBe(old.id);
 });
 
-test("a replacement is one transaction of at most 15 statements, each blocker refuses, and a second run writes nothing", async () => {
+async function untilWaitingOnLock(db: Db): Promise<void> {
+  const { rows } = await db.execute(sql`
+    select 1 from pg_stat_activity
+    where datname = current_database() and wait_event_type = 'Lock'`);
+  if (rows.length === 0) await untilWaitingOnLock(db);
+}
+
+test("a replacement is one transaction of at most 15 statements, each blocker refuses, and a rerun moves only awards written since", async () => {
   const { db } = database;
   const { staff, old, next, pair } = await seedPair(db);
   const replace = (p: ReplacementPair) =>
@@ -266,20 +286,24 @@ test("a replacement is one transaction of at most 15 statements, each blocker re
     );
     const statements = db.statements();
     await expect(replace(refused)).rejects.toThrow(UserError);
-    expect(db.statements() - statements).toBe(1);
+    expect(db.statements() - statements).toBeLessThanOrEqual(2);
   };
   const [tier] = await db.select().from(eventTier).limit(1);
-  const [active] = await db
+  const [active, reviewing] = await db
     .insert(event)
-    .values(
+    .values([
       buildEvent(
         { hostUserId: staff.id, eventTierId: tier?.id ?? 0 },
         { state: "ACTIVE" },
       ),
-    )
+      buildEvent(
+        { hostUserId: old.id, eventTierId: tier?.id ?? 0 },
+        { state: "ENDED_PENDING_REVIEW" },
+      ),
+    ])
     .returning();
-  if (!active) throw new Error("event not inserted");
-  const inActive = eq(eventParticipantStat.eventSessionId, active.id);
+  if (!active || !reviewing) throw new Error("events not inserted");
+  const attend = { eventSessionId: active.id, userId: next.id };
 
   await refuses("same_user", { ...pair, newDiscordUserId: old.discordUserId });
   await refuses("old_missing", { ...pair, oldDiscordUserId: snowflake(1e7) });
@@ -289,20 +313,60 @@ test("a replacement is one transaction of at most 15 statements, each blocker re
   await mergeInto(next.id, staff.id);
   await refuses("new_merged", pair);
   await mergeInto(next.id, null);
-  await db
-    .insert(eventParticipantStat)
-    .values({ eventSessionId: active.id, userId: next.id });
   await refuses("in_event", pair);
-  await db.delete(eventParticipantStat).where(inActive);
+  await db
+    .update(event)
+    .set({ state: "FINALIZED_NO_MERITS" })
+    .where(eq(event.id, reviewing.id));
+
+  const committing = Promise.withResolvers<void>();
+  const inserted = Promise.withResolvers<void>();
+  const writer = db.transaction(async (tx) => {
+    await tx.insert(eventParticipantStat).values(attend);
+    inserted.resolve();
+    await committing.promise;
+  });
+  await inserted.promise;
+  const racing = replace(pair);
+  await untilWaitingOnLock(db);
+  committing.resolve();
+  await writer;
+  await expect(racing).rejects.toThrow(UserError);
+  await db
+    .delete(eventParticipantStat)
+    .where(eq(eventParticipantStat.eventSessionId, active.id));
 
   let statements = db.statements();
   expect(await replace(pair)).toMatchObject({ kind: "replaced" });
   expect(db.statements() - statements).toBeLessThanOrEqual(15);
 
-  await db
-    .insert(eventParticipantStat)
-    .values({ eventSessionId: active.id, userId: next.id });
+  await db.insert(eventParticipantStat).values(attend);
+  const [type] = await db.select().from(meritType).limit(1);
+  const [stranded] = await db
+    .insert(merit)
+    .values(
+      buildAward({
+        userId: old.id,
+        awardedByUserId: staff.id,
+        meritTypeId: type?.id ?? 0,
+      }),
+    )
+    .returning();
+  expect(await previewReplacement(db, pair)).toMatchObject({
+    alreadyReplaced: true,
+    blockers: [],
+    counts: { awards: 1, memberships: 0 },
+  });
   statements = db.statements();
-  expect(await replace(pair)).toEqual({ kind: "already_replaced" });
-  expect(db.statements() - statements).toBe(1);
+  expect(await replace(pair)).toMatchObject({
+    kind: "already_replaced",
+    counts: { awards: 1, nameChanges: 0 },
+  });
+  expect(db.statements() - statements).toBe(2);
+  const [moved] = await db
+    .select({ userId: merit.userId })
+    .from(merit)
+    .where(eq(merit.id, stranded?.id ?? 0));
+  expect(moved).toEqual({ userId: next.id });
+  expect(await replace(pair)).toMatchObject({ counts: { awards: 0 } });
 });

@@ -1,4 +1,4 @@
-import { and, eq, exists, getTableName, inArray, or, sql } from "drizzle-orm";
+import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { UserError } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
@@ -97,7 +97,7 @@ export type Replacement =
       readonly counts: ReplacementCounts;
       readonly copiedNickname: string | null;
     }
-  | { readonly kind: "already_replaced" };
+  | { readonly kind: "already_replaced"; readonly counts: ReplacementCounts };
 
 const NO_OVERLAPS = { memberships: 0, attendance: 0, decisions: 0 };
 const NO_COUNTS: ReplacementCounts = {
@@ -109,25 +109,12 @@ const NO_COUNTS: ReplacementCounts = {
 };
 
 function accounts(db: Tx, pair: ReplacementPair) {
-  const inOpenEvent = exists(
-    db
-      .select({ id: eventParticipantStat.id })
-      .from(eventParticipantStat)
-      .innerJoin(event, eq(event.id, eventParticipantStat.eventSessionId))
-      .where(
-        and(
-          eq(eventParticipantStat.userId, user.id),
-          inArray(event.state, ["ACTIVE", "ENDED_PENDING_REVIEW"]),
-        ),
-      ),
-  );
   return db
     .select({
       id: user.id,
       discordUserId: user.discordUserId,
       discordNickname: user.discordNickname,
       mergedIntoUserId: user.mergedIntoUserId,
-      inEvent: sql<boolean>`${inOpenEvent}`,
     })
     .from(user)
     .where(
@@ -141,7 +128,23 @@ function accounts(db: Tx, pair: ReplacementPair) {
 
 type Account = Awaited<ReturnType<typeof accounts>>[number];
 
-function assess(rows: readonly Account[], pair: ReplacementPair) {
+async function inOpenEvents(db: Tx, ids: string[]): Promise<Set<string>> {
+  const open = inArray(event.state, ["ACTIVE", "ENDED_PENDING_REVIEW"]);
+  const rows = await db
+    .select({ id: eventParticipantStat.userId })
+    .from(eventParticipantStat)
+    .innerJoin(event, eq(event.id, eventParticipantStat.eventSessionId))
+    .where(and(inArray(eventParticipantStat.userId, ids), open))
+    .union(
+      db
+        .select({ id: event.hostUserId })
+        .from(event)
+        .where(and(inArray(event.hostUserId, ids), open)),
+    );
+  return new Set(rows.map((row) => row.id));
+}
+
+async function assess(db: Tx, rows: readonly Account[], pair: ReplacementPair) {
   const old = rows.find((r) => r.discordUserId === pair.oldDiscordUserId);
   const next = rows.find((r) => r.discordUserId === pair.newDiscordUserId);
   const result = (blockers: Blocker[], alreadyReplaced = false) => ({
@@ -165,8 +168,9 @@ function assess(rows: readonly Account[], pair: ReplacementPair) {
     blockers.push({ kind: "old_merged_elsewhere" });
   }
   if (next.mergedIntoUserId !== null) blockers.push({ kind: "new_merged" });
-  if (old.inEvent) blockers.push({ kind: "in_event", account: "old" });
-  if (next.inEvent) blockers.push({ kind: "in_event", account: "new" });
+  const open = await inOpenEvents(db, [old.id, next.id]);
+  if (open.has(old.id)) blockers.push({ kind: "in_event", account: "old" });
+  if (open.has(next.id)) blockers.push({ kind: "in_event", account: "new" });
   return result(blockers);
 }
 
@@ -188,7 +192,7 @@ export async function previewReplacement(
     old,
     new: next,
     ...assessment
-  } = assess(await accounts(db, pair), pair);
+  } = await assess(db, await accounts(db, pair), pair);
   if (old === undefined || next === undefined || old.id === next.id) {
     return {
       ...assessment,
@@ -240,7 +244,9 @@ export async function previewReplacement(
     .orderBy(event.id);
   return {
     ...assessment,
-    counts: row.counts,
+    counts: assessment.alreadyReplaced
+      ? { ...NO_COUNTS, awards: row.counts.awards }
+      : row.counts,
     overlaps: { ...row.shared, awardEvents },
     copiedNickname: copiedNickname(old, next),
   };
@@ -258,9 +264,9 @@ export async function replaceAccount(
   pair: ReplacementPair,
   now: Date,
 ): Promise<Replacement> {
-  const assessment = assess(await accounts(tx, pair).for("update"), pair);
+  const rows = await accounts(tx, pair).for("update");
+  const assessment = await assess(tx, rows, pair);
   const { old, new: next } = assessment;
-  if (assessment.alreadyReplaced) return { kind: "already_replaced" };
   if (old === undefined || next === undefined || assessment.blockers.length) {
     const reasons = assessment.blockers.map(blockerText).join(" ");
     throw new UserError(`${reasons} Nothing was moved.`);
@@ -279,6 +285,10 @@ export async function replaceAccount(
       .where(referencing(columns, from));
     return result.rowCount ?? 0;
   };
+  if (assessment.alreadyReplaced) {
+    const awards = await reassign(REASSIGNED.awards);
+    return { kind: "already_replaced", counts: { ...NO_COUNTS, awards } };
+  }
   const counts: ReplacementCounts = {
     nameChanges: await reassign(REASSIGNED.nameChanges),
     awards: await reassign(REASSIGNED.awards),
@@ -295,8 +305,11 @@ export async function replaceAccount(
   }
   await tx
     .update(user)
-    .set({ mergedIntoUserId: to, mergedAt: now })
-    .where(eq(user.id, from));
+    .set({
+      mergedIntoUserId: to,
+      mergedAt: sql`coalesce(${user.mergedAt}, ${sql.param(now, user.mergedAt)})`,
+    })
+    .where(or(eq(user.id, from), eq(user.mergedIntoUserId, from)));
   return {
     kind: "replaced",
     counts,
