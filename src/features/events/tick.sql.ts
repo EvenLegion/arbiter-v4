@@ -10,7 +10,6 @@ export interface Tick {
 
 export interface TickResult {
   readonly applied: boolean;
-  readonly credited: number;
   readonly active: boolean;
   readonly lastTickAt: Date | null;
 }
@@ -26,7 +25,6 @@ export async function tickEvent(
   const ids = sql.param([...new Set(tick.discordUserIds)]);
   const { rows } = await db.execute<{
     applied: number;
-    credited: number;
     active: boolean;
     lastTickAt: number | null;
   }>(sql`
@@ -56,11 +54,9 @@ export async function tickEvent(
       on conflict ("eventSessionId", "userId") do update
       set "attendedSeconds" = s."attendedSeconds" + excluded."attendedSeconds",
           "updatedAt" = excluded."updatedAt"
-      returning 1
     )
     select
       (select count(*) from ticked)::int as "applied",
-      (select count(*) from credited)::int as "credited",
       e."state" = 'ACTIVE' as "active",
       (extract(epoch from coalesce(
         (select "trackingLastTickAt" from ticked), ${last}
@@ -70,11 +66,10 @@ export async function tickEvent(
   `);
   const [row] = rows;
   if (row === undefined) {
-    return { applied: false, credited: 0, active: false, lastTickAt: null };
+    return { applied: false, active: false, lastTickAt: null };
   }
   return {
     applied: row.applied > 0,
-    credited: row.credited,
     active: row.active,
     lastTickAt: row.lastTickAt === null ? null : new Date(row.lastTickAt),
   };

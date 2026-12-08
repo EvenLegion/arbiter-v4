@@ -48,7 +48,6 @@ export function createTracker(deps: {
   const timers = new Set<NodeJS.Timeout>();
   const pending = new Set<Promise<void>>();
   let started = false;
-  let checking = false;
   let loading: Promise<void> | undefined;
   let queued: Promise<void> | undefined;
 
@@ -111,10 +110,7 @@ export function createTracker(deps: {
       if (members !== null) missing.delete(key);
       else if (!missing.has(key)) {
         missing.add(key);
-        log.warn(
-          { eventId: tracked.id, channelId },
-          "Tracked channel is missing or not a voice channel; skipping it until it is back",
-        );
+        log.warn({ eventId: tracked.id, channelId }, "Tracked channel missing");
       }
       lists.push(members);
     }
@@ -149,10 +145,7 @@ export function createTracker(deps: {
         return;
       }
       delete tracked.retry;
-      log.error(
-        { err: error, eventId: tracked.id },
-        "Tick failed; its sample is dropped and the next one is taken",
-      );
+      log.error({ err: error, eventId: tracked.id }, "Tick failed; dropped");
     }
   }
 
@@ -174,27 +167,16 @@ export function createTracker(deps: {
   }
 
   function reloads(startedAt: number): void {
-    const age = clock.now().getTime() - startedAt;
-    later(
-      age < STARTUP_WINDOW_MS ? STARTUP_RELOAD_MS : FALLBACK_POLL_MS,
-      () => {
-        background("Reloading active events", reload);
-        reloads(startedAt);
-      },
-    );
+    const young = clock.now().getTime() - startedAt < STARTUP_WINDOW_MS;
+    later(young ? STARTUP_RELOAD_MS : FALLBACK_POLL_MS, () => {
+      background("Reloading active events", reload);
+      reloads(startedAt);
+    });
   }
 
   function checks(): void {
     later(CHECK_MS, () => {
-      if (!checking) {
-        checking = true;
-        background("Attendance check", () =>
-          check().finally(() => {
-            checking = false;
-          }),
-        );
-      }
-      checks();
+      background("Attendance check", () => check().finally(checks));
     });
   }
 

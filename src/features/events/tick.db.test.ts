@@ -235,6 +235,6 @@ test("a tick racing an account replacement credits the account it was merged int
     tick = tickNow(eventId, [old.userId, earlier.discordUserId]);
     await untilWaitingOnLock();
   });
-  expect(await tick).toMatchObject({ applied: true, credited: 1 });
+  expect(await tick).toMatchObject({ applied: true });
   expect(await attendance(eventId)).toEqual({ [next.userId]: 60 });
 });
