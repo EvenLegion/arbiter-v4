@@ -69,7 +69,7 @@ stateDiagram-v2
 
 | State | Moved by | The caller sees |
 |---|---|---|
-| QUEUED (new) | worker claim; fallback poll (5 s for 5 min after start, then 15 min) | nothing until it starts |
+| QUEUED (new) | worker claim; fallback poll (5 s for 5 min after start, then 15 min); after a failed claim, a retry at 5 s, 30 s, then every 2 min (D490) | nothing until it starts |
 | QUEUED (retry) | in-memory timer at `runAt`; fallback poll | commands: "Not finished yet. Done so far: … The rest will run in 2 minutes." when the wait is over 5 s. Simple buttons: nothing |
 | RUNNING | the handler | bulk: "Working on it: 40 of 100 handled. (A-12)" every 15 s. Others: nothing until the end |
 | SUCCEEDED | terminal | the handler's headline, or "Done." Simple buttons: nothing (the message they sit on changes) |

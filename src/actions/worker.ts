@@ -56,6 +56,12 @@ const inputOf: (ix: Parameters<RecordAction>[0]) => unknown = (ix) => {
 
 const NEXT_LOOKUP_RETRY_MS = 30_000;
 
+export const CLAIM_RETRY_MS = [5_000, 30_000, 120_000] as const;
+
+export const claimRetryDelay = (failures: number): number =>
+  CLAIM_RETRY_MS[Math.min(failures, CLAIM_RETRY_MS.length) - 1] ??
+  CLAIM_RETRY_MS[0];
+
 export function createActions(
   services: Services,
   definitions: readonly ActionDefinition[],
@@ -86,6 +92,8 @@ export function createActions(
   let lookupRetry = false;
   let handedBack = 0;
   const submissions = new Set<Promise<unknown>>();
+  let claimFailures = 0;
+  let retryHandle: NodeJS.Timeout | undefined;
   const slots = new Slots();
   let started = false;
   let stopping = false;
@@ -197,6 +205,8 @@ export function createActions(
         running: [...running.keys()],
         ...reserved,
       });
+      claimFailures = 0;
+      clearRetry();
     } finally {
       const bulk = rows.filter((row) => definitionOf(row.kind).bulk).length;
       slots.releaseUnclaimed(reserved, { all: rows.length, bulk });
@@ -219,14 +229,42 @@ export function createActions(
       } while (again);
     })()
       .catch((error: unknown) => {
+        claimFailures += 1;
+        const retryInMs = claimRetryDelay(claimFailures);
         log.error(
-          { err: error },
-          "Claiming actions failed; the next poll retries",
+          { err: error, failures: claimFailures, retryInMs },
+          "Claiming actions failed; trying again",
         );
+        retryClaim(retryInMs);
       })
       .finally(() => {
         claiming = undefined;
       });
+  }
+
+  function clearRetry(): void {
+    if (retryHandle !== undefined) {
+      clearTimeout(retryHandle);
+      timers.delete(retryHandle);
+    }
+    retryHandle = undefined;
+  }
+
+  function retryClaim(delayMs: number): void {
+    if (!started || stopping) return;
+    if (retryHandle !== undefined) return;
+    const handle = setTimeout(() => {
+      timers.delete(handle);
+      retryHandle = undefined;
+      wake();
+    }, delayMs);
+    handle.unref();
+    timers.add(handle);
+    retryHandle = handle;
+  }
+
+  function scheduledWake(): void {
+    if (retryHandle === undefined) wake();
   }
 
   function later(delayMs: number, fire: () => void): void {
@@ -245,14 +283,14 @@ export function createActions(
   function at(time: number): void {
     later(time - now().getTime(), () => {
       if (now().getTime() < time) at(time);
-      else wake();
+      else scheduledWake();
     });
   }
 
   function poll(): void {
     const age = now().getTime() - startedAt;
     later(age < STARTUP_WINDOW_MS ? FAST_POLL_MS : FALLBACK_POLL_MS, () => {
-      wake();
+      scheduledWake();
       if (now().getTime() - startedAt >= STARTUP_WINDOW_MS) armNext();
       poll();
     });
@@ -263,7 +301,7 @@ export function createActions(
       .then((next) => {
         if (next === undefined) return;
         if (next <= now()) {
-          wake();
+          scheduledWake();
           armNext();
           return;
         }
@@ -272,7 +310,7 @@ export function createActions(
         armedFor = time;
         later(time - now().getTime(), () => {
           if (armedFor === time) armedFor = undefined;
-          wake();
+          scheduledWake();
           armNext();
         });
       })
@@ -285,7 +323,7 @@ export function createActions(
         lookupRetry = true;
         later(NEXT_LOOKUP_RETRY_MS, () => {
           lookupRetry = false;
-          wake();
+          scheduledWake();
           armNext();
         });
       });
