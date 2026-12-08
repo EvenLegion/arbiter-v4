@@ -55,7 +55,7 @@ PRs are squash-merged. Titles stay in Conventional Commit form with the ticket k
 
 ### Token
 
-For CI to run on the version PR, the action needs a token that triggers workflows: a fine-grained token or GitHub App token stored as the `RELEASE_TOKEN` secret. The owner provides it. Until then the PR is created with the default token and its checks are started by hand.
+For CI to run on the version PR, the action needs a token that triggers workflows: a fine-grained token or GitHub App token stored as the `RELEASE_TOKEN` secret, with read and write access to contents and pull requests on this repository. The owner provides it. The workflow uses it when it is set and `GITHUB_TOKEN` otherwise, so nothing else changes when it is added. Until then the PR is created with the default token, which starts no workflow, and its checks are started by hand: a maintainer closes and reopens the version PR after each update, which runs `check` on its latest commit. Tags, GitHub releases and images work the same with either token.
 
 ## Consequences
 
