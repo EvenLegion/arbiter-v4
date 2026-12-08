@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ItemWarning, UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { DiscordError } from "../../discord/port.ts";
 import { discordReason, NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import {
   CONFIRM_BATCH,
@@ -93,6 +94,7 @@ async function settleAwarded(
     },
   );
   if (plan === undefined) return false;
+  const gone = new Set<string>();
   if (plan.badges.length > 0) {
     const summary = await ctx.forEachItem(
       "badges",
@@ -100,11 +102,24 @@ async function settleAwarded(
       async (item) => {
         if (item.left) throw new ItemWarning(LEFT);
         const member = { userId: item.key, roleIds: item.roleIds };
-        await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
+        try {
+          await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
+        } catch (error) {
+          if (
+            error instanceof DiscordError &&
+            error.kind === "unknown_member"
+          ) {
+            throw new ItemWarning(LEFT);
+          }
+          throw error;
+        }
       },
       { label: "Badge roles", required: false },
     );
     const problems = new Set(summary.problems.map((problem) => problem.key));
+    for (const problem of summary.problems) {
+      if (problem.note === LEFT) gone.add(problem.key);
+    }
     const changed = plan.badges.flatMap((item) =>
       item.left || problems.has(item.key) ? [] : [item.key],
     );
@@ -121,11 +136,12 @@ async function settleAwarded(
       );
     }
   }
-  if (plan.dms.length === 0) return true;
+  const dms = plan.dms.filter((item) => !gone.has(item.key));
+  if (dms.length === 0) return true;
   const emojis = ctx.config.badges.emojiIds;
   await ctx.forEachItem(
     "dms",
-    plan.dms,
+    dms,
     async (item) => {
       const earned = tierFor(item.total);
       if (earned === null) return;
