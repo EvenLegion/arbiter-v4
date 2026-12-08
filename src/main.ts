@@ -62,6 +62,12 @@ log.info(
   "Database migrated",
 );
 
+if (!config.discord.fake && config.events.feedbackFormUrl === undefined) {
+  log.warn(
+    "EVENT_FEEDBACK_FORM_URL is not set, so no feedback link is posted when an event ends (D294)",
+  );
+}
+
 const db = createDb(config.databaseUrl, { log });
 const queue = new OutboundQueue({ clock: systemClock, log });
 const live = config.discord.fake

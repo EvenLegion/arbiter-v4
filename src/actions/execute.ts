@@ -59,6 +59,7 @@ export interface Execution {
   readonly stopping: () => boolean;
   readonly queuedAgain?: () => void;
   readonly followUpId?: () => string | undefined;
+  readonly committed?: () => void;
   readonly requeued?: (
     steps: Steps,
     runAt: Date,

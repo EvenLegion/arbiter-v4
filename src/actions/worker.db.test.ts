@@ -14,6 +14,7 @@ import { RetryLater } from "./errors.ts";
 import { execute, NOT_STARTED, NOT_STARTED_LIMIT_MS } from "./execute.ts";
 import { Reschedule } from "./interrupts.ts";
 import { defineAction } from "./steps.ts";
+import { createActions } from "./worker.ts";
 import {
   claimActions,
   insertAction,
@@ -257,6 +258,32 @@ test("an action recorded more than a day ago that never started is dropped", asy
     status: "CANCELLED",
     report: { headline: NOT_STARTED },
   });
+});
+
+test("the committed hook fires as soon as a commit lands, before the action ends", async () => {
+  const kinds: string[] = [];
+  const reached = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const slow = defineAction({
+    kind: "test.slow-commit",
+    input: z.object({}),
+    async run(ctx) {
+      await ctx.commit("save", () => Promise.resolve());
+      await ctx.step("wait", async () => {
+        reached.resolve();
+        await gate.promise;
+      });
+    },
+  });
+  const actions = createActions(bot.app, [slow], {
+    committed: (kind) => kinds.push(kind),
+  });
+  await actions.submit(slow.kind, {}, { source: "system" });
+  await reached.promise;
+  expect(kinds).toEqual([slow.kind]);
+  gate.resolve();
+  await actions.drain();
+  expect(kinds).toEqual([slow.kind]);
 });
 
 test("stop() returns running actions to QUEUED with no attempt counted", async () => {

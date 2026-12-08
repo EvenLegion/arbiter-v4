@@ -20,7 +20,7 @@ Drop Redis. Postgres is the only registry of active events and the only store of
 - Voice members with no `User` row are upserted first (one multi-row statement, only when an unseen ID appears; seen IDs are remembered in memory).
 - Cost: 1 statement per active event per minute. A three-hour event is about 180 statements.
 
-The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERVAL_SECONDS`). Nothing is held in memory between ticks, so there is nothing to lose.
+The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERVAL_SECONDS`, at least 10: each 5 s check credits one interval, so a shorter one undercounts). Nothing is held in memory between ticks, so there is nothing to lose.
 
 ### What the guard gives
 
@@ -28,6 +28,8 @@ The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERV
 - **Two instances during an upgrade**: both try; the guard lets exactly one tick per interval through ([ADR 0015](0015-zero-downtime-upgrades.md)).
 - **Start**: sets `ACTIVE`, `startedAt` and `trackingLastTickAt = startedAt` in one update. There is no second registration step.
 - **End**: no partial-interval credit. As in v3, a member is credited whole intervals only, and each stat is capped at the event's actual duration.
+- **Gateway disconnected**: while the guild's shard is not ready, no tick runs, because the voice cache keeps its last state. That time is unobserved, as during a restart, and shows in "Tracked" (STE-2034). `Client.isReady()` does not change on a disconnect, so the port reads the shard's status.
+- **Changed channel list**: each tick passes the number of tracked channels its sample read, and the guard applies nothing when the stored count differs. That instance reloads its list and samples again, so an instance that missed an add-channel during an upgrade does not credit the interval without the new channel (STE-2056).
 - If a tick's statement fails, it is retried twice within the interval with the same sample and the sample's time (D243), then dropped and logged as an error.
 
 `trackedSeconds` tells staff how much of the event was observed. The review header shows "Tracked 170 of 180 min" when they differ, and staff adjust decisions by hand. Thresholds are not changed automatically.

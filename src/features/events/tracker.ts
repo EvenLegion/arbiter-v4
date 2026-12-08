@@ -132,10 +132,12 @@ export function createTracker(deps: {
         eventId: tracked.id,
         now,
         intervalSeconds: seconds,
+        channels: tracked.channelIds.length,
         discordUserIds: present.map((member) => member.userId),
       });
       delete tracked.retry;
       if (!result.active) events.delete(tracked.id);
+      else if (result.stale) await reload();
       if (result.lastTickAt !== null) tracked.lastTickAt = result.lastTickAt;
       log.debug({ eventId: tracked.id, ...result }, "Attendance tick");
     } catch (error) {
@@ -152,6 +154,7 @@ export function createTracker(deps: {
 
   async function check(): Promise<void> {
     const now = clock.now();
+    if (!discord.gatewayReady()) return;
     for (const tracked of events.values()) {
       if (isDue(tracked.lastTickAt, now, seconds)) await tick(tracked, now);
     }

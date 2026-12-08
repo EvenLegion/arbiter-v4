@@ -8,7 +8,7 @@ import type {
   VoiceChannel,
 } from "./port.ts";
 
-export type Method = Exclude<keyof Discord, "as">;
+export type Method = Exclude<keyof Discord, "as" | "gatewayReady">;
 
 export interface Call {
   readonly method: Method;
@@ -36,6 +36,7 @@ export interface FakeData {
   voice: Record<string, Member[]>;
   threads: FakeThread[];
   messages: FakeMessage[];
+  gatewayReady: boolean;
 }
 
 type Nonce = { nonce?: string } | undefined;
@@ -54,6 +55,7 @@ export class FakeDiscord implements Discord {
       voice: {},
       threads: [],
       messages: [],
+      gatewayReady: true,
       ...data,
     };
   }
@@ -122,6 +124,10 @@ export class FakeDiscord implements Discord {
 
   listVoiceChannels() {
     return this.read("listVoiceChannels", [...this.data.voiceChannels]);
+  }
+
+  gatewayReady() {
+    return this.data.gatewayReady;
   }
 
   voiceMembers(channelId: string) {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GaveUp, UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { eventSessionState } from "../../db/schema/index.ts";
 import type { Message } from "../../discord/port.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { postTimeline, syncEventMessages } from "./messages.ts";
@@ -29,6 +30,8 @@ import {
   setupDone,
   setupLine,
   startLine,
+  setupFailedKept,
+  STILL_SETTING_UP,
   threadFailed,
   threadStarter,
 } from "./view.ts";
@@ -99,16 +102,23 @@ async function orCancel<T>(
     return await run();
   } catch (error) {
     if (!(error instanceof StepFailed)) throw error;
-    await ctx.commit(
+    const kept = await ctx.commit(
       "cancel",
-      (tx) =>
-        transitionEvent(tx, {
+      async (tx) => {
+        const moved = await transitionEvent(tx, {
           eventId: draft.eventId,
           from: "DRAFT",
           to: "CANCELLED",
-        }),
-      { label: "Draft cancelled" },
+        });
+        if (moved !== undefined) return null;
+        return (await eventState(tx, draft.eventId)) ?? null;
+      },
+      {
+        label: "Draft cancelled",
+        result: z.enum(eventSessionState.enumValues).nullable(),
+      },
     );
+    if (kept !== null) throw new GaveUp(setupFailedKept(kept));
     throw new GaveUp(threadFailed(draft.channelId));
   }
 }
@@ -252,9 +262,11 @@ const fromDraft = (change: {
             change.to === "ACTIVE"
               ? { startedAt: now, trackingLastTickAt: now }
               : {},
+          threadReady: change.to === "ACTIVE",
         });
         if (moved !== undefined) return moved.name;
         const state = await eventState(tx, eventId);
+        if (state === "DRAFT") throw new UserError(STILL_SETTING_UP);
         throw new UserError(
           state === undefined
             ? "Event session not found."

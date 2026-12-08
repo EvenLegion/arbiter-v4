@@ -56,6 +56,7 @@ export interface Discord {
     reason: string,
   ): Promise<void>;
   listVoiceChannels(): Promise<VoiceChannel[]>;
+  gatewayReady(): boolean;
   voiceMembers(channelId: string): Promise<Member[] | null>;
   voiceChannelOf(userId: string): Promise<string | null>;
   renameChannel(channelId: string, name: string, reason: string): Promise<void>;

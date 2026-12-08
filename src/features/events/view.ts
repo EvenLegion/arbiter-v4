@@ -160,6 +160,12 @@ export const setupDone = (eventName: string, threadId: string) =>
 export const threadFailed = (channelId: string) =>
   `Not started: I could not set up the event thread, so I cancelled the draft and <#${channelId}> is free again. Run \`/event setup\` again; if it fails the same way, ask staff to check my permissions in the tracking channel.`;
 
+export const setupFailedKept = (state: EventState) =>
+  `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is.`;
+
+export const STILL_SETTING_UP =
+  "This draft is still being set up. Try again once its thread appears.";
+
 export const noLongerIn = (expected: EventState, state: EventState) =>
   `This event is no longer in ${stateLabel(expected)} state (current state: ${stateLabel(state)}).`;
 

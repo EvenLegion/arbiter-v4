@@ -205,6 +205,7 @@ export function startRun(options: {
   readonly workerId: string;
   readonly stopping: () => boolean;
   readonly progress?: (progress: Progress) => Promise<void>;
+  readonly committed?: () => void;
 }): Run {
   const { services, row, workerId } = options;
   const { db, clock } = services;
@@ -376,6 +377,7 @@ export function startRun(options: {
       });
     steps[name] = record;
     saved = JSON.stringify(steps);
+    options.committed?.();
     return read(commitOptions.result, record);
   }
 

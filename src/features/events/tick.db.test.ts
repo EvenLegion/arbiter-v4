@@ -121,6 +121,7 @@ const tickNow = (eventId: number, discordUserIds: string[]) =>
     eventId,
     now: clock.now(),
     intervalSeconds: 60,
+    channels: 2,
     discordUserIds,
   });
 
@@ -188,6 +189,46 @@ test("after three minutes with no ticks, the next tick credits one interval and 
   await first.tracker.check();
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
   expect(await tracked(eventId)).toMatchObject({ seconds: 120 });
+});
+
+test("while the gateway is down, no tick credits anyone and the time stays unobserved", async () => {
+  const alice = buildMember();
+  await known(alice);
+  const eventId = await activeEvent([alice]);
+  discord.data.gatewayReady = false;
+  clock.advance(MINUTE);
+  await first.tracker.check();
+  discord.data.gatewayReady = true;
+  expect(await attendance(eventId)).toEqual({});
+  expect(await tracked(eventId)).toMatchObject({ seconds: 0 });
+});
+
+test("an instance with a stale channel list credits nothing, reloads, and the next tick credits the new channel", async () => {
+  const [alice, bob] = [buildMember(), buildMember()];
+  await known(alice, bob);
+  const eventId = await activeEvent([alice]);
+  const [host] = await database.db
+    .select({ id: event.hostUserId })
+    .from(event)
+    .where(eq(event.id, eventId));
+  const added = snowflake(600_000 + ++channels);
+  await database.db.insert(eventChannel).values({
+    eventSessionId: eventId,
+    channelId: added,
+    kind: "CHILD_VC",
+    addedByUserId: host!.id,
+  });
+  discord.data.voiceChannels.push({ id: added, name: added, parentId: null });
+  discord.data.voice[added] = [bob];
+  await first.tracker.reload();
+  clock.advance(MINUTE);
+  await second.tracker.check();
+  expect(await attendance(eventId)).toEqual({});
+  await second.tracker.check();
+  expect(await attendance(eventId)).toEqual({
+    [alice.userId]: 60,
+    [bob.userId]: 60,
+  });
 });
 
 async function untilWaitingOnLock(): Promise<void> {

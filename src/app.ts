@@ -76,10 +76,12 @@ export async function createApp(
     });
   const services = { ...parts, discord, divisions, incidents };
   const tracker = createTracker(services);
+  const events = (kind: string) => {
+    if (kind.startsWith("event.")) tracker.refresh();
+  };
   const actions = createActions(services, options.actions ?? definitions, {
-    settled: (kind) => {
-      if (kind.startsWith("event.")) tracker.refresh();
-    },
+    settled: events,
+    committed: events,
   });
   const app: App = { ...services, actions };
   const refresh = setInterval(() => {

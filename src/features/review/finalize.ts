@@ -143,7 +143,7 @@ async function settleAwarded(
 export const eventFinalize = defineAction({
   kind: "event.finalize",
   input: button,
-  bulk: true,
+  priority: "background",
   singletonKey: ({ args }) => `finalize:${args[0] ?? ""}`,
   async run(ctx, input) {
     const parsed = submitArgs.safeParse(input.args);

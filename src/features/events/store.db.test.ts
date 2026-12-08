@@ -202,6 +202,38 @@ test("a draft whose setup ran out of retries before posting its summary stops ho
   ]);
 });
 
+test("Start is refused while setup is still creating the thread, and setup that then gives up does not claim it cancelled an event cancelled meanwhile", async () => {
+  const voice = channel(40);
+  inVoice(voice, host.userId);
+  discord.failNext("createThread", new DiscordError("unavailable"));
+  const first = await setup(host.userId, "Slow Op");
+  await bot.app.actions.drain();
+  expect(await load(first.id)).toMatchObject({ status: "QUEUED" });
+  const [draft] = await eventsOn(voice);
+  const press = async (kind: string) => {
+    const row = await bot.app.actions.submit(
+      kind,
+      { args: [String(draft!.id)], messageId: "1" },
+      { source: "button", actorDiscordUserId: host.userId },
+    );
+    await bot.app.actions.drain();
+    return load(row!.id);
+  };
+  expect(await press("event.start")).toMatchObject({
+    status: "FAILED",
+    report: { headline: expect.stringContaining("still being set up") },
+  });
+  expect(await eventState(database.db, draft!.id)).toBe("DRAFT");
+  expect(await press("event.cancel")).toMatchObject({ status: "SUCCEEDED" });
+  discord.failNext("createThread", new DiscordError("permission"));
+  bot.clock.advance(5_000);
+  await bot.app.actions.drain();
+  expect(await load(first.id)).toMatchObject({
+    status: "FAILED",
+    report: { headline: expect.stringContaining("so I left it as it is") },
+  });
+});
+
 test("re-running setup after its commit writes no second event, and reuses a thread created before the crash, even listed after another event's, but not one another setup may own", async () => {
   const voice = channel(4);
   inVoice(voice, host.userId);

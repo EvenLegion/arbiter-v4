@@ -1,16 +1,19 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
+import { TRACKED_KINDS } from "./policy.ts";
 
 export interface Tick {
   readonly eventId: number;
   readonly now: Date;
   readonly intervalSeconds: number;
+  readonly channels: number;
   readonly discordUserIds: readonly string[];
 }
 
 export interface TickResult {
   readonly applied: boolean;
   readonly active: boolean;
+  readonly stale: boolean;
   readonly lastTickAt: Date | null;
 }
 
@@ -23,9 +26,15 @@ export async function tickEvent(
   const interval = sql`make_interval(secs => ${seconds}::int)`;
   const last = sql`coalesce(e."trackingLastTickAt", e."startedAt")`;
   const ids = sql.param([...new Set(tick.discordUserIds)]);
+  const channels = sql`(
+    select count(*) from "EventChannel" c
+    where c."eventSessionId" = e."id"
+      and c."kind"::text = any(${sql.param([...TRACKED_KINDS])}::text[])
+  )::int`;
   const { rows } = await db.execute<{
     applied: number;
     active: boolean;
+    stale: boolean;
     lastTickAt: number | null;
   }>(sql`
     with ticked as (
@@ -36,6 +45,7 @@ export async function tickEvent(
       where e."id" = ${eventId}
         and e."state" = 'ACTIVE'
         and ${last} <= ${now} - ${interval}
+        and ${channels} = ${tick.channels}::int
       returning e."id", e."trackingLastTickAt"
     ), voices as (
       select u."id", u."mergedIntoUserId"
@@ -58,6 +68,7 @@ export async function tickEvent(
     select
       (select count(*) from ticked)::int as "applied",
       e."state" = 'ACTIVE' as "active",
+      ${channels} <> ${tick.channels}::int as "stale",
       (extract(epoch from coalesce(
         (select "trackingLastTickAt" from ticked), ${last}
       )) * 1000)::float8 as "lastTickAt"
@@ -66,11 +77,12 @@ export async function tickEvent(
   `);
   const [row] = rows;
   if (row === undefined) {
-    return { applied: false, active: false, lastTickAt: null };
+    return { applied: false, active: false, stale: false, lastTickAt: null };
   }
   return {
     applied: row.applied > 0,
     active: row.active,
+    stale: row.stale,
     lastTickAt: row.lastTickAt === null ? null : new Date(row.lastTickAt),
   };
 }

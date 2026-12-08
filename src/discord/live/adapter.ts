@@ -5,6 +5,7 @@ import {
   type RequestData,
   type RouteLike,
   Routes,
+  Status,
   ThreadAutoArchiveDuration,
 } from "discord.js";
 import { z } from "zod";
@@ -203,6 +204,7 @@ export function liveDiscord(
       guild.channels.cache
         .filter((channel) => channel.isVoiceBased())
         .map(({ id, name, parentId }) => ({ id, name, parentId })),
+    gatewayReady: () => guild.shard.status === Status.Ready,
     voiceMembers: async (channelId) => {
       const channel = guild.channels.cache.get(channelId);
       if (channel?.isVoiceBased() !== true) return null;
