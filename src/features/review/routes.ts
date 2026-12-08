@@ -1,0 +1,31 @@
+import { UserError } from "../../actions/errors.ts";
+import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { button, type Route } from "../../discord/routes.ts";
+import { reviewDecide } from "./actions.ts";
+import { loadReview } from "./store.ts";
+import { reviewView } from "./view.ts";
+
+const page = button({
+  id: "review:page",
+  requires: "eventOperator",
+  kind: "read",
+  run: async (ix, app) => {
+    const [eventId = NaN, requested = NaN] = ix.args.map(Number);
+    if (!Number.isSafeInteger(eventId) || !Number.isSafeInteger(requested)) {
+      throw new UserError(NO_LONGER_ACTIVE);
+    }
+    const review = await loadReview(app.db, eventId, requested);
+    if (review === undefined) throw new UserError("Event session not found.");
+    const interval = app.config.events.trackingIntervalSeconds;
+    await ix.update(reviewView(review, interval));
+  },
+});
+
+const decide = button({
+  id: "review:decide",
+  requires: "eventOperator",
+  kind: "action",
+  action: reviewDecide,
+});
+
+export const reviewRoutes: readonly Route[] = [page, decide];

@@ -55,7 +55,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] **End**: summary shows Ended Pending Review with no buttons; the timeline line appears in the thread and each tracked channel; the feedback message, with the event name prefilled in the form, appears in each tracked channel when the form URL is set; the review message is posted in the thread with defaults at the 50% rule; the channel is renamed to "Post Event Hangout". A second press says the event is no longer active.
 - [ ] **End**, then `/event setup` from the same voice channel before the rename lands (rename it twice by hand first so End's rename is delayed): the new event's name stays.
 - [ ] **Review ready after rollback**: end an event on v3, start v4: the review message appears in the thread and `/staff actions` shows one `review.ready`; restart v4: no second one.
-- [ ] Review: paging works; decision buttons set the shown state; two reviewers clicking at once end in one consistent state.
+- [ ] **Review paging**: with more than ten attendees, the review message lists ten per page, most attended first, as "3. @member - 42 min (70%) - **Merit**", and shows Page 1/2; **Next** and **Prev** change that one message to the other page, and Prev is disabled on page 1 and Next on the last. An event that lost tracking (the restart drill) shows "Tracked" with fewer minutes than the duration; one that did not shows no Tracked field. As a member who is not an event operator, paging and decision buttons are refused privately.
+- [ ] **Review decisions**: a green attendee button turns red and the row reads **No Merit**, and back; the message stays on the page it was pressed on. Double-click one button quickly: it ends in the state of one click, not flipped back. Two reviewers pressing the same attendee at once end with the colour and row text agreeing. After finalizing, the message shows only Prev, the page and Next.
 - [ ] **Submit With Merits**: attendees with `MERIT` and the host receive awards; promotion DMs go only to members who crossed a floor; badge roles update; the review and summary show finalized. A second press is refused.
 - [ ] **Submit Without Merits** on another event: no awards, messages show finalized.
 - [ ] `/staff medals give medal: member:`: role added, DM received. Run again: "already has", no second DM. A member outside INT, LGN and RES without an event is refused.
@@ -139,13 +140,13 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `findMessage`            | `/event setup` posts one summary in the new thread; delete that summary in Discord, then press **Cancel Event** on the voice channel's copy: the thread gets exactly one new summary, showing Cancelled |
 | `archiveThread`          | name change **Approve**                                                              |
 | `sendMessage`            | event summary, review message                                                        |
-| `editMessage`            | event summary updates, review paging                                                 |
+| `editMessage`            | event summary updates, review decisions                                              |
 | `sendDm`                 | merit DM, medal DM; DMs closed gives `cannot_dm`; the expired-reply drill's report DM, with its CSV when there is one |
 | `editReply`              | every action's report; **Confirm** of `/staff member migrate` edits its private preview; after 15 minutes gives `token_expired`; a report over 20 failures arrives with `problems.csv` attached |
 | `followUp`               | an error after an update reply arrives as an ephemeral follow-up; a bulk action from a button posts its progress as one ephemeral follow-up |
 | `editFollowUp`           | that progress follow-up updates in place and becomes the final report                 |
 | inbound: commands        | every command, with options, subcommands and subcommand groups                        |
-| inbound: buttons, modals | every button; a modal's text fields arrive by custom ID                              |
+| inbound: buttons, modals | every button; a modal's text fields arrive by custom ID; review paging edits the message the button is on |
 | inbound: autocomplete    | every autocomplete option                                                            |
 | inbound: member joined   | the join test; the welcome names the server                                          |
 | inbound: roles changed   | the manual role change test; a nickname-only change records nothing                   |
