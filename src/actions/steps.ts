@@ -3,7 +3,7 @@ import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
-import { classify, RATE_LIMITED_FOR_MS } from "./errors.ts";
+import { classify, RATE_LIMITED_FOR_MS, type Classified } from "./errors.ts";
 import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
 import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
@@ -53,6 +53,8 @@ type Result<S extends z.ZodType> = { readonly result: S };
 type Once = { readonly required?: true };
 
 type Optional = { readonly required: false };
+
+const SKIPPED_ON_LAST_ATTEMPT: readonly Classified["kind"][] = ["transient"];
 
 type Write<T> = (tx: Tx) => Promise<T>;
 
@@ -241,7 +243,8 @@ export function startRun(options: {
         return fail(required, label);
       }
       if (mode === "retry") {
-        if (!required && classified.kind === "transient" && lastAttempt) {
+        const skip = SKIPPED_ON_LAST_ATTEMPT.includes(classified.kind);
+        if (!required && skip && lastAttempt) {
           services.log.warn({ err: error, ref, step: name }, "Step skipped");
           steps[name] = { status: "unknown", label, effect: "retry" };
           return fail(required, label);
