@@ -146,11 +146,12 @@ export function createActions(
         return;
       }
       const held = [...attemptsOf].map(([id, attempts]) => ({ id, attempts }));
-      const at = now();
-      renewLeases(db, workerId, held, at)
+      const renewedAt = now();
+      renewLeases(db, workerId, held, renewedAt)
         .then(() => {
           for (const { id } of held) {
-            if (leaseEnds.has(id)) leaseEnds.set(id, at.getTime() + LEASE_MS);
+            if (leaseEnds.has(id))
+              leaseEnds.set(id, renewedAt.getTime() + LEASE_MS);
           }
         })
         .catch((error: unknown) => {
