@@ -1,4 +1,15 @@
-import { and, asc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  inArray,
+  isNull,
+  like,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Tx } from "../../actions/store.ts";
 import type { Db } from "../../db/client.ts";
@@ -282,6 +293,72 @@ export async function eventState(
     .from(event)
     .where(eq(event.id, eventId));
   return row?.state;
+}
+
+export interface PingClaim {
+  readonly name: string;
+  readonly threadId: string;
+  readonly parentChannelId: string;
+}
+
+export async function claimPing(
+  db: Queryable,
+  eventId: number,
+  at: Date,
+): Promise<PingClaim | undefined> {
+  const parent = db
+    .select({ channelId: eventChannel.channelId })
+    .from(eventChannel)
+    .where(
+      and(
+        eq(eventChannel.eventSessionId, eventId),
+        eq(eventChannel.kind, "PARENT_VC"),
+      ),
+    )
+    .limit(1);
+  const [row] = await db
+    .update(event)
+    .set({ eventPingSentAt: at })
+    .where(
+      and(
+        eq(event.id, eventId),
+        eq(event.state, "ACTIVE"),
+        isNull(event.eventPingSentAt),
+        exists(parent),
+      ),
+    )
+    .returning({
+      name: event.name,
+      threadId: event.threadId,
+      parentChannelId: sql<string>`(${parent})`,
+    });
+  return row;
+}
+
+export async function releasePing(
+  db: Queryable,
+  eventId: number,
+  claimedAt: Date,
+): Promise<boolean> {
+  const released = await db
+    .update(event)
+    .set({ eventPingSentAt: null })
+    .where(and(eq(event.id, eventId), eq(event.eventPingSentAt, claimedAt)))
+    .returning({ id: event.id });
+  return released.length > 0;
+}
+
+export async function pingState(
+  db: Queryable,
+  eventId: number,
+): Promise<
+  { readonly state: EventState; readonly sentAt: Date | null } | undefined
+> {
+  const [row] = await db
+    .select({ state: event.state, sentAt: event.eventPingSentAt })
+    .from(event)
+    .where(eq(event.id, eventId));
+  return row;
 }
 
 export interface EventView {

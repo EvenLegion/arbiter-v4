@@ -1,10 +1,12 @@
 import { expect, test } from "vitest";
 import { eventSessionState } from "../../db/schema/index.ts";
+import { DiscordError } from "../../discord/port.ts";
 import { buildMember } from "../../testing/fixtures.ts";
 import {
   canTransition,
   channelChoices,
   childName,
+  definiteRefusal,
   holdsChannel,
   isDue,
   isExpectedDuration,
@@ -14,6 +16,7 @@ import {
   SETUP_KIND,
   voiceSnapshot,
 } from "./policy.ts";
+import { pingMessage } from "./view.ts";
 
 const ALLOWED = new Set([
   "DRAFT>ACTIVE",
@@ -132,4 +135,24 @@ test("the voice snapshot counts a member in two tracked channels once and leaves
   expect(present.map((m) => m.userId).toSorted()).toEqual(
     [alice.userId, bob.userId].toSorted(),
   );
+});
+
+test("a refused send releases the Event Ping claim; an unknown outcome or a rate limit does not", () => {
+  expect(definiteRefusal(new DiscordError("permission"))).toBe("permission");
+  expect(definiteRefusal(new DiscordError("unknown_channel"))).toBe(
+    "unknown_channel",
+  );
+  expect(definiteRefusal(new DiscordError("unavailable"))).toBeNull();
+  expect(definiteRefusal(new DiscordError("rate_limited"))).toBeNull();
+  expect(definiteRefusal(new Error("socket hang up"))).toBeNull();
+});
+
+test("the Event Ping mentions only the ping role, whatever the event is called", () => {
+  for (const name of ["Mining Op", "@everyone <@123> <@&456> @here"]) {
+    expect(pingMessage("789", name, "321").allowed_mentions).toEqual({
+      parse: [],
+      roles: ["789"],
+      users: [],
+    });
+  }
 });

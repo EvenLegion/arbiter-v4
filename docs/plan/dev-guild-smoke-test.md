@@ -50,7 +50,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] Sit in the channel with two accounts for five minutes; move one to another channel and back. After **End**, attendance matches a stopwatch to within one minute per member.
 - [ ] `/event add-channel`: the autocomplete offers unreserved voice channels, newest first; the child channel is renamed when asked; notices appear in the thread, the child and the parent. Members in the child channel accrue attendance.
 - [ ] `/event add-channel` with no `channel` while in voice adds the caller's channel; on the event's Main channel, or a channel another event holds, it is refused naming the event; on a channel already added it says "already tracked" and posts no notices.
-- [ ] **Event Ping**: one message in the ping channel mentioning only the ping role; the button is disabled afterwards; a second press says "already sent".
+- [ ] **Event Ping**: one message in the ping channel mentioning only the ping role; the button is disabled afterwards; a second press says "already sent", and an audit line appears in the thread. An event named `@everyone` pings only the ping role.
+- [ ] **Event Ping** with the bot denied Send Messages in the ping channel: the reply says Discord refused it and nothing was sent, the audit line says retry is allowed, and the button works again once the permission is back.
 - [ ] **End**: channel renamed to "Post Event Hangout", feedback message posted when the form URL is set, review message posted with defaults at the 50% rule.
 - [ ] Review: paging works; decision buttons set the shown state; two reviewers clicking at once end in one consistent state.
 - [ ] **Submit With Merits**: attendees with `MERIT` and the host receive awards; promotion DMs go only to members who crossed a floor; badge roles update; the review and summary show finalized. A second press is refused.

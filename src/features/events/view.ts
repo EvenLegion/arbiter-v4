@@ -3,6 +3,7 @@ import {
   ComponentType,
   type APIButtonComponent,
 } from "discord-api-types/v10";
+import { QUIET } from "../../actions/report.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR, row } from "../rank/view.ts";
@@ -155,3 +156,45 @@ export const alreadyTracked = (channelId: string, eventName: string) =>
 
 export const alreadyParent = (channelId: string, eventName: string) =>
   `Channel <#${channelId}> is already the Main channel for event **${eventName}**.`;
+
+export const pingMessage = (
+  roleId: string,
+  eventName: string,
+  parentChannelId: string,
+): Message => ({
+  content: `<@&${roleId}> **${eventName}** event has started! Please join <#${parentChannelId}> if you're interested in attending.`,
+  allowed_mentions: { parse: [], roles: [roleId], users: [] },
+});
+
+export const pingAudit = (
+  eventName: string,
+  actorId: string,
+  outcome: string,
+): Message => ({
+  content: `Event Ping for **${eventName}** ${outcome} (requested by <@${actorId}>).`,
+  ...QUIET,
+});
+
+export const PING_SENT = "succeeded";
+
+export const PING_REFUSED =
+  "failed before Discord accepted the announcement; retry is allowed";
+
+export function pingRefusal(
+  found:
+    { readonly state: EventState; readonly sentAt: Date | null } | undefined,
+): string {
+  if (found === undefined) return "Event session not found.";
+  if (found.state !== "ACTIVE") {
+    return `This event is no longer active (current state: ${stateLabel(found.state)}).`;
+  }
+  if (found.sentAt !== null)
+    return "This event has already sent its Event Ping.";
+  return "This event no longer has a tracked parent voice channel.";
+}
+
+export const pingNotSent = (reason: string) =>
+  `Event Ping failed before Discord accepted it: ${reason} Nothing was sent; please try again.`;
+
+export const pingUnconfirmed = (channelId: string) =>
+  `I could not confirm that the Event Ping was sent. Check <#${channelId}> before doing anything; the button stays disabled so the role is not pinged twice.`;

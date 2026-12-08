@@ -50,7 +50,7 @@ const draftSaved = z.object({
   tierName: z.string(),
 });
 
-function actorOf(ctx: ActionContext): string {
+export function actorOf(ctx: ActionContext): string {
   const actor = ctx.action.actorDiscordUserId;
   if (actor === null) throw new Error(`${ctx.action.ref} has no actor`);
   return actor;
@@ -216,9 +216,12 @@ export const eventSetup = defineAction({
   },
 });
 
-const button = z.object({ args: z.array(z.string()), messageId: z.string() });
+export const button = z.object({
+  args: z.array(z.string()),
+  messageId: z.string(),
+});
 
-function eventIdOf(args: readonly string[]): number {
+export function eventIdOf(args: readonly string[]): number {
   const eventId = Number(args[0]);
   if (!Number.isSafeInteger(eventId)) throw new UserError(NO_LONGER_ACTIVE);
   return eventId;

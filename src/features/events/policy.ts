@@ -4,7 +4,8 @@ import type {
   eventSessionMessageKind,
   eventSessionState,
 } from "../../db/schema/index.ts";
-import type { Member } from "../../discord/port.ts";
+import { classify } from "../../actions/errors.ts";
+import type { DiscordErrorKind, Member } from "../../discord/port.ts";
 
 export type EventState = (typeof eventSessionState.enumValues)[number];
 export type ChannelKind = (typeof eventSessionChannelKind.enumValues)[number];
@@ -179,4 +180,9 @@ export function voiceSnapshot(
     if (!member.isBot) present.set(member.userId, member);
   }
   return [...present.values()];
+}
+
+export function definiteRefusal(error: unknown): DiscordErrorKind | null {
+  const classified = classify(error);
+  return classified.kind === "permanent" ? classified.discord : null;
 }
