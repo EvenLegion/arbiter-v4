@@ -4,7 +4,10 @@ The owner (Spacesai1or), answering open decision N6 on the production database: 
 
 ## Recommendation
 
-- **Stay on Prisma Postgres, on the Starter plan ($10 a month).** v4 should send about 50,000 statements a month, and Starter includes 1,000,000. Even at 5× that volume, the bill stays at the $10 floor. None of the managed alternatives is cheaper at this volume, and moving off Prisma would cost an outage and a migration for nothing.
+- **Stay on Prisma Postgres, on the Starter plan ($10 a month).** v4 should send about 50,000 statements a month, and Starter includes 1,000,000. Even at 5× that volume, the bill stays at the $10 floor. Two managed plans are cheaper, and neither is worth a move:
+  - **Fly.io Managed Postgres Developer ($4 a month)** has daily backups, like Starter, but only 256 MB of RAM and no published backup retention.
+  - **Railway Hobby (about $5 a month)** is a single Postgres container, with no stated version and backups off by default. That makes it close to self-hosting.
+  - Either one saves $5–6 a month, about $70 a year, at the cost of a migration with an outage and a new vendor. Staying on Prisma is chosen to avoid that effort, not because Prisma is the cheapest option.
 - **Starter has no point-in-time recovery.** Add a nightly `pg_dump` to storage off the VPS, or move to Pro ($49) if losing up to a day of data is not acceptable. Set a spend cap on the workspace.
 - **Do not bring Redis back for cost.** Attendance costs about 4,800 statements a month, which would be $0.04 even at Starter's overage rate. Redis would save nothing billable and would bring back the failure modes described in [ADR 0007](../adr/0007-attendance-without-redis.md).
 - **Revisit only if the usage dashboard shows more than about 1M operations a month.** Above about 2.2M a month, Neon Launch running all the time is cheaper. A Postgres container on the VPS is always cheapest, but someone has to run it.
