@@ -43,6 +43,7 @@ export async function tickEvent(
       select u."id", u."mergedIntoUserId"
       from "User" u
       where u."discordUserId" = any(${ids}::text[])
+      order by u."id"
       for key share
     ), present as (
       select distinct coalesce(v."mergedIntoUserId", v."id") as "userId"

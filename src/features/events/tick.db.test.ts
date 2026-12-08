@@ -15,7 +15,12 @@ import {
 import { FakeDiscord } from "../../discord/fake.ts";
 import type { Member } from "../../discord/port.ts";
 import { createTestApp, TEST_START, type TestApp } from "../../testing/app.ts";
-import { buildEvent, buildMember, snowflake } from "../../testing/fixtures.ts";
+import {
+  buildEvent,
+  buildMember,
+  buildUser,
+  snowflake,
+} from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
 import { replaceAccount } from "../replacement/store.ts";
 import { tickEvent } from "./tick.sql.ts";
@@ -214,16 +219,20 @@ async function untilWaitingOnLock(): Promise<void> {
   if (rows.length === 0) await untilWaitingOnLock();
 }
 
-test("a tick racing an account replacement credits the account it was merged into", async () => {
+test("a tick racing an account replacement credits the account it was merged into, also through an earlier merge", async () => {
   const [old, next] = [buildMember(), buildMember()];
-  await known(old, next);
+  const users = await known(old, next);
+  const from = users.find((u) => u.discordUserId === old.userId)!.id;
+  const id = "00000000-0000-0000-0000-000000000000";
+  const earlier = buildUser({ id, mergedIntoUserId: from });
+  await database.db.insert(user).values(earlier);
   const eventId = await activeEvent([old]);
   clock.advance(MINUTE);
   const pair = { oldDiscordUserId: old.userId, newDiscordUserId: next.userId };
   let tick: ReturnType<typeof tickEvent> | undefined;
   await database.db.transaction(async (tx) => {
     await replaceAccount(tx, pair, clock.now());
-    tick = tickNow(eventId, [old.userId]);
+    tick = tickNow(eventId, [old.userId, earlier.discordUserId]);
     await untilWaitingOnLock();
   });
   expect(await tick).toMatchObject({ applied: true, credited: 1 });

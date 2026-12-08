@@ -1,5 +1,5 @@
 import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { UserError } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
 import {
@@ -108,6 +108,8 @@ const NO_COUNTS: ReplacementCounts = {
   ...NO_OVERLAPS,
 };
 
+const merged = alias(user, "merged");
+
 function accounts(db: Tx, pair: ReplacementPair) {
   return db
     .select({
@@ -118,10 +120,19 @@ function accounts(db: Tx, pair: ReplacementPair) {
     })
     .from(user)
     .where(
-      inArray(user.discordUserId, [
-        pair.oldDiscordUserId,
-        pair.newDiscordUserId,
-      ]),
+      or(
+        inArray(user.discordUserId, [
+          pair.oldDiscordUserId,
+          pair.newDiscordUserId,
+        ]),
+        inArray(
+          user.mergedIntoUserId,
+          db
+            .select({ id: merged.id })
+            .from(merged)
+            .where(eq(merged.discordUserId, pair.oldDiscordUserId)),
+        ),
+      ),
     )
     .orderBy(user.id);
 }
