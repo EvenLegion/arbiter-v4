@@ -3,6 +3,9 @@ import { TIERS, type Tier } from "./features/rank/policy.ts";
 
 const FAKE_ID = "0";
 
+const TRACKING_INTERVAL_FLOOR =
+  "must be at least 10: attendance is checked every 5 seconds and each check credits one interval, so a shorter interval undercounts";
+
 const DEFAULT_TEST_ADMIN_URL =
   "postgres://postgres:postgres@localhost:54329/postgres";
 
@@ -78,7 +81,9 @@ export const envSchema = z
     DEV_GUILD_ID: snowflake,
     DB_TEST_ADMIN_URL: optional(z.url()),
     ...liveOnly,
-    EVENT_TRACKING_INTERVAL_SECONDS: optional(z.coerce.number().int().min(1)),
+    EVENT_TRACKING_INTERVAL_SECONDS: optional(
+      z.coerce.number().int().min(10, TRACKING_INTERVAL_FLOOR),
+    ),
     EVENT_FEEDBACK_FORM_URL: optional(z.url()),
     LGN_SALUTE_EMOJI_ID: snowflake,
     ERROR_CHANNEL_ID: snowflake,

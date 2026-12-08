@@ -12,7 +12,13 @@ import {
   setDecision,
   type ReviewView,
 } from "./store.ts";
-import { decisionRefused, reviewFooter, reviewView } from "./view.ts";
+import {
+  decisionRefused,
+  NOT_IMPORTED,
+  notImported,
+  reviewFooter,
+  reviewView,
+} from "./view.ts";
 
 function placeReview(review: ReviewView, intervalSeconds: number): Placement[] {
   if (pendingActionId(review.threadId) !== null) return [];
@@ -55,9 +61,17 @@ export const reviewReady = defineAction({
       (tx) => markReviewReady(tx, eventId, ctx.clock.now()),
       { label: "Default decisions saved and review ready" },
     );
-    await ctx.step("review", () => syncReview(ctx, eventId), {
-      label: "Review message posted",
-    });
+    await ctx.step(
+      "review",
+      async () => {
+        const review = await loadReview(ctx.db, eventId);
+        if (review !== undefined && notImported(review)) {
+          ctx.log.error({ eventId }, NOT_IMPORTED);
+        }
+        await syncReview(ctx, eventId, 1, review);
+      },
+      { label: "Review message posted" },
+    );
   },
 });
 

@@ -187,6 +187,7 @@ function reviewFields(eventId: number, page: number, decision: SQL) {
     reviewReadyAt: event.reviewReadyAt,
     expectedMinutes: event.expectedEventDuration,
     trackedSeconds: event.trackedSeconds,
+    trackingLastTickAt: event.trackingLastTickAt,
     attendees: attendeeCount(eventId),
     page: shownPage(eventId, page),
     rows: pageRows(eventId, page, decision),

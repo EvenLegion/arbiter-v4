@@ -22,6 +22,7 @@ import {
   type NewEvent,
 } from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
+import { NOT_IMPORTED, reviewFooter } from "./view.ts";
 import {
   endEvent,
   markReviewReady,
@@ -259,6 +260,22 @@ test("review.ready on an event v3 ended inserts missing default decisions, keeps
   );
   expect(rerun).toBe(false);
   expect(await review(eventId)).toEqual(ready);
+});
+
+test("review.ready on an event v4 never tracked and v3 left without attendance warns in the review", async () => {
+  const endedAt = bot.clock.now();
+  const startedAt = new Date(endedAt.getTime() - 60 * MINUTE);
+  const eventId = await eventWith(
+    { state: "ENDED_PENDING_REVIEW", startedAt, endedAt },
+    [],
+  );
+  const sent = bot.discord.calls.length;
+  await bot.readyReviews();
+  await bot.app.actions.drain();
+  const posted = calls("sendMessage", sent)
+    .map((c) => JSON.stringify(c.args[1]))
+    .find((text) => text.includes(reviewFooter(eventId)));
+  expect(posted).toContain(NOT_IMPORTED);
 });
 
 test("startup posts the review message of an ended event that has none", async () => {

@@ -175,6 +175,7 @@ export function queuedDiscord(
     listMembers: () => inner.listMembers(),
     listRoles: () => inner.listRoles(),
     listVoiceChannels: () => inner.listVoiceChannels(),
+    gatewayReady: () => inner.gatewayReady(),
     voiceMembers: (channelId) => inner.voiceMembers(channelId),
     voiceChannelOf: (userId) => inner.voiceChannelOf(userId),
     addRole: (userId, roleId, reason) =>

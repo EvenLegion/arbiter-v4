@@ -32,6 +32,13 @@ const BUTTONS_PER_ROW = 5;
 
 const NO_ATTENDEES = "No tracked attendees were found for this event.";
 
+export const NOT_IMPORTED =
+  "No attendance was imported from v3 for this event. Check before submitting.";
+
+export const notImported = (
+  review: Pick<ReviewView, "trackingLastTickAt" | "attendees">,
+) => review.trackingLastTickAt === null && review.attendees === 0;
+
 export const reviewFooter = (eventId: number) =>
   `Event session ID: ${eventId} | Review`;
 
@@ -194,6 +201,9 @@ export function reviewView(
               description: `Expected duration: ${formatDuration(review.expectedMinutes * 60)}.`,
             }),
         fields: [
+          ...(isOpen(review) && notImported(review)
+            ? [{ name: "Warning", value: NOT_IMPORTED, inline: false }]
+            : []),
           {
             name: "Duration",
             value: formatDuration(actualSeconds),

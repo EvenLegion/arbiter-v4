@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
 import { settableClock } from "../../clock.ts";
 import {
   event,
@@ -21,8 +22,11 @@ import {
   buildUser,
   snowflake,
 } from "../../testing/fixtures.ts";
+import { defineAction } from "../../actions/steps.ts";
+import { actions as definitions } from "../index.ts";
 import { ensureUsers } from "../members/store.ts";
 import { replaceAccount } from "../replacement/store.ts";
+import { transitionEvent } from "./store.ts";
 import { tickEvent } from "./tick.sql.ts";
 
 const MINUTE = 60_000;
@@ -121,6 +125,7 @@ const tickNow = (eventId: number, discordUserIds: string[]) =>
     eventId,
     now: clock.now(),
     intervalSeconds: 60,
+    channels: 2,
     discordUserIds,
   });
 
@@ -188,6 +193,95 @@ test("after three minutes with no ticks, the next tick credits one interval and 
   await first.tracker.check();
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
   expect(await tracked(eventId)).toMatchObject({ seconds: 120 });
+});
+
+test("while the gateway is down, no tick credits anyone and the time stays unobserved", async () => {
+  const alice = buildMember();
+  await known(alice);
+  const eventId = await activeEvent([alice]);
+  discord.data.gatewayReady = false;
+  clock.advance(MINUTE);
+  await first.tracker.check();
+  discord.data.gatewayReady = true;
+  expect(await attendance(eventId)).toEqual({});
+  expect(await tracked(eventId)).toMatchObject({ seconds: 0 });
+});
+
+test("an instance with a stale channel list credits nothing, reloads, and the next tick credits the new channel", async () => {
+  const [alice, bob] = [buildMember(), buildMember()];
+  await known(alice, bob);
+  const eventId = await activeEvent([alice]);
+  const [host] = await database.db
+    .select({ id: event.hostUserId })
+    .from(event)
+    .where(eq(event.id, eventId));
+  const added = snowflake(600_000 + ++channels);
+  await database.db.insert(eventChannel).values({
+    eventSessionId: eventId,
+    channelId: added,
+    kind: "CHILD_VC",
+    addedByUserId: host!.id,
+  });
+  discord.data.voiceChannels.push({ id: added, name: added, parentId: null });
+  discord.data.voice[added] = [bob];
+  await first.tracker.reload();
+  clock.advance(MINUTE);
+  await second.tracker.check();
+  expect(await attendance(eventId)).toEqual({});
+  await second.tracker.check();
+  expect(await attendance(eventId)).toEqual({
+    [alice.userId]: 60,
+    [bob.userId]: 60,
+  });
+});
+
+test("an event is tracked from its start commit, while the rest of the start action is still running", async () => {
+  const alice = buildMember();
+  await known(alice);
+  const eventId = await activeEvent([alice]);
+  await database.db
+    .update(event)
+    .set({ state: "DRAFT", startedAt: null, trackingLastTickAt: null })
+    .where(eq(event.id, eventId));
+  const reached = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const slowStart = defineAction({
+    kind: "event.test-slow-start",
+    input: z.object({}),
+    async run(ctx) {
+      await ctx.commit("start", async (tx) => {
+        const now = ctx.clock.now();
+        await transitionEvent(tx, {
+          eventId,
+          from: "DRAFT",
+          to: "ACTIVE",
+          set: { startedAt: now, trackingLastTickAt: now },
+        });
+      });
+      await ctx.step("summary", async () => {
+        reached.resolve();
+        await gate.promise;
+      });
+    },
+  });
+  const third = await createTestApp({
+    db: database.db,
+    discord,
+    clock,
+    actions: [...definitions, slowStart],
+  });
+  third.tracker.start();
+  await third.app.actions.submit(slowStart.kind, {}, { source: "system" });
+  await reached.promise;
+  await third.tracker.stop();
+  for (const _ of [1, 2]) {
+    clock.advance(MINUTE);
+    await third.tracker.check();
+  }
+  expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
+  gate.resolve();
+  await third.app.actions.drain();
+  third.stop();
 });
 
 async function untilWaitingOnLock(): Promise<void> {

@@ -59,7 +59,10 @@ const NEXT_LOOKUP_RETRY_MS = 30_000;
 export function createActions(
   services: Services,
   definitions: readonly ActionDefinition[],
-  hooks: { readonly settled?: (kind: string) => void } = {},
+  hooks: {
+    readonly settled?: (kind: string) => void;
+    readonly committed?: (kind: string) => void;
+  } = {},
 ): Actions {
   const { db, clock, log } = services;
   const workerId = `worker-${randomUUID().slice(0, 8)}`;
@@ -114,6 +117,7 @@ export function createActions(
       queuedAgain: () => {
         if (stopping) handedBack += 1;
       },
+      committed: () => hooks.committed?.(row.kind),
     };
     const done = execute(execution, row)
       .then((runAt) => {

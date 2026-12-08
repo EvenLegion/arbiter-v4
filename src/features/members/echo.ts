@@ -52,6 +52,7 @@ export function createEchoFilter(clock: Clock): EchoFilter {
       setNickname: (userId, nickname, reason) =>
         discord.setNickname(userId, nickname, reason),
       listVoiceChannels: () => discord.listVoiceChannels(),
+      gatewayReady: () => discord.gatewayReady(),
       voiceMembers: (channelId) => discord.voiceMembers(channelId),
       voiceChannelOf: (userId) => discord.voiceChannelOf(userId),
       renameChannel: (channelId, name, reason) =>

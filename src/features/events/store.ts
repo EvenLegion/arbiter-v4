@@ -6,6 +6,7 @@ import {
   inArray,
   isNull,
   like,
+  notLike,
   ne,
   or,
   sql,
@@ -273,13 +274,22 @@ export async function transitionEvent(
     readonly from: EventState;
     readonly to: EventState;
     readonly set?: Partial<typeof event.$inferInsert>;
+    readonly threadReady?: boolean;
   },
 ) {
   assertEventTransition(change.from, change.to);
   const [row] = await db
     .update(event)
     .set({ ...change.set, state: change.to })
-    .where(and(eq(event.id, change.eventId), eq(event.state, change.from)))
+    .where(
+      and(
+        eq(event.id, change.eventId),
+        eq(event.state, change.from),
+        change.threadReady === true
+          ? notLike(event.threadId, `${PENDING_THREAD}%`)
+          : undefined,
+      ),
+    )
     .returning({
       id: event.id,
       name: event.name,
