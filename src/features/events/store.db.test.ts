@@ -11,6 +11,7 @@ import {
   type TestDatabase,
 } from "../../db/testing/test-database.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
+import { RetryLater } from "../../actions/errors.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
 import { buildMember, snowflake } from "../../testing/fixtures.ts";
@@ -251,7 +252,7 @@ test("two actions posting the same missing summary at once post it once", async 
     .returning({ id: action.id });
   const posted = writes("sendMessage").length;
 
-  await Promise.all(
+  const results = await Promise.allSettled(
     running.map(({ id }) =>
       syncEventMessages(
         {
@@ -269,6 +270,10 @@ test("two actions posting the same missing summary at once post it once", async 
     ),
   );
 
+  const refusals = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason] : [],
+  );
+  expect(refusals.every((reason) => reason instanceof RetryLater)).toBe(true);
   const sends = writes("sendMessage").slice(posted);
   expect(sends.map((call) => call.args[0])).toEqual([voice]);
   const [ref] = await database.db
@@ -283,10 +288,10 @@ test("two actions posting the same missing summary at once post it once", async 
   expect(ref!.messageId).not.toMatch(/^pending:/);
 });
 
-test("a summary claimed by an action that ended is found in the channel, not posted again", async () => {
+test("a summary claimed by a running action is retried later; once that action ended, it is found in the channel, not posted again", async () => {
   const voice = channel(7);
   inVoice(voice, host.userId);
-  const first = await setup(host.userId, "Claimed Op");
+  await setup(host.userId, "Claimed Op");
   await bot.app.actions.drain();
   const [draft] = await eventsOn(voice);
   const parentSummary = and(
@@ -297,35 +302,46 @@ test("a summary claimed by an action that ended is found in the channel, not pos
     .select({ messageId: eventMessage.messageId })
     .from(eventMessage)
     .where(parentSummary);
+  const [owner, later] = await database.db
+    .insert(action)
+    .values(
+      [1, 2].map(() => ({
+        kind: "test.sync",
+        status: "RUNNING" as const,
+        payload: {},
+        source: "system" as const,
+      })),
+    )
+    .returning({ id: action.id });
   await database.db
     .update(eventMessage)
-    .set({ messageId: pendingMessageId(first.id) })
+    .set({ messageId: pendingMessageId(owner!.id) })
     .where(parentSummary);
   const sends = writes("sendMessage").length;
-  const [later] = await database.db
-    .insert(action)
-    .values({
-      kind: "test.sync",
-      status: "RUNNING",
-      payload: {},
-      source: "system",
-    })
-    .returning({ id: action.id });
+  const edits = writes("editMessage").length;
   const id = later!.id;
-
-  await syncEventMessages(
-    {
-      db: database.db,
-      discord,
-      action: {
-        id,
-        ref: `A-${id}`,
-        kind: "test.sync",
-        actorDiscordUserId: null,
+  const sync = () =>
+    syncEventMessages(
+      {
+        db: database.db,
+        discord,
+        action: {
+          id,
+          ref: `A-${id}`,
+          kind: "test.sync",
+          actorDiscordUserId: null,
+        },
       },
-    },
-    draft!.id,
-  );
+      draft!.id,
+    );
+
+  await expect(sync()).rejects.toBeInstanceOf(RetryLater);
+  expect(writes("editMessage").length - edits).toBe(1);
+  await database.db
+    .update(action)
+    .set({ status: "FAILED" })
+    .where(eq(action.id, owner!.id));
+  await sync();
 
   expect(writes("sendMessage")).toHaveLength(sends);
   const [ref] = await database.db

@@ -1,3 +1,4 @@
+import { RetryLater } from "../../actions/errors.ts";
 import type { ActionContext } from "../../actions/steps.ts";
 import { DiscordError, type Message } from "../../discord/port.ts";
 import {
@@ -75,18 +76,20 @@ async function syncSummary(
   target: Target,
   stored: MessageRef | undefined,
   message: Message,
-): Promise<void> {
+): Promise<boolean> {
   const claim = pendingMessageId(ctx.action.id);
   const current = stored ?? (await claimMessage(ctx.db, target, claim));
   const fresh = stored === undefined && current.messageId === claim;
   if (current.messageId !== claim) {
     const owner = pendingMessageOwner(current.messageId);
-    if (owner === null && (await edited(ctx, current, message))) return;
+    if (owner === null && (await edited(ctx, current, message))) return true;
     if (owner !== null && stillRunning(await actionStatus(ctx.db, owner))) {
-      return;
+      return false;
     }
     const { messageId } = current;
-    if (!(await takeOverMessage(ctx.db, target, messageId, claim))) return;
+    if (!(await takeOverMessage(ctx.db, target, messageId, claim))) {
+      return false;
+    }
   }
   const footer = summaryFooter(target.eventId);
   const found = fresh
@@ -95,13 +98,14 @@ async function syncSummary(
   if (found !== null) {
     await saveMessageId(ctx.db, target, claim, found.messageId);
     await ctx.discord.editMessage(target.channelId, found.messageId, message);
-    return;
+    return true;
   }
   const nonce = `${ctx.action.id}:${NONCE[target.kind]}`;
   const sent = await ctx.discord.sendMessage(target.channelId, message, {
     nonce,
   });
   await saveMessageId(ctx.db, target, claim, sent.messageId);
+  return true;
 }
 
 export async function syncEventMessages(
@@ -117,7 +121,11 @@ export async function syncEventMessages(
     const message = summaryView(view);
     for (const target of summaryTargets(view, options.only)) {
       const stored = view.messages.find((m) => m.kind === target.kind);
-      await syncSummary(ctx, target, stored, message);
+      if (!(await syncSummary(ctx, target, stored, message))) {
+        throw new RetryLater(
+          `Event ${eventId}'s ${target.kind} is being posted by another action`,
+        );
+      }
     }
     const after = await load(ctx, eventId);
     if (JSON.stringify(summaryView(after)) === JSON.stringify(message)) {
