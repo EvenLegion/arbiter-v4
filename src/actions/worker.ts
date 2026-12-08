@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { RecordAction } from "../discord/router.ts";
 import { z } from "zod";
+import { NO_LONGER_ACTIVE } from "../discord/replies.ts";
+import type { RecordAction } from "../discord/router.ts";
 import { invalidInput, mayHaveCommitted, UserError } from "./errors.ts";
 import { execute } from "./execute.ts";
 import { Slots } from "./slots.ts";
@@ -267,8 +268,10 @@ export function createActions(
       try {
         definitionOf(ref.kind).validate(input);
       } catch (error) {
-        if (error instanceof z.ZodError) throw invalidInput(error);
-        throw error;
+        if (!(error instanceof z.ZodError)) throw error;
+        if (ix.type === "command") throw invalidInput(error);
+        log.warn({ err: error, kind: ref.kind }, "Control input refused");
+        throw new UserError(NO_LONGER_ACTIVE);
       }
       await submit(ref.kind, input, {
         source: ix.type,

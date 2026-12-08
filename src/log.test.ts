@@ -23,6 +23,7 @@ test("a failed query is logged without its values", () => {
 
   log.error({ err: new Error("Recording failed", { cause: failed }) }, "x");
   log.error({ err: [failed, reset] }, "y");
+  log.error({ err: new AggregateError([failed], "Both failed") }, "z");
 
   expect(lines.join("")).not.toContain("SECRET-TOKEN-123");
   expect(lines.join("")).toContain('insert into \\"Action\\"');

@@ -89,7 +89,6 @@ const addChannel = command({
         "Voice channel to add. If omitted, your current voice channel is used.",
       required: false,
       autocomplete: true,
-      max_length: 20,
     },
     {
       type: ApplicationCommandOptionType.String,

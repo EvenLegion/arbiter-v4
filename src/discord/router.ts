@@ -14,6 +14,7 @@ import {
   failure,
   NO_LONGER_ACTIVE,
   NOT_RECORDED,
+  OTHER_GUILD,
   refusal,
 } from "./replies.ts";
 import type {
@@ -159,7 +160,8 @@ export function createRouter(options: {
   async function dispatch(ix: Interaction, stage: Stage): Promise<void> {
     if (ix.guildId !== app.config.guildId) {
       if (ix.type === "autocomplete") return ix.respond([]);
-      return ix.reply({ content: NO_LONGER_ACTIVE, ephemeral: true });
+      const content = ix.type === "command" ? OTHER_GUILD : NO_LONGER_ACTIVE;
+      return ix.reply({ content, ephemeral: true });
     }
     switch (ix.type) {
       case "autocomplete": {

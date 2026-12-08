@@ -34,11 +34,12 @@ export function invalidInput(error: z.ZodError): UserError {
 
 export function errorText(error: unknown): string {
   if (error instanceof DrizzleQueryError) {
-    return error.cause instanceof Error
-      ? `Database error: ${error.cause.message}`
-      : "Database error";
+    const cause = error.cause instanceof Error ? errorText(error.cause) : "";
+    return cause === "" ? "Database error" : `Database error: ${cause}`;
   }
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) return String(error);
+  const code: unknown = Reflect.get(error, "code");
+  return error.message || (typeof code === "string" ? code : error.name);
 }
 
 export type Classified =

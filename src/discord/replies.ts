@@ -4,6 +4,9 @@ import type { Requirement } from "./routes.ts";
 
 export const NO_LONGER_ACTIVE = "This control is no longer active.";
 
+export const OTHER_GUILD =
+  "This command can only be used in the Even Legion server.";
+
 export const DEV_ONLY =
   "`/dev` commands run only in the dev guild. Nothing was changed.";
 

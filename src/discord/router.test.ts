@@ -248,7 +248,10 @@ describe("ingress", () => {
       {
         method: "reply",
         args: [
-          { content: "This control is no longer active.", ephemeral: true },
+          {
+            content: "This command can only be used in the Even Legion server.",
+            ephemeral: true,
+          },
         ],
       },
     ]);
