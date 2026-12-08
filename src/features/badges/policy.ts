@@ -148,14 +148,15 @@ export function planBadges(
   replaced: ReadonlySet<string>,
 ): BadgesPlan {
   const humans = members.filter((member) => !member.isBot);
-  const kept = humans.filter((member) => !replaced.has(member.userId));
   const tierOf = new Map(
     [...roles.roleIds].map(([tier, roleId]) => [roleId, tier]),
   );
   const badgeRole = (roleId: string) =>
     tierOf.has(roleId) || roleId === roles.dividerRoleId;
-  const planned = kept.toSorted(bySnowflake).map((member): MemberPlan => {
-    const total = totals.get(member.userId) ?? 0;
+  const planned = humans.toSorted(bySnowflake).map((member): MemberPlan => {
+    const total = replaced.has(member.userId)
+      ? 0
+      : (totals.get(member.userId) ?? 0);
     const plan = planBadge(roles, total, member.roleIds);
     const earned = tierFor(total);
     const roleConfigured = earned !== null && roles.roleIds.has(earned.tier);
@@ -176,5 +177,6 @@ export function planBadges(
       badgeRoleIds: member.roleIds.filter(badgeRole),
     };
   });
-  return { members: planned, replaced: humans.length - kept.length };
+  const merged = humans.filter((member) => replaced.has(member.userId));
+  return { members: planned, replaced: merged.length };
 }

@@ -7,7 +7,12 @@ import {
   type BadgeRoleIssue,
   type BadgesPlan,
 } from "../badges/policy.ts";
-import { reconcileBadge, settleBadges } from "../badges/reconcile.ts";
+import {
+  CONFIRM_BATCH,
+  confirmBatches,
+  reconcileBadge,
+  settleBadges,
+} from "../badges/reconcile.ts";
 import { isMergedAccount, mergedAccounts } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import {
@@ -16,7 +21,6 @@ import {
   NOT_IN_SERVER,
   NOTHING_TO_DO,
   notManageable,
-  REPLACED,
   reconciled,
 } from "./reconcile-view.ts";
 
@@ -52,9 +56,12 @@ export async function readMemberPlan(
     ? app.discord.fetchMember(userId)
     : app.discord.getMember(userId));
   if (member === null || member.isBot) throw new UserError(NOT_IN_SERVER);
-  if (await isMergedAccount(app.db, userId)) throw new UserError(REPLACED);
-  const totals = await meritTotals(app.db, [userId]);
-  return planBadges(app.config.badges, [member], totals, new Set());
+  const [merged, totals] = await Promise.all([
+    isMergedAccount(app.db, userId),
+    meritTotals(app.db, [userId]),
+  ]);
+  const replaced = new Set(merged ? [userId] : []);
+  return planBadges(app.config.badges, [member], totals, replaced);
 }
 
 const totalsOf = (app: Reader) => (userIds: readonly string[]) =>
@@ -66,18 +73,6 @@ const plannedItem = z.object({
   total: z.number().int(),
   roleIds: z.array(z.string()),
 });
-
-export const CONFIRM_BATCH = 20;
-
-function confirmBatches(userIds: readonly string[]) {
-  const count = Math.ceil(userIds.length / CONFIRM_BATCH);
-  return Array.from({ length: count }, (_, n) => {
-    const start = n * CONFIRM_BATCH;
-    const batch = userIds.slice(start, start + CONFIRM_BATCH);
-    const label = `Members ${start + 1} to ${start + batch.length} of ${userIds.length}`;
-    return { key: String(n + 1), label, userIds: batch };
-  });
-}
 
 export const reconcileAllBadges = defineAction({
   kind: "rank.reconcile",
@@ -115,12 +110,14 @@ export const reconcileAllBadges = defineAction({
     const changed = items.flatMap((item) =>
       problems.has(item.key) ? [] : [item.key],
     );
-    await ctx.forEachItem(
-      "confirm",
-      confirmBatches(changed),
-      (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
-      { label: "Confirm", required: false },
-    );
+    if (changed.length > 0) {
+      await ctx.forEachItem(
+        "confirm",
+        confirmBatches(changed),
+        (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
+        { label: `Confirm (batches of ${CONFIRM_BATCH})`, required: false },
+      );
+    }
     return reconciled(items.length);
   },
 });

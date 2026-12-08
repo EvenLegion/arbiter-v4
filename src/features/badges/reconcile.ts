@@ -89,3 +89,15 @@ export async function settleBadges(
     `Badge roles of ${pending.length} members still changed after ${BADGE_ROUNDS} rounds`,
   );
 }
+
+export const CONFIRM_BATCH = 20;
+
+export function confirmBatches(userIds: readonly string[]) {
+  const count = Math.ceil(userIds.length / CONFIRM_BATCH);
+  return Array.from({ length: count }, (_, n) => {
+    const start = n * CONFIRM_BATCH;
+    const batch = userIds.slice(start, start + CONFIRM_BATCH);
+    const label = `Members ${start + 1} to ${start + batch.length} of ${userIds.length}`;
+    return { key: String(n + 1), label, userIds: batch };
+  });
+}

@@ -21,9 +21,6 @@ export const NOT_CONFIGURED =
 export const NOT_IN_SERVER =
   "Selected user is not in this server, or is a bot.";
 
-export const REPLACED =
-  "That account has been replaced, so its badge role is left alone.";
-
 export const NOTHING_TO_DO =
   "Every member already has the right badge role. Nothing was changed.";
 
@@ -103,7 +100,7 @@ export function previewView(options: {
       ? []
       : [
           {
-            name: "Replaced accounts (left alone)",
+            name: "Replaced accounts (no badge)",
             value: String(plan.replaced),
             inline: true,
           },

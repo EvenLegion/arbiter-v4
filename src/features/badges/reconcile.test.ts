@@ -3,7 +3,7 @@ import { FakeDiscord } from "../../discord/fake.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { buildMember } from "../../testing/fixtures.ts";
 import { planBadge, planBadges } from "./policy.ts";
-import { reconcileBadge, settleBadge } from "./reconcile.ts";
+import { reconcileBadge, settleBadge, settleBadges } from "./reconcile.ts";
 
 const badges = {
   roleIds: new Map([
@@ -58,7 +58,7 @@ test("settling re-reads after a change, so a total that moved meanwhile leaves o
   expect(discord.data.members[0]?.roleIds).toEqual(["argentum-1"]);
 });
 
-test("the plan for 200 members of whom 40 need a change has 40 items, and none on a second pass", async () => {
+test("the plan for 200 members of whom 40 need a change has 40 items (plus a replaced account losing its badge), and none on a second pass", async () => {
   const totals = new Map<string, number>();
   const members = Array.from({ length: 200 }, (_, n) => {
     const member = buildMember({ roleIds: ["cosmetic"] });
@@ -71,17 +71,22 @@ test("the plan for 200 members of whom 40 need a change has 40 items, and none o
     return { ...member, roleIds };
   });
   const bot = buildMember({ isBot: true });
-  const replaced = buildMember();
-  totals.set(replaced.userId, 0);
+  const replaced = buildMember({ roleIds: ["aes-3", "divider"] });
+  totals.set(replaced.userId, 50);
   const discord = new FakeDiscord({ members: [...members, bot, replaced] });
   const ctx = { config: { badges }, discord };
   const skip = new Set([replaced.userId]);
 
   const first = planBadges(badges, await discord.listMembers(), totals, skip);
   const items = first.members.filter((member) => member.change);
-  expect(first.members).toHaveLength(200);
+  expect(first.members).toHaveLength(201);
   expect(first.replaced).toBe(1);
-  expect(items).toHaveLength(40);
+  expect(items).toHaveLength(41);
+  expect(items.find((m) => m.userId === replaced.userId)).toMatchObject({
+    total: 0,
+    action: "remove",
+    divider: "remove",
+  });
 
   for (const item of items) {
     const member = { userId: item.userId, roleIds: item.badgeRoleIds };
@@ -89,4 +94,30 @@ test("the plan for 200 members of whom 40 need a change has 40 items, and none o
   }
   const second = planBadges(badges, await discord.listMembers(), totals, skip);
   expect(second.members.filter((member) => member.change)).toEqual([]);
+});
+
+test("settling a batch re-reads after a change, so a total that moved leaves one badge, and a member who left is skipped", async () => {
+  const member = buildMember();
+  const left = buildMember();
+  const discord = new FakeDiscord({ members: [member] });
+  const ctx = {
+    config: {
+      badges: {
+        roleIds: new Map([
+          [4, "aes-1"],
+          [7, "argentum-1"],
+        ]),
+        dividerRoleId: null,
+      },
+    },
+    discord,
+  };
+  const totals = [4, 8];
+  const totalsOf = () =>
+    Promise.resolve(new Map([[member.userId, totals.shift() ?? 8]]));
+  await settleBadges(ctx, [member.userId, left.userId], totalsOf);
+  expect(discord.data.members[0]?.roleIds).toEqual(["argentum-1"]);
+  expect(discord.calls.some((call) => call.args[0] === left.userId)).toBe(
+    false,
+  );
 });

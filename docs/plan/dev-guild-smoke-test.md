@@ -35,6 +35,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff rank sync` (preview): counts, histogram and CSV; no role changes. With `apply`: only members needing a change are touched; a second run reports nothing to do.
 - [ ] `/staff rank sync apply:True` while another is running: the second is refused with who started the first and when. With a badge role moved above the bot's role: the run fails naming that role, and no member's roles change.
 - [ ] `/staff rank sync member: apply:True` on a member missing their badge role: the role is added and the reply says so; run again, it says nothing was changed. A bot or someone not in the server is refused.
+- [ ] `/staff rank sync apply:True` over at least 20 members who need a change: time one "Confirm (batches of 20)" batch in the logs or `/staff actions show`. If a batch takes more than about 30 s, set `CONFIRM_BATCH` to 10.
 - [ ] `/staff division breakdown`: table renders in Discord's width on desktop and mobile; Prev and Next turn the four pages; only the caller sees it unless `public:True`. As a non-staff member it is refused, and so is a page button pressed by a non-staff member on a public reply.
 
 ### Events
