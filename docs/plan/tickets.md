@@ -416,20 +416,20 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-60 Account replacement store
 
-**Scope.** `features/replacement/store.ts`. `previewReplacement(oldUser, newUser)`: counts per table, overlaps, blockers. `replaceAccount(tx, …)` with v3's rules: move name change requests (requester and reviewer), awards (recipient and awarder), events (host and finalizer) and channel rows (added by) to the new user; unite division memberships; for a stat on the same event keep the larger; for a decision on the same event keep `MERIT` if either is; copy the old base nickname when the new one differs and the old is not empty; set `mergedIntoUserId` and `mergedAt` on the old user; leave the API tables alone. Blocked when either user has a stat in an event that is active or in review, when both are the same user, or when the old user is already merged.
+**Scope.** `features/replacement/store.ts`. `previewReplacement(oldUser, newUser)`: counts per table, overlaps, blockers. `replaceAccount(tx, …)` with v3's rules: move name change requests (requester and reviewer), awards (recipient and awarder), events (host and finalizer) and channel rows (added by) to the new user; unite division memberships; for a stat on the same event keep the larger; for a decision on the same event keep `MERIT` if either is; copy the old base nickname when the new one differs and the old is not empty; set `mergedIntoUserId` and `mergedAt` on the old user; leave the API tables alone. Blocked when either user has a stat in an event that is active or in review, when both are the same user, or when the old user is already merged into a different user. When the old user is already merged into this same new user, it moves nothing and reports that, so the command can be run again to finish the Discord work.
 
 **Tests.** db:
 - Every foreign key to `User.id` in the schema is either handled or on the explicit "left alone" list; the test fails for one that is neither.
 - On an overlap fixture: the new total is the sum of both; attendance awards for the same event are both kept and named in the preview; stats, decisions and memberships follow the rules.
-- One transaction, at most 15 statements. Each blocker refuses.
+- One transaction, at most 15 statements. Each blocker refuses. A second run for the same pair writes nothing and is not refused.
 
 **v3.** `src/integrations/prisma/repositories/userMigrationRepository.ts`.
 
 ### AV4-61 `/staff member migrate`
 
-**Scope.** Options `old_id` (a Discord user ID; the old account may have left) and `member` (native picker for the new account). A `ui` preview: counts, overlaps, blockers, the roles that will be copied, and **Confirm**. Action `member.replace`: commit (AV4-60); copy each role the old member has and the new one lacks, except @everyone, managed, badge and divider roles; reconcile divisions; reconcile badges (new account, then old if present); reconcile the nickname including staff. A role that cannot be copied is named, and a re-run copies only what is missing.
+**Scope.** Options `old_id` (a Discord user ID; the old account may have left) and `member` (native picker for the new account). A `ui` preview: counts, overlaps, blockers, the roles that will be copied, and **Confirm**. Action `member.replace`: commit (AV4-60); copy each role the old member has and the new one lacks, except @everyone, managed, badge and divider roles; reconcile divisions; reconcile badges (new account, then old if present); reconcile the nickname including staff. A role that cannot be copied is named. Running the command again for the same pair is the repair path: the history is already moved, so the commit writes nothing, and the Discord steps run again and copy only what is missing.
 
-**Tests.** unit: the roles to copy, including when the old account is not in the server.
+**Tests.** unit: the roles to copy, including when the old account is not in the server and when some were copied by an earlier run.
 
 **v3.** `src/lib/features/staff/user-migration/handleStaffUserMigrate.ts`.
 
@@ -459,6 +459,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - A bulk action claimed by the first instance is handed back when it stops and is finished by the second; every item is done once and the statement bound holds.
 - With both instances ticking an active event while one starts and the other stops, every interval is credited exactly once.
 - A member join recorded by both instances stores one action.
+- An event started by the first instance after the second has loaded its list is ticked by the second once the first stops, with no interval lost.
 
 **Smoke.** The upgrade drill, which is the only check of "one acknowledgement per interaction".
 

@@ -31,7 +31,7 @@ Overlap with no leader. It needs no new infrastructure, because the designs in A
 3. Start the new container beside the old one.
 4. Wait until the new container is healthy: gateway ready, guild and voice states cached, division cache loaded, ingress on. Time out after 120 s; on timeout remove the new container and fail the deploy.
 5. Send SIGTERM to the old container (grace 45 s). It stops ingress, flushes buffers, returns its running actions to `QUEUED` and exits.
-6. The new instance picks those actions up: it runs the claim query every 5 s for its first 2 minutes. Progress keeps appearing in the same reply, because the reply token is stored on the action.
+6. The new instance picks up what the old one left. For its first 5 minutes an instance assumes an older one may still be running: it runs the claim query every 5 s and reloads the list of active events every 60 s. That window is longer than the longest overlap this script allows (120 s to become healthy plus 45 s of grace), so actions handed back at the last moment and events the old instance started during the overlap are always found. Progress keeps appearing in the same reply, because the reply token is stored on the action.
 
 Both instances are fully active for a second or two between steps 4 and 5. That is safe by the table above.
 
@@ -40,7 +40,7 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 - Ingress never records an action whose acknowledgement failed.
 - An instance answers "This control is no longer active" for an unknown command or custom ID only after waiting 1.5 s, so a newer instance that knows the route can answer first.
 - A worker claims only kinds it knows, and action inputs stay backward compatible ([ADR 0001](0001-durable-actions.md)).
-- The tracker reloads the list of active events at startup, 60 s after startup, after any event action it runs, and on the 15-minute fallback.
+- The tracker reloads the list of active events at startup, every 60 s for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together.
 - Migrations are expand-only ([ADR 0005](0005-schema-adoption.md)); CI checks them.
 - Nothing may rely on a single process for correctness ([ADR 0008](0008-postgres-locks.md)).
 - The health check is a file the bot writes when ingress turns on and removes when it turns off.

@@ -117,7 +117,7 @@ Statement count is a design goal. Rules:
 - Bookkeeping for a simple action is 2 statements: the insert (already `RUNNING`) and the final update. Named steps live in the `Action.steps` JSON column and are written with those two statements. A commit step adds one write inside its transaction, and a `once` step adds one before its call.
 - A bulk action's statements grow with its duration, not its member count. Items are inserted in one multi-row statement. Results are buffered in memory and flushed every 15 s or 50 results as one multi-row upsert plus one `Action` update (progress, lease, fencing check). `once` effects are pre-marked 25 members at a time.
 - Domain writes are multi-row too: 100 awards are one `INSERT … ON CONFLICT (retryKey) DO NOTHING`.
-- The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 2 minutes after startup (to pick up work an older instance handed back).
+- The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 5 minutes after startup (to pick up work an older instance handed back; the window outlasts the longest upgrade overlap, [ADR 0015](0015-zero-downtime-upgrades.md)).
 - A crash loses at most one unflushed buffer. Those members are checked again, which is harmless for `retry` effects; pre-marked `once` effects become `unknown`.
 
 Rough count for finalising an event with 100 attendees, then giving all of them a medal:

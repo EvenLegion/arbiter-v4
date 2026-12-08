@@ -62,7 +62,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff nickname sync` (preview) lists a hand-edited nickname as a change; `apply` fixes it.
 - [ ] `/ticket name_change`: thread created in the requests channel with reviewer pings and three buttons. A second request while one is pending is refused with a link.
 - [ ] **Edit Name** opens a modal and updates the embed. **Approve** changes the nickname, edits the embed, notifies the requester and archives the thread. **Deny** on another request leaves the nickname alone.
-- [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run is refused as already merged.
+- [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run for the same pair moves nothing and copies only roles that are still missing. A run naming a different new account is refused as already merged.
 - [ ] `/dev members sync` and `/dev nickname transform`: preview, then apply. Confirm in the Discord client that `/dev` commands are present here.
 - [ ] `/staff actions list`, `show` and `cancel` work on the runs above.
 
