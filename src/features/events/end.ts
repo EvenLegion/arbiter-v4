@@ -12,6 +12,8 @@ import {
   endLine,
   feedbackMessage,
   noLongerIn,
+  resyncRemedy,
+  summaryRemedy,
 } from "./view.ts";
 
 async function renameParent(
@@ -58,7 +60,11 @@ export const eventEnd = defineAction({
       async () => {
         view = await syncEventMessages(ctx, eventId);
       },
-      { label: "Summary updated", required: false },
+      {
+        label: "Summary updated",
+        required: false,
+        remedy: summaryRemedy(eventId),
+      },
     );
     await ctx.step(
       "timeline",
@@ -76,6 +82,7 @@ export const eventEnd = defineAction({
     await ctx.step("review", () => syncReview(ctx, eventId), {
       label: "Review message posted",
       required: false,
+      remedy: resyncRemedy(eventId),
     });
     await ctx.step("rename", () => renameParent(ctx, eventId, view, actorId), {
       label: "Voice channel renamed",

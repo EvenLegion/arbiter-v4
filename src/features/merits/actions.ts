@@ -6,7 +6,7 @@ import { ensureUsers } from "../members/store.ts";
 import { baseNicknameFor } from "../members/policy.ts";
 import { checkGive } from "./policy.ts";
 import { giveLookup, meritTotals, saveAwards } from "./store.ts";
-import { awardDm, givenHeadline } from "./view.ts";
+import { awardDm, badgeRemedy, givenHeadline } from "./view.ts";
 
 export const giveInput = z.object({
   member: z.string().regex(/^\d{17,20}$/),
@@ -94,6 +94,7 @@ export const giveMerit = defineAction({
     await ctx.step("badge", () => settleBadge(ctx, input.member, totalOf), {
       label: "Badge role",
       required: false,
+      remedy: badgeRemedy(input.member),
     });
     await ctx.step(
       "dm",

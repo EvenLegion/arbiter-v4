@@ -266,7 +266,7 @@ test("a permanent Discord error in an optional step ends PARTIAL", async () => {
     status: "PARTIAL",
     report: {
       lines: [
-        "Badge role: not done. I am missing a Discord permission for that.",
+        "Badge role: not done. I am missing a Discord permission for that. Give me that permission.",
         "edit: done.",
         "DM: done.",
       ],
@@ -379,7 +379,7 @@ test("a report lists its steps in the order they ran after a requeue", async () 
         "Summary: done.",
         "X: done.",
         "edit: done.",
-        "Badge role: not done. I am missing a Discord permission for that.",
+        "Badge role: not done. I am missing a Discord permission for that. Give me that permission.",
       ],
       needsAttention: true,
     },

@@ -24,6 +24,8 @@ import {
   medalDm,
   medalReason,
   nothingToGive,
+  MEDAL_CONFIRM_REMEDY,
+  MEDAL_ROLE_REMEDY,
 } from "./view.ts";
 
 type Reader = Pick<Services, "db" | "discord" | "clock">;
@@ -113,7 +115,7 @@ export const giveMedal = defineAction({
     await ctx.step(
       "role",
       () => ctx.discord.addRole(input.member, input.medal, reason),
-      { label: "Medal role" },
+      { label: "Medal role", remedy: MEDAL_ROLE_REMEDY },
     );
     await ctx.step(
       "dm",
@@ -189,7 +191,7 @@ export const giveEventMedal = defineAction({
       "roles",
       members,
       (member) => ctx.discord.addRole(member.key, roleId, reason),
-      { label: "Medal roles" },
+      { label: "Medal roles", remedy: MEDAL_ROLE_REMEDY },
     );
     const failed = new Set(added.problems.map((problem) => problem.key));
     const changed = members.flatMap((member) =>
@@ -201,7 +203,11 @@ export const giveEventMedal = defineAction({
       "confirm",
       batches,
       (batch) => settleRole(ctx, batch.userIds, roleId, reason),
-      { label: `Confirm (batches of ${CONFIRM_BATCH})`, required: false },
+      {
+        label: `Confirm (batches of ${CONFIRM_BATCH})`,
+        required: false,
+        remedy: MEDAL_CONFIRM_REMEDY,
+      },
     );
     const unconfirmed = new Set(
       confirmed.problems.map((problem) => problem.key),

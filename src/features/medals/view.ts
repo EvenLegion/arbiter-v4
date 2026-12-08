@@ -66,3 +66,9 @@ export const nothingToGive = (roleName: string, eventName: string) =>
 
 export const givenMany = (roleName: string, eventName: string, count: number) =>
   `Gave **${roleName}** to ${plural(count, "member")} for **${eventName}**.`;
+
+export const MEDAL_ROLE_REMEDY =
+  "Move my role above the medal role and give me Manage Roles, then run the command again; it only gives the medal to members who lack it.";
+
+export const MEDAL_CONFIRM_REMEDY =
+  "Members in a failed batch may lack the medal role and were not sent a DM; run the command again to give it to them.";
