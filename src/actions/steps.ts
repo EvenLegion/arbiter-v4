@@ -288,7 +288,6 @@ export function startRun(options: {
     ref,
     owner,
     steps,
-    boundary,
     dirty: () => JSON.stringify(steps) !== saved,
     persist,
     fail,

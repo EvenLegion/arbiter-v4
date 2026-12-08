@@ -60,7 +60,6 @@ export interface ItemRun {
   readonly ref: string;
   readonly owner: Owner;
   readonly steps: Steps;
-  boundary(): void;
   dirty(): boolean;
   persist(tx?: Tx, progress?: Progress): Promise<void>;
   fail(required: boolean, label: string): void;
@@ -278,13 +277,16 @@ export function createForEachItem(run: ItemRun): ForEachItem {
   return async (name, items, work, options = {}) => {
     const { label = name, mode = "retry", required = true } = options;
     const prior = steps[name];
-    if (prior?.status === "done" && prior.items) return prior.items;
+    if (prior?.status === "done" && prior.items) {
+      if (prior.items.failed + prior.items.warned > 0) run.partial();
+      return prior.items;
+    }
     if (prior?.status === "failed" && prior.items) {
       run.fail(required, label);
       return prior.items;
     }
     if (prior !== undefined) throw new Error(`${ref}: ${name} is a step`);
-    run.boundary();
+    if (run.stopping()) throw new Stopping(`${ref} stops for shutdown`);
     if (run.dirty()) await run.persist();
     const interrupted = () => {
       if (run.stopping()) return "stopping";

@@ -16,7 +16,10 @@ import { MAY_NOT_HAVE_BEEN_DELIVERED } from "./report.ts";
 import { defineAction } from "./steps.ts";
 import { LEASE_MS, requestCancel } from "./store.ts";
 
-const hooks = { item: (_key: string): Promise<void> => Promise.resolve() };
+const hooks = {
+  item: (_key: string): Promise<void> => Promise.resolve(),
+  after: (): Promise<void> => Promise.resolve(),
+};
 
 const member = (n: number) => ({
   key: snowflake(n),
@@ -46,6 +49,7 @@ const roles = defineAction({
       },
       { label: "Roles" },
     );
+    await ctx.step("after", () => hooks.after());
   },
 });
 
@@ -120,6 +124,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   hooks.item = () => Promise.resolve();
+  hooks.after = () => Promise.resolve();
   for (const bot of bots.splice(0)) bot.stop();
 });
 
@@ -148,7 +153,7 @@ test("100 members: one insert, batched flushes, and three permanent failures giv
     progress: { total: 100, done: 97, failed: 3 },
   });
   expect(ended.report).toMatchObject({
-    lines: ["plan: done.", "Roles: 97 of 100 done, 3 failed."],
+    lines: ["plan: done.", "Roles: 97 of 100 done, 3 failed.", "after: done."],
     problems: [1, 2, 3].map((n) => ({
       label: member(n).label,
       status: "FAILED",
@@ -218,4 +223,39 @@ test("cancel leaves the rest SKIPPED and the action CANCELLED", async () => {
       lines: expect.arrayContaining(["Roles: 50 of 100 done, 50 skipped."]),
     },
   });
+});
+
+test("a finished fan-out with failures keeps the action PARTIAL when a later step is retried", async () => {
+  const bot = await instance();
+  bot.discord.failNext("addRole", new DiscordError("permission"));
+  let failing = true;
+  hooks.after = () => {
+    if (!failing) return Promise.resolve();
+    failing = false;
+    return Promise.reject(new DiscordError("unavailable"));
+  };
+  const row = await submit(bot, roles.kind, { count: 2 });
+  await bot.app.actions.drain();
+  expect((await load(row.id)).status).toBe("QUEUED");
+
+  bot.clock.advance(5_000);
+  await bot.app.actions.drain();
+  expect((await load(row.id)).status).toBe("PARTIAL");
+});
+
+test("cancelling a fan-out that was requeued mid-run settles its items", async () => {
+  const bot = await instance();
+  const { arrived, release } = hold(member(60).key);
+  const row = await submit(bot, roles.kind, { count: 100 });
+  await arrived;
+  const stopped = bot.app.actions.stop();
+  release();
+  await stopped;
+  expect(await requestCancel(database.db, row.id, TEST_START)).toBe("QUEUED");
+
+  const next = await instance();
+  await next.app.actions.drain();
+
+  expect(await itemCounts(row.id)).toEqual({ DONE: 60, SKIPPED: 40 });
+  expect((await load(row.id)).status).toBe("CANCELLED");
 });
