@@ -184,6 +184,36 @@ test("100 members: one insert, batched flushes, and three permanent failures giv
   });
 });
 
+test("five transient failures in a row end the pass and leave untried items for later without an attempt", async () => {
+  const bot = await instance();
+  let tried = 0;
+  hooks.item = () => {
+    tried += 1;
+    return Promise.reject(new DiscordError("unavailable"));
+  };
+  const row = await submit(bot, roles.kind, { count: 100 });
+  await bot.app.actions.drain();
+
+  const attempts = await database.db
+    .select({ attempts: actionItem.attempts, count: count() })
+    .from(actionItem)
+    .where(eq(actionItem.actionId, row.id))
+    .groupBy(actionItem.attempts);
+  expect(tried).toBe(5);
+  expect((await load(row.id)).status).toBe("QUEUED");
+  expect(
+    Object.fromEntries(attempts.map((r) => [r.attempts, r.count])),
+  ).toEqual({
+    0: 95,
+    1: 5,
+  });
+
+  hooks.item = () => Promise.resolve();
+  bot.clock.advance(LEASE_MS);
+  await bot.app.actions.drain();
+  expect(await itemCounts(row.id)).toEqual({ DONE: 100 });
+});
+
 test("a crash mid-run resumes without redoing finished items, and pre-marked DMs become WARNED", async () => {
   const crashed = await instance();
   const { arrived } = hold(member(60).key);

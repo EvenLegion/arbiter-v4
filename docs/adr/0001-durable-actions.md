@@ -139,7 +139,7 @@ A per-member design costs several statements per member, 600 or more for the sam
 ### Reporting
 
 - Each step and item has a human label, so the report is built from recorded outcomes: "Award saved: +2 to @X. Badge role not updated: Missing Permissions (fix the role order, then run `/staff rank sync`). DM not delivered: member has DMs closed."
-- While a bulk action runs, the caller's reply is edited about every 15 s when progress changed, and at once on finish. Nothing is posted to a channel.
+- While a bulk action runs, the caller's reply is edited about every 15 s when progress changed, and at once on finish. A bulk action started from a button shows the same in an ephemeral follow-up to the presser. Nothing is posted to a channel.
 - Delivery of the final report: edit the reply; if the token expired (15 minutes) or the edit fails, DM the caller; in every case store it on the Action. One minute before expiry the reply is edited to say where the result will arrive.
 - `/staff actions` lists recent actions with status and progress, shows one action's report and items, and cancels one. Failed actions with no caller (gateway events) appear there and in the error log.
 

@@ -25,10 +25,11 @@ export function reportTargets(
   row: Delivered,
   status: ActionStatus,
   now: Date,
+  bulk = false,
 ): Via[] {
   if (row.actorDiscordUserId === null) return [];
   if (row.source === "event" || row.source === "system") return [];
-  if (row.source === "button" && status === "SUCCEEDED") return [];
+  if (row.source === "button" && status === "SUCCEEDED" && !bulk) return [];
   const first = row.source === "button" ? "followUp" : "reply";
   return live(row, now) ? [first, "dm"] : ["dm"];
 }
@@ -38,6 +39,7 @@ export async function deliverReport(
   row: Delivered,
   targets: readonly Via[],
   message: Message,
+  followUpId?: string,
 ): Promise<Via | null> {
   const ref = `A-${row.id}`;
   for (const via of targets) {
@@ -45,7 +47,9 @@ export async function deliverReport(
       const { discord } = options;
       const token = row.replyToken ?? "";
       if (via === "reply") await discord.editReply(token, message);
-      if (via === "followUp") {
+      if (via === "followUp" && followUpId !== undefined) {
+        await discord.editFollowUp(token, followUpId, message);
+      } else if (via === "followUp") {
         await discord.followUp(token, message, { ephemeral: true });
       }
       if (via === "dm") {
@@ -70,26 +74,50 @@ export const progressText = (progress: Progress, ref: string) => {
 export const expiryText = (ref: string) =>
   `Still working. This reply expires soon, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`;
 
+export interface ProgressReporter {
+  readonly report: (progress: Progress) => Promise<void>;
+  readonly followUpId: () => string | undefined;
+}
+
 export function progressReporter(options: {
   readonly discord: Discord;
   readonly clock: Clock;
   readonly log: Log;
   readonly row: Delivered;
-}): (progress: Progress) => Promise<void> {
+  readonly bulk: boolean;
+}): ProgressReporter {
   const { discord, clock, log, row } = options;
   const ref = `A-${row.id}`;
+  const token = row.replyToken ?? "";
+  const button = row.source === "button";
   let last: string | undefined;
   let lastAt = Number.NEGATIVE_INFINITY;
-  let open = row.source === "command" || row.source === "modal";
+  let followUpId: string | undefined;
+  let open =
+    row.source === "command" ||
+    row.source === "modal" ||
+    (button && options.bulk);
+  const send = async (content: string) => {
+    if (!button) return discord.editReply(token, { content });
+    if (followUpId !== undefined) {
+      return discord.editFollowUp(token, followUpId, { content });
+    }
+    const sent = await discord.followUp(
+      token,
+      { content },
+      { ephemeral: true },
+    );
+    followUpId = sent.messageId;
+  };
   const edit = async (content: string) => {
     try {
-      await discord.editReply(row.replyToken ?? "", { content });
+      await send(content);
     } catch (error) {
       open = false;
       log.warn({ err: error, ref }, "Progress not shown; reply unavailable");
     }
   };
-  return async (progress) => {
+  const report = async (progress: Progress) => {
     const now = clock.now();
     if (!open || !live(row, now)) return;
     const expiresAt = row.replyExpiresAt?.getTime() ?? 0;
@@ -103,4 +131,5 @@ export function progressReporter(options: {
     lastAt = now.getTime();
     return edit(text);
   };
+  return { report, followUpId: () => followUpId };
 }

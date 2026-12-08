@@ -37,11 +37,13 @@ export interface Execution {
   readonly definition: ActionDefinition;
   readonly workerId: string;
   readonly stopping: () => boolean;
+  readonly followUpId?: () => string | undefined;
 }
 
 interface Progress {
   readonly report: Steps;
   readonly write: Steps | undefined;
+  readonly items?: boolean;
 }
 
 type End = { readonly status: ActionStatus; readonly headline?: string };
@@ -56,18 +58,20 @@ async function finish(
   progress: Progress,
   failure: { readonly attempts: number; readonly lastError: string | null },
 ): Promise<undefined> {
-  const { services, workerId } = execution;
+  const { services, workerId, definition } = execution;
   const { status } = end;
   const headline = end.headline;
+  const mayHaveItems =
+    definition.bulk || row.attempts > 0 || progress.items === true;
   const unfinished =
-    status === "FAILED"
+    status === "FAILED" && mayHaveItems
       ? await unfinishedFanOuts(services.db, row.id, progress.report)
       : { steps: {}, settle: [] };
   const steps = { ...progress.report, ...unfinished.steps };
   const report = buildReport({ status, headline, steps });
   const message = renderReport(report);
   const now = services.clock.now();
-  const targets = reportTargets(row, status, now);
+  const targets = reportTargets(row, status, now, definition.bulk);
   const planned = targets[0] ?? null;
   const close = (db: Db | Tx) =>
     transition(db, {
@@ -98,7 +102,8 @@ async function finish(
     services.log.warn({ ref }, "Lease lost before the action ended");
     return undefined;
   }
-  const via = await deliverReport(services, row, targets, message);
+  const followUpId = execution.followUpId?.();
+  const via = await deliverReport(services, row, targets, message, followUpId);
   if (via !== planned) await recordDelivery(services.db, row.id, via);
   if (status !== "SUCCEEDED" && via === null) {
     const details = { ref, kind: row.kind, status, report: message.content };
@@ -153,16 +158,21 @@ export async function execute(
     const progress = { report: {}, write: undefined };
     return finish(execution, row, end, progress, { attempts, lastError: null });
   }
-  const reporter = progressReporter({ ...services, row });
+  const reporter = progressReporter({
+    ...services,
+    row,
+    bulk: definition.bulk,
+  });
+  const running = { ...execution, followUpId: reporter.followUpId };
   let run: Run;
   try {
-    run = startRun({ ...execution, discord, row, progress: reporter });
+    run = startRun({ ...running, discord, row, progress: reporter.report });
   } catch (error) {
     log.error({ err: error, ref }, "The action's steps could not be read");
     const headline = failureMessage({ kind: "bug" }, ref);
     const end = { status: "FAILED", headline } as const;
     return finish(
-      execution,
+      running,
       row,
       end,
       { report: {}, write: undefined },
@@ -175,6 +185,7 @@ export async function execute(
   const outcome = () => ({
     report: run.steps,
     write: run.certain() ? run.steps : undefined,
+    items: run.fannedOut(),
   });
   try {
     const summary = await definition.run(run.ctx, row.payload);
@@ -182,7 +193,7 @@ export async function execute(
       status: run.partial() ? "PARTIAL" : "SUCCEEDED",
       ...(typeof summary === "string" ? { headline: summary } : {}),
     };
-    return await finish(execution, row, end, outcome(), {
+    return await finish(running, row, end, outcome(), {
       attempts,
       lastError: null,
     });
@@ -193,7 +204,7 @@ export async function execute(
     }
     if (error instanceof Cancelled) {
       const end = { status: "CANCELLED", headline: CANCELLED } as const;
-      return finish(execution, row, end, outcome(), {
+      return finish(running, row, end, outcome(), {
         attempts,
         lastError: null,
       });
@@ -201,16 +212,16 @@ export async function execute(
     if (error instanceof Reschedule) {
       const runAt = new Date(clock.now().getTime() + error.delayMs);
       const set = { attempts, runAt, lastError: error.message };
-      return requeue(execution, row, outcome(), set);
+      return requeue(running, row, outcome(), set);
     }
     if (error instanceof Stopping) {
       const set = { attempts, runAt: clock.now(), lastError: null };
-      return requeue(execution, row, outcome(), set);
+      return requeue(running, row, outcome(), set);
     }
     if (error instanceof StepFailed) {
       const headline = `Stopped: ${error.label} did not complete.`;
       const end = { status: "FAILED", headline } as const;
-      return finish(execution, row, end, outcome(), {
+      return finish(running, row, end, outcome(), {
         attempts,
         lastError: headline,
       });
@@ -227,7 +238,7 @@ export async function execute(
     if (next.status === "QUEUED") {
       const runAt = new Date(clock.now().getTime() + next.delayMs);
       const set = { attempts: next.attempts, runAt, lastError };
-      return requeue(execution, row, outcome(), set);
+      return requeue(running, row, outcome(), set);
     }
     const headline = failureMessage(classified, ref);
     const end = { status: "FAILED", headline } as const;
@@ -244,7 +255,7 @@ export async function execute(
             },
           };
     return finish(
-      execution,
+      running,
       row,
       end,
       { ...outcome(), report },

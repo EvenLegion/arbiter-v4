@@ -258,6 +258,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **Scope.** `/staff rank sync [member] [apply]`. Without `apply`: a preview with the count of each planned change, a histogram by tier, the role check, and a CSV. With `apply`: one member is a simple action; the whole server is a bulk action (`singletonKey` `rank-sync`) whose plan holds only members who need a change. A role the bot cannot manage fails the run before any change. No DMs.
 
+**Note (AV4-10).** `ctx.forEachItem`'s `work` returns nothing and items store no result, so D144's "members it changed" is the planned members minus the fan-out's problems (its `FAILED` and `WARNED` items, in the summary `forEachItem` returns).
+
 **Tests.** unit: the plan for 200 members of whom 40 need a change has 40 items, and none on a second pass. CSV cells that a spreadsheet could run as formulas are escaped.
 
 **v3.** `src/lib/services/merit-badge/meritBadgeBulkSyncService.ts`, `src/lib/features/staff/merit-badges/`.
@@ -342,6 +344,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **Scope.** **Submit With Merits** and **Submit Without Merits**: bulk action `event.finalize` (`singletonKey` `finalize:<eventId>`). One commit step (`ctx.commit`, [ADR 0001](../adr/0001-durable-actions.md)): lock the event, require `ENDED_PENDING_REVIEW` and `reviewReadyAt`, set the final state and finalizer, and with merits insert one attendance award per `MERIT` decision (the tier's type, "Awarded for attending") plus the host award ("Awarded for hosting") in one statement. Then: read the awarded members' totals once, and for each member reconcile the badge and send the promotion DM (`once`; v3's condition). Then the timeline lines, the host line, and the summary and review messages. A member who left the server is `WARNED`; their award stands. v3's nickname sync at this point is dropped: nicknames no longer depend on merits.
 
+**Note (AV4-10).** `ctx.forEachItem`'s `work` returns nothing and items store no result, so D144's "members it changed" is the planned members minus the fan-out's problems (its `FAILED` and `WARNED` items, in the summary `forEachItem` returns). The engine shows the presser progress and the final report in an ephemeral follow-up on the Submit button (D134); the handler sends neither.
+
 **Tests.** db:
 - 100 attendees and a host are 101 awards from one insert, and the whole action stays within 45 statements.
 - A crash after the commit resumes the same action: the badge and DM steps still run and no award is written twice. A second submit, by any other action, is refused as already finalized.
@@ -354,7 +358,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-43 `/staff medals give`
 
-**Scope.** Options: `medal` (autocomplete of roles named `Medal:…`), `member` (native picker, optional), `event` (autocomplete of events from the last 7 days that are active, in review or finalized). One member: v3's eligibility rules. Event only: the event must be finalized with merits; a `ui` preview states the medal, the event and the number of recipients (members with a `MERIT` decision who lack the role) with a **Confirm** button; then a bulk action (`singletonKey` `medal:<roleId>`): add the role, DM "You were awarded the **Medal:X** medal." (`once`). A medal role above the bot's fails before any change. The plan is 2 statements whatever the number of recipients.
+**Scope.** Options: `medal` (autocomplete of roles named `Medal:…`), `member` (native picker, optional), `event` (autocomplete of events from the last 7 days that are active, in review or finalized). One member: v3's eligibility rules. Event only: the event must be finalized with merits; a `ui` preview states the medal, the event and the number of recipients (members with a `MERIT` decision who lack the role) with a **Confirm** button; then a bulk action (`singletonKey` `medal:<roleId>`): add the role, DM "You were awarded the **Medal:X** medal." (`once`). A medal role above the bot's fails before any change. The plan is 2 statements whatever the number of recipients. The engine shows the presser progress and the final report in an ephemeral follow-up on **Confirm** (D134); the handler sends neither.
 
 **Tests.** unit: the recipients are members with a `MERIT` decision who lack the role; v3's eligibility rules for one member.
 

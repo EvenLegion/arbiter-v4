@@ -198,9 +198,15 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
         ...upload(message),
         auth: false,
       }),
-    followUp: (token, message, options) =>
-      write("post", Routes.webhook(applicationId, token), {
+    followUp: async (token, message, options) => ({
+      messageId: await idOf("post", Routes.webhook(applicationId, token), {
         ...upload(withEphemeral(message, options.ephemeral)),
+        auth: false,
+      }),
+    }),
+    editFollowUp: (token, messageId, message) =>
+      write("patch", Routes.webhookMessage(applicationId, token, messageId), {
+        ...upload(message),
         auth: false,
       }),
     as: () => adapter,

@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import {
   buildReport,
+  failureMessage,
   INLINE_PROBLEMS,
+  MESSAGE_LIMIT,
   PROBLEMS_FILE,
   renderReport,
   type ItemProblem,
@@ -68,4 +70,40 @@ test("a failed fan-out says nothing was changed only when no item was done or ma
   expect(nothing(0, 0)).toBe(true);
   expect(nothing(1, 0)).toBe(false);
   expect(nothing(0, 1)).toBe(false);
+});
+
+test("a report too long for one message shows whole lines, says how many more, and attaches the CSV", () => {
+  const note = failureMessage({ kind: "transient" }, "A-12345");
+  const long = Array.from({ length: INLINE_PROBLEMS }, (_, n) => ({
+    key: String(100_000_000_000_000_000n + BigInt(n)),
+    label: `<@${100_000_000_000_000_000n + BigInt(n)}>`,
+    status: "WARNED" as const,
+    note,
+  }));
+  const message = renderReport({
+    headline: "Not finished.",
+    lines: [],
+    problems: long,
+  });
+  const lines = message.content?.split("\n") ?? [];
+  const shown = lines.filter((line) => line.startsWith("- <@"));
+
+  expect(message.content?.length).toBeLessThanOrEqual(MESSAGE_LIMIT);
+  expect(shown.every((line) => line.endsWith(note))).toBe(true);
+  expect(lines.at(-1)).toBe(
+    `…and ${INLINE_PROBLEMS - shown.length} more in ${PROBLEMS_FILE}.`,
+  );
+  expect(message.files?.[0]?.name).toBe(PROBLEMS_FILE);
+});
+
+test("CSV cells a spreadsheet would read as a formula are prefixed with a quote", () => {
+  const [file] =
+    renderReport({
+      ...report(INLINE_PROBLEMS + 1),
+      problems: problems(INLINE_PROBLEMS + 1).map((problem, n) =>
+        n === 0 ? { ...problem, label: "=HYPERLINK(1)", note: "@x" } : problem,
+      ),
+    }).files ?? [];
+
+  expect(file?.content.split("\n")[1]).toBe("1,'=HYPERLINK(1),FAILED,'@x");
 });

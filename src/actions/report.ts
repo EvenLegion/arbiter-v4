@@ -108,8 +108,10 @@ function counts(summary: ItemSummary): string {
   return text.endsWith(".") ? text : `${text}.`;
 }
 
-const csvField = (value: string) =>
-  /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+const csvField = (raw: string) => {
+  const value = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+};
 
 export function problemsCsv(problems: readonly ItemProblem[]): string {
   const rows = problems.map((p) => [p.key, p.label, p.status, p.note]);
@@ -121,18 +123,25 @@ export function problemsCsv(problems: readonly ItemProblem[]): string {
 export const clip = (text: string, limit = MESSAGE_LIMIT) =>
   text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
+const moreLine = (more: number) => `…and ${more} more in ${PROBLEMS_FILE}.`;
+
 export function renderReport(report: Report): Message {
   const problems = report.problems ?? [];
-  const shown = problems.slice(0, INLINE_PROBLEMS);
-  const more = problems.length - shown.length;
-  const content = clip(
-    [
-      report.headline,
-      ...report.lines,
-      ...shown.map((p) => `- ${p.label}: ${p.note}`),
-      ...(more > 0 ? [`…and ${more} more in ${PROBLEMS_FILE}.`] : []),
-    ].join("\n"),
-  );
+  const room =
+    MESSAGE_LIMIT -
+    (problems.length > 0 ? 1 + moreLine(problems.length).length : 0);
+  let content = clip([report.headline, ...report.lines].join("\n"), room);
+  let shown = 0;
+  for (const problem of problems.slice(0, INLINE_PROBLEMS)) {
+    const line = `\n- ${problem.label}: ${problem.note}`;
+    const rest = problems.length - shown - 1;
+    const footer = rest > 0 ? 1 + moreLine(rest).length : 0;
+    if (content.length + line.length + footer > MESSAGE_LIMIT) break;
+    content += line;
+    shown += 1;
+  }
+  const more = problems.length - shown;
+  if (more > 0) content += `\n${moreLine(more)}`;
   const message = { content, ...QUIET };
   if (more <= 0) return message;
   return {

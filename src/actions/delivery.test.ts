@@ -26,7 +26,13 @@ const counts = { total: 100, done: 10, failed: 0, warned: 0, skipped: 0 };
 test("progress is sent only when it changed", async () => {
   const discord = new FakeDiscord();
   const clock = settableClock(TEST_START);
-  const report = progressReporter({ discord, clock, log, row: row(900_000) });
+  const { report } = progressReporter({
+    discord,
+    clock,
+    log,
+    row: row(900_000),
+    bulk: true,
+  });
 
   await report(counts);
   clock.advance(PROGRESS_MS);
@@ -58,5 +64,56 @@ test.each([
       method: "sendDm",
       args: ["42", { content: "Done." }, { nonce: "A-7:report" }],
     },
+  ]);
+});
+
+test("a bulk action from a button shows progress in one ephemeral follow-up and ends it with the report", async () => {
+  const discord = new FakeDiscord();
+  const clock = settableClock(TEST_START);
+  const target = { ...row(900_000), source: "button" as const };
+  const reporter = progressReporter({
+    discord,
+    clock,
+    log,
+    row: target,
+    bulk: true,
+  });
+
+  await reporter.report(counts);
+  clock.advance(PROGRESS_MS);
+  await reporter.report({ ...counts, done: 20 });
+  const id = reporter.followUpId();
+  const targets = reportTargets(target, "SUCCEEDED", clock.now(), true);
+  const via = await deliverReport(
+    { discord, log },
+    target,
+    targets,
+    {
+      content: "Done.",
+    },
+    id,
+  );
+
+  expect(targets).toEqual(["followUp", "dm"]);
+  expect(reportTargets(target, "SUCCEEDED", clock.now(), false)).toEqual([]);
+  expect(via).toBe("followUp");
+  expect(discord.calls).toEqual([
+    {
+      method: "followUp",
+      args: [
+        "token",
+        { content: "Working on it: 10 of 100 handled. (A-7)" },
+        { ephemeral: true },
+      ],
+    },
+    {
+      method: "editFollowUp",
+      args: [
+        "token",
+        id,
+        { content: "Working on it: 20 of 100 handled. (A-7)" },
+      ],
+    },
+    { method: "editFollowUp", args: ["token", id, { content: "Done." }] },
   ]);
 });

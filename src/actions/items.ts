@@ -31,6 +31,7 @@ import type { Owner, Tx } from "./store.ts";
 export const FLUSH_RESULTS = 50;
 export const FLUSH_MS = 15_000;
 export const MARK_BATCH = 25;
+export const TRANSIENT_FAILURES = 5;
 
 export const CANCELLED_NOTE = "Not tried: the action was cancelled.";
 
@@ -130,6 +131,7 @@ export async function fanOut<T extends Item>(
     }
   };
 
+  let transient = 0;
   const attempt = async (item: T): Promise<unknown> => {
     const prior = states.get(item.key) ?? {
       key: item.key,
@@ -139,6 +141,7 @@ export async function fanOut<T extends Item>(
     };
     try {
       await work(item);
+      transient = 0;
       set({ ...prior, status: "DONE", note: null });
       return undefined;
     } catch (error) {
@@ -148,6 +151,7 @@ export async function fanOut<T extends Item>(
         return error;
       }
       if (classified.kind === "permanent" || classified.kind === "user") {
+        transient = 0;
         const note =
           classified.kind === "user"
             ? classified.message
@@ -155,6 +159,7 @@ export async function fanOut<T extends Item>(
         set({ ...prior, status: "FAILED", note });
         return undefined;
       }
+      if (classified.kind === "transient") transient += 1;
       const context = { err: error, ref: run.ref, item: item.key };
       if (classified.kind === "bug") log.error(context, "Item failed: bug");
       else log.warn(context, "Item failed; it may be retried");
@@ -194,7 +199,11 @@ export async function fanOut<T extends Item>(
         batch.map((item) => stored(item.key)),
         clock.now(),
       );
-      if (marked !== batch.length) throw run.lost();
+      if (marked !== batch.length) {
+        const counts = { ref: run.ref, expected: batch.length, marked };
+        log.error(counts, "Pre-mark matched fewer items than expected");
+        throw run.lost();
+      }
       for (const item of batch) {
         const state = states.get(item.key);
         if (state !== undefined)
@@ -216,6 +225,10 @@ export async function fanOut<T extends Item>(
         }
         refusal = refused;
         stopped = giveUp(classify(refused), run.ref);
+        break passes;
+      }
+      if (transient >= TRANSIENT_FAILURES) {
+        release(batch.slice(index + 1));
         break passes;
       }
       const state = states.get(item.key);

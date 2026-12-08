@@ -137,6 +137,7 @@ export interface Run {
   readonly steps: Steps;
   partial(): boolean;
   certain(): boolean;
+  fannedOut(): boolean;
   interrupted(): { readonly name: string; readonly label: string } | undefined;
 }
 
@@ -157,6 +158,7 @@ export function startRun(options: {
   let cancelled = row.cancelRequestedAt !== null;
   let partial = false;
   let certain = true;
+  let fannedOut = false;
   let interrupted: { name: string; label: string } | undefined;
 
   const boundary = () => {
@@ -294,6 +296,9 @@ export function startRun(options: {
     partial: () => {
       partial = true;
     },
+    began: () => {
+      fannedOut = true;
+    },
     stopping: options.stopping,
     cancelled: () => cancelled,
     lastChance: () =>
@@ -322,6 +327,7 @@ export function startRun(options: {
     steps,
     partial: () => partial,
     certain: () => certain,
+    fannedOut: () => fannedOut,
     interrupted: () => interrupted,
   };
 }

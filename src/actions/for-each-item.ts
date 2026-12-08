@@ -31,6 +31,7 @@ export interface ItemRun {
   persist(tx?: Tx, progress?: Progress): Promise<void>;
   fail(required: boolean, label: string): void;
   partial(): void;
+  began(): void;
   stopping(): boolean;
   cancelled(): boolean;
   lastChance(): boolean;
@@ -49,6 +50,10 @@ const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
 export function createForEachItem(run: ItemRun): ForEachItem {
   const { ref, steps } = run;
   return async (name, items, work, options = {}) => {
+    if (name.includes(":")) {
+      throw new Error(`${ref}: fan-out name ${name} may not contain ":"`);
+    }
+    run.began();
     const { label = name, mode = "retry", required = true } = options;
     const prior = steps[name];
     if (prior?.status === "done" && prior.items) {

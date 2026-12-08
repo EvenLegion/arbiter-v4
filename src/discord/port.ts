@@ -89,6 +89,11 @@ export interface Discord {
     token: string,
     message: Message,
     options: { ephemeral: boolean },
+  ): Promise<{ messageId: string }>;
+  editFollowUp(
+    token: string,
+    messageId: string,
+    message: Message,
   ): Promise<void>;
   as(priority: Priority): Discord;
 }

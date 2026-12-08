@@ -116,7 +116,8 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `editMessage`            | event summary updates, review paging                                                 |
 | `sendDm`                 | merit DM, medal DM; DMs closed gives `cannot_dm`; the expired-reply drill's report DM, with its CSV when there is one |
 | `editReply`              | every action's report; after 15 minutes gives `token_expired`; a report over 20 failures arrives with `problems.csv` attached |
-| `followUp`               | an error after an update reply arrives as an ephemeral follow-up                      |
+| `followUp`               | an error after an update reply arrives as an ephemeral follow-up; a bulk action from a button posts its progress as one ephemeral follow-up |
+| `editFollowUp`           | that progress follow-up updates in place and becomes the final report                 |
 | inbound: commands        | every command, with options, subcommands and subcommand groups                        |
 | inbound: buttons, modals | every button; a modal's text fields arrive by custom ID                              |
 | inbound: autocomplete    | every autocomplete option                                                            |
