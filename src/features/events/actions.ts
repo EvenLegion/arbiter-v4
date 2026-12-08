@@ -1,10 +1,7 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import {
-  defineAction,
-  StepFailed,
-  type ActionContext,
-} from "../../actions/steps.ts";
+import { StepFailed } from "../../actions/interrupts.ts";
+import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { postTimeline, syncEventMessages } from "./messages.ts";
 import {
