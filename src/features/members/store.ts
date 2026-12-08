@@ -7,6 +7,7 @@ import { baseNicknameFor } from "./policy.ts";
 export interface EnsuredUser {
   readonly id: string;
   readonly discordUserId: string;
+  readonly merged: boolean;
 }
 
 export type Profile = Pick<
@@ -38,5 +39,9 @@ export async function ensureUsers(
         updatedAt: new Date(),
       },
     })
-    .returning({ id: user.id, discordUserId: user.discordUserId });
+    .returning({
+      id: sql<string>`coalesce(${user.mergedIntoUserId}, ${user.id})`,
+      discordUserId: user.discordUserId,
+      merged: sql<boolean>`${user.mergedIntoUserId} is not null`,
+    });
 }
