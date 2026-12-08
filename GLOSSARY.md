@@ -183,7 +183,7 @@ One member's share of a bulk action (or one batch of members, for a confirm), wi
 One action that plans changes for many members and applies them item by item.
 
 **Report**:
-The specific, final account of what an action did, delivered to the caller and stored on the action.
+The specific, final account of what an action did, delivered to the caller and stored on the action. When a button's presser was sent a private queued or waiting note, the report edits that note.
 
 **Remedy**:
 The way to repair one "not done" line of a report, given by the step: what to fix and what to run after. Stored with a failed or unknown step and printed after its reason; a step that gives none gets a default by the Discord error, such as "Nothing more to do." for closed DMs (ADR 0018).
