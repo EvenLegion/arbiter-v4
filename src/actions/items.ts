@@ -147,7 +147,6 @@ export async function fanOut<T extends Item>(
       return undefined;
     } catch (error) {
       if (error instanceof ItemWarning) {
-        transient = 0;
         set({ ...prior, status: "WARNED", note: error.message });
         return undefined;
       }

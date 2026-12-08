@@ -24,6 +24,7 @@ import {
   finalizeRefused,
   hostMeritLine,
   NO_FINALIZER,
+  NO_HOST_MERIT,
   submittedLine,
 } from "./view.ts";
 
@@ -155,8 +156,11 @@ export const eventFinalize = defineAction({
           finalizerUserId: finalizer.id,
           now: ctx.clock.now(),
         });
-        if (done !== undefined) return done;
-        throw new UserError(finalizeRefused(await reviewState(tx, eventId)));
+        if (done === undefined) {
+          throw new UserError(finalizeRefused(await reviewState(tx, eventId)));
+        }
+        if (mode === "with" && !done.hosted) throw new UserError(NO_HOST_MERIT);
+        return done;
       },
       {
         label:

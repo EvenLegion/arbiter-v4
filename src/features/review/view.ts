@@ -254,6 +254,9 @@ export function finalizeRefused(
   return decisionRefused(found);
 }
 
+export const NO_HOST_MERIT =
+  "The Centurion Host Merit type is missing, so the review was not finalized and no merits were saved.";
+
 export const NO_FINALIZER =
   "Could not resolve your database user for review finalization.";
 

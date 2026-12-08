@@ -9,21 +9,17 @@ export interface Finalization {
   readonly now: Date;
 }
 
-export interface Awarded {
-  readonly discordUserId: string;
-  readonly points: number;
-}
-
 export const ATTENDED_REASON = "Awarded for attending";
 export const HOSTED_REASON = "Awarded for hosting";
 
-async function saveEventAwards(
-  tx: Tx,
-  finalization: Finalization,
-): Promise<Awarded[]> {
+async function saveEventAwards(tx: Tx, finalization: Finalization) {
   const { eventId, finalizerUserId } = finalization;
   const at = sql`(${finalization.now.toISOString()}::timestamptz at time zone 'UTC')`;
-  const result = await tx.execute<{ discordUserId: string; points: number }>(
+  const result = await tx.execute<{
+    discordUserId: string;
+    points: number;
+    hosted: boolean;
+  }>(
     sql`
     with awarded as (
       insert into "Merit" ("userId", "awardedByUserId", "meritTypeId", "reason",
@@ -46,19 +42,21 @@ async function saveEventAwards(
       join "MeritType" h on h."code" = 'CENTURION_HOST_MERIT'
       where e."id" = ${eventId}::int
       on conflict ("retryKey") do nothing
-      returning "userId", "points"
+      returning "userId", "points", "source"
     )
-    select u."discordUserId", sum(a."points")::int as "points"
+    select u."discordUserId", sum(a."points")::int as "points",
+      bool_or(a."source" = 'HOST') as "hosted"
     from awarded a
     join "User" u on u."id" = a."userId"
     group by u."discordUserId"
     order by u."discordUserId"
   `,
   );
-  return result.rows.map((row) => ({
+  const awarded = result.rows.map((row) => ({
     discordUserId: row.discordUserId,
     points: row.points,
   }));
+  return { awarded, hosted: result.rows.some((row) => row.hosted) };
 }
 
 export async function finalizeReview(tx: Tx, finalization: Finalization) {
@@ -80,8 +78,8 @@ export async function finalizeReview(tx: Tx, finalization: Finalization) {
     )
     .returning({ name: event.name });
   if (finalized === undefined) return undefined;
-  const awarded = finalization.withMerits
+  const saved = finalization.withMerits
     ? await saveEventAwards(tx, finalization)
-    : [];
-  return { name: finalized.name, awarded };
+    : { awarded: [], hosted: false };
+  return { name: finalized.name, ...saved };
 }

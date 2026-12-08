@@ -21,6 +21,11 @@ test("five identical permanent failures stop the run", () => {
   ]);
 });
 
+test("a warned item neither counts toward nor breaks the stop", () => {
+  const warned: Outcome = ["WARNED", "That member is no longer in the server."];
+  expect(run(false, [warned, ...denied]).at(-1)).toBe("Missing Permissions");
+});
+
 test.each<[string, boolean, readonly Outcome[]]>([
   ["a success comes first", false, [["DONE", null], ...denied]],
   ["the reasons differ", false, [["FAILED", "Unknown Member"], ...denied]],

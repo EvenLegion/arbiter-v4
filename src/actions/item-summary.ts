@@ -58,7 +58,7 @@ export function firstFailures(
   const notes: (string | null)[] = [];
   let broken = alreadyDone;
   return (status, note) => {
-    if (broken) return undefined;
+    if (broken || status === "WARNED") return undefined;
     if (status !== "FAILED" || (notes.length > 0 && notes[0] !== note)) {
       broken = true;
       return undefined;
