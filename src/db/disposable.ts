@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export const DEV_PREFIX = "arbiter_dev";
 export const TEST_PREFIX = "arbiter_test_";
 export const SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
@@ -52,10 +54,12 @@ export function shouldSweep(name: string, now: Date): boolean {
   return now.getTime() - created.getTime() > SWEEP_AGE_MS;
 }
 
-export function devDatabaseName(branch: string): string {
+export function devDatabaseName(branch: string, checkout: string): string {
   const slug = branch
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, "_")
     .replaceAll(/^_+|_+$/g, "");
-  return `${DEV_PREFIX}_${slug || "default"}`.slice(0, 63);
+  const hash = createHash("sha256").update(checkout).digest("hex").slice(0, 8);
+  const base = `${DEV_PREFIX}_${slug || "default"}`.slice(0, 63 - 9);
+  return `${base}_${hash}`;
 }

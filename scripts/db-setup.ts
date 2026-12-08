@@ -26,7 +26,10 @@ if (name === PLACEHOLDER) {
   const branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
     encoding: "utf8",
   }).trim();
-  name = devDatabaseName(branch);
+  const checkout = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+    encoding: "utf8",
+  }).trim();
+  name = devDatabaseName(branch, checkout);
   url.pathname = `/${name}`;
   const line = `DATABASE_URL=${url.toString()}`;
   const env = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, "utf8") : "";
@@ -36,7 +39,7 @@ if (name === PLACEHOLDER) {
       ? env.replace(/^DATABASE_URL=.*$/m, line)
       : `${env}${env === "" || env.endsWith("\n") ? "" : "\n"}${line}\n`,
   );
-  console.log(`Wrote ${line} to .env`);
+  console.log(`Wrote DATABASE_URL for ${name} to .env`);
 }
 
 if (!isDevDatabase(name)) {
