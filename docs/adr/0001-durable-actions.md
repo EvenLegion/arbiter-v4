@@ -148,7 +148,7 @@ A per-member design costs several statements per member, 600 or more for the sam
 ### Recovery and no silent drops
 
 - The claim query also takes `RUNNING` actions whose lease expired, with `attempts + 1`. An action that crashed the process `maxAttempts` times ends `FAILED` with that reason.
-- A running action extends its 60 s lease with each flush and checks `workerId`; an instance that lost its lease stops that action.
+- A running action's 60 s lease is extended by each write it makes and, while it runs, by its worker every 20 s in one statement for all its running actions (STE-2035). A worker never claims an action it is still running. Writes check `workerId`; an instance that lost its lease stops that action.
 - A worker claims only the action kinds it knows. An action's input stays backward compatible (new fields optional); a breaking change gets a new kind name. Old and new versions can then share the queue during an upgrade.
 - On SIGTERM the bot stops ingress, flushes buffers, returns running actions to `QUEUED` (no attempt counted) and exits.
 - `unhandledRejection` and `uncaughtException` log and exit. The supervisor restarts the bot and recovery resumes the work.

@@ -11,7 +11,7 @@ import { createLog } from "../log.ts";
 import { createTestApp, TEST_START, type TestApp } from "../testing/app.ts";
 import { commandInteraction } from "../testing/interaction.ts";
 import { RetryLater } from "./errors.ts";
-import { execute } from "./execute.ts";
+import { execute, NOT_STARTED, NOT_STARTED_LIMIT_MS } from "./execute.ts";
 import { Reschedule } from "./interrupts.ts";
 import { defineAction } from "./steps.ts";
 import { claimActions, insertAction, LEASE_MS, saveSteps } from "./store.ts";
@@ -185,6 +185,51 @@ test("an expired lease is reclaimed with attempts + 1, fencing out the earlier r
     await saveSteps(db, { ...owner, attempts: 2 }, {}, later),
   ).toBeDefined();
   expect(again?.attempts).toBe(2);
+});
+
+test("a worker never reclaims an action it is still running, even after its lease", async () => {
+  const { db } = bot.app;
+  const mine = await insertAction(
+    db,
+    { kind: committing.kind, payload: {}, source: "system" },
+    { now: TEST_START, runningOn: "self" },
+  );
+  const rows = await claimActions(db, {
+    workerId: "self",
+    now: new Date(TEST_START.getTime() + LEASE_MS + 1),
+    kinds: [committing.kind],
+    bulkKinds: [],
+    interactiveKinds: [],
+    free: 4,
+    bulkFree: 0,
+    running: [mine!.id],
+  });
+  expect(rows.map((row) => row.id)).not.toContain(mine!.id);
+  await db.delete(action).where(eq(action.id, mine!.id));
+});
+
+test("an action recorded more than a day ago that never started is dropped", async () => {
+  const { db } = bot.app;
+  const old = await insertAction(
+    db,
+    { kind: simple.kind, payload: {}, source: "system" },
+    {
+      now: new Date(TEST_START.getTime() - NOT_STARTED_LIMIT_MS - 1),
+      runningOn: null,
+    },
+  );
+  await db
+    .update(action)
+    .set({
+      createdAt: new Date(TEST_START.getTime() - NOT_STARTED_LIMIT_MS - 1),
+    })
+    .where(eq(action.id, old!.id));
+  await bot.app.actions.drain();
+
+  expect(await load(old!.id)).toMatchObject({
+    status: "CANCELLED",
+    report: { headline: NOT_STARTED },
+  });
 });
 
 test("stop() returns running actions to QUEUED with no attempt counted", async () => {

@@ -31,8 +31,8 @@ export const cancelAction = defineAction({
       { label: "Cancel requested", result: z.enum(["QUEUED", "RUNNING"]) },
     );
     return status === "QUEUED"
-      ? `${ref} is cancelled and will not start. Its report will say so.`
-      : `${ref} will stop at its next checkpoint: its next step, or within 15 seconds in a bulk run. Its report will say what was done.`;
+      ? `${ref}: cancel requested. It ends without running further; anything already done stays done. See its report with \`/staff actions show\`.`
+      : `${ref}: cancel requested. It stops at its next checkpoint; anything already done stays done. See its report with \`/staff actions show\`.`;
   },
 });
 

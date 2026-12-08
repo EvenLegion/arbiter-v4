@@ -12,6 +12,8 @@ import {
   findConflicting,
   insertAction,
   LEASE_MS,
+  nextRunAt,
+  renewLeases,
   type ActionRow,
   type NewAction,
 } from "./store.ts";
@@ -20,6 +22,7 @@ export const FAST_POLL_MS = 5_000;
 export const STARTUP_WINDOW_MS = 5 * 60_000;
 export const FALLBACK_POLL_MS = 15 * 60_000;
 export const REPLY_TTL_MS = 15 * 60_000;
+export const RENEW_MS = 20_000;
 export const MAYBE_RECORDED =
   "I could not confirm this was recorded. Check `/staff actions` before trying again.";
 
@@ -78,6 +81,7 @@ export function createActions(
   let maybeQueued = false;
   let claiming: Promise<void> | undefined;
   let again = false;
+  let renewing = false;
   const timers = new Set<NodeJS.Timeout>();
   let startedAt = clock.now().getTime();
 
@@ -113,10 +117,29 @@ export function createActions(
       .finally(() => {
         if (running.get(row.id) === done) running.delete(row.id);
         take(definition.bulk, -1);
-        if (maybeQueued || definition.bulk) wake();
+        wake();
         hooks.settled?.(row.kind);
       });
     running.set(row.id, done);
+    if (!renewing) renew();
+  }
+
+  function renew(): void {
+    renewing = true;
+    later(RENEW_MS, () => {
+      if (running.size === 0) {
+        renewing = false;
+        return;
+      }
+      renewLeases(db, workerId, [...running.keys()], now())
+        .catch((error: unknown) => {
+          log.warn(
+            { err: error },
+            "Could not renew the leases of running actions",
+          );
+        })
+        .finally(renew);
+    });
   }
 
   async function claimOnce(): Promise<number> {
@@ -131,6 +154,7 @@ export function createActions(
         kinds,
         bulkKinds,
         interactiveKinds,
+        running: [...running.keys()],
         ...reserved,
       });
     } finally {
@@ -189,8 +213,19 @@ export function createActions(
     const age = now().getTime() - startedAt;
     later(age < STARTUP_WINDOW_MS ? FAST_POLL_MS : FALLBACK_POLL_MS, () => {
       wake();
+      if (now().getTime() - startedAt >= STARTUP_WINDOW_MS) armNext();
       poll();
     });
+  }
+
+  function armNext(): void {
+    nextRunAt(db, [...kinds, ...bulkKinds])
+      .then((next) => {
+        if (next !== undefined && next > now()) at(next.getTime());
+      })
+      .catch((error: unknown) => {
+        log.warn({ err: error }, "Could not read when the next action is due");
+      });
   }
 
   async function submit(

@@ -6,9 +6,8 @@ import {
   renderReport,
   reportSchema,
 } from "../../actions/report.ts";
-import type { ActionRow } from "../../actions/store.ts";
 import type { Message } from "../../discord/port.ts";
-import type { ItemCounts, Listed } from "./store.ts";
+import type { ItemCounts, Listed, Shown } from "./store.ts";
 
 const HEADER_LIMIT = 600;
 
@@ -39,7 +38,7 @@ const DELIVERY: Record<string, string> = {
   dm: "Report: a DM to the caller was attempted.",
 };
 
-export function showView(row: ActionRow, items: ItemCounts): Message {
+export function showView(row: Shown, items: ItemCounts): Message {
   const ended = row.finishedAt !== null;
   const counts = Object.entries(items).map(
     ([status, n]) => `${n} ${status.toLowerCase()}`,

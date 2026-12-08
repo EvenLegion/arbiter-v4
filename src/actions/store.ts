@@ -1,4 +1,14 @@
-import { and, eq, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  lt,
+  lte,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client.ts";
 import { action } from "../db/schema/index.ts";
@@ -73,13 +83,51 @@ export interface Claim {
   readonly interactiveKinds: readonly string[];
   readonly free: number;
   readonly bulkFree: number;
+  readonly running?: readonly number[];
 }
 
-const claimable = (now: Date): SQL | undefined =>
+const claimable = (now: Date, running: readonly number[]): SQL | undefined =>
   or(
     and(eq(action.status, "QUEUED"), lte(action.runAt, now)),
-    and(eq(action.status, "RUNNING"), lt(action.leaseUntil, now)),
+    and(
+      eq(action.status, "RUNNING"),
+      lt(action.leaseUntil, now),
+      running.length === 0 ? undefined : notInArray(action.id, [...running]),
+    ),
   );
+
+export async function renewLeases(
+  db: Db,
+  workerId: string,
+  ids: readonly number[],
+  now: Date,
+): Promise<void> {
+  if (ids.length === 0) return;
+  await db
+    .update(action)
+    .set({ leaseUntil: leaseFrom(now) })
+    .where(
+      and(
+        inArray(action.id, [...ids]),
+        eq(action.status, "RUNNING"),
+        eq(action.workerId, workerId),
+      ),
+    );
+}
+
+export async function nextRunAt(
+  db: Db,
+  kinds: readonly string[],
+): Promise<Date | undefined> {
+  if (kinds.length === 0) return undefined;
+  const [row] = await db
+    .select({
+      runAt: sql<Date | null>`min(${action.runAt})`.mapWith(action.runAt),
+    })
+    .from(action)
+    .where(and(eq(action.status, "QUEUED"), inArray(action.kind, [...kinds])));
+  return row?.runAt ?? undefined;
+}
 
 export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
   const { now, free } = claim;
@@ -91,7 +139,12 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
       db
         .select({ id: action.id, runAt: action.runAt, rank: rank.as("rank") })
         .from(action)
-        .where(and(inArray(action.kind, [...kinds]), claimable(now)))
+        .where(
+          and(
+            inArray(action.kind, [...kinds]),
+            claimable(now, claim.running ?? []),
+          ),
+        )
         .orderBy(rank, action.runAt, action.id)
         .limit(limit)
         .for("update", { skipLocked: true }),

@@ -11,13 +11,24 @@ export type Db = NodePgDatabase<Schema> & {
   close(): Promise<void>;
 };
 
+export const DEADLINES = {
+  connectionTimeoutMillis: 10_000,
+  query_timeout: 30_000,
+  statement_timeout: 30_000,
+  keepAlive: true,
+} as const;
+
 const TRANSACTION_CONTROL = /^\s*(begin|commit|rollback|savepoint|release)\b/i;
 
 export function createDb(
   connectionString: string,
   options: { readonly log: Log; readonly max?: number },
 ): Db {
-  const pool = new Pool({ connectionString, max: options.max ?? 10 });
+  const pool = new Pool({
+    connectionString,
+    max: options.max ?? 10,
+    ...DEADLINES,
+  });
   pool.on("error", (error) => {
     options.log.error(
       { err: error },

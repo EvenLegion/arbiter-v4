@@ -58,7 +58,7 @@ export interface FanOutRun {
   readonly mode: "retry" | "once";
   interrupted(): "stopping" | "cancelled" | undefined;
   save(tx: Tx, progress: Progress): Promise<void>;
-  settle(end: FanOutEnd): void;
+  settle(end: FanOutEnd): () => void;
   lastChance(): boolean;
   progress(progress: Progress): Promise<void>;
   lost(): Error;
@@ -282,8 +282,11 @@ export async function fanOut<T extends Item>(
       : interrupted === "cancelled"
         ? { end: "cancelled", summary }
         : { end: "done", summary };
-  run.settle(end);
-  await flush();
+  const undo = run.settle(end);
+  await flush().catch((error: unknown) => {
+    undo();
+    throw error;
+  });
   if (refusal !== undefined) throw refusal;
   return end;
 }
