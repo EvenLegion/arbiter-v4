@@ -202,16 +202,14 @@ export async function confirmNicknames(
   let written = new Map(items.map((item) => [item.key, item.nickname]));
   for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
     const users = await syncUsers(ctx.db, [...written.keys()]);
-    const stale = staleNicknames(users, written);
-    for (const [userId, nickname] of stale) {
-      if (!includeStaff && (await becameStaff(ctx, userId))) {
-        stale.delete(userId);
-        continue;
-      }
+    const kept = new Map<string, string>();
+    for (const [userId, nickname] of staleNicknames(users, written)) {
+      if (!includeStaff && (await becameStaff(ctx, userId))) continue;
       await ctx.discord.setNickname(userId, nickname, reason);
+      kept.set(userId, nickname);
     }
-    if (stale.size === 0) return;
-    written = stale;
+    if (kept.size === 0) return;
+    written = kept;
   }
   throw new DiscordError(
     "unavailable",

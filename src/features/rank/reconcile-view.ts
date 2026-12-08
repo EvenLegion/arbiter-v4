@@ -182,4 +182,4 @@ export function previewCsv(plan: BadgesPlan): string {
 }
 
 export const RERUN_AFTER_STOP =
-  "Badges already changed were not confirmed, so a member given merits during the run may hold two badge roles; run `/staff rank sync apply:True` again.";
+  "If any badge was changed, it was not confirmed, so a member given merits during the run may hold two badge roles; run `/staff rank sync apply:True` again.";
