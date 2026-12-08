@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { MemberEvent } from "../../discord/interactions.ts";
-import { reconcileBadge } from "../badges/reconcile.ts";
+import { settleBadge } from "../badges/reconcile.ts";
 import { heldDivisionRoles } from "../divisions/policy.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
 import { meritTotals } from "../merits/store.ts";
@@ -19,12 +19,11 @@ const profile = z.object({
   avatarUrl: z.string(),
 });
 
-async function restoreBadge(ctx: ActionContext, userId: string) {
-  const member = await ctx.discord.getMember(userId);
-  if (member === null) return { kind: "missing" };
-  const total = (await meritTotals(ctx.db, [userId])).get(userId) ?? 0;
-  return reconcileBadge(ctx, member, total);
-}
+const restoreBadge = (ctx: ActionContext, userId: string) =>
+  settleBadge(ctx, userId, async (id) => {
+    const totals = await meritTotals(ctx.db, [id]);
+    return totals.get(id) ?? 0;
+  });
 
 export const memberJoined = defineAction({
   kind: "member.joined",
@@ -74,7 +73,7 @@ async function settleDivisions(ctx: ActionContext, userId: string) {
   const divisions = ctx.divisions.list();
   const total = { added: 0, removed: 0 };
   for (let round = 1, written = 0; ; round += 1) {
-    const member = await ctx.discord.getMember(userId);
+    const member = await ctx.discord.fetchMember(userId);
     if (member === null) return { kind: "left" } as const;
     let wrote = false;
     const outcome = await ctx.commit(
@@ -97,7 +96,7 @@ async function settleDivisions(ctx: ActionContext, userId: string) {
     const settled = { kind: "settled", ...total } as const;
     if (outcome.added + outcome.removed === 0) return settled;
     if (!wrote) continue;
-    const after = await ctx.discord.getMember(userId);
+    const after = await ctx.discord.fetchMember(userId);
     if (after === null) return { kind: "left" } as const;
     const now = heldDivisionRoles(divisions, after.roleIds);
     if (now.join() === outcome.roles.join()) return settled;

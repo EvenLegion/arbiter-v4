@@ -35,6 +35,7 @@ export function createEchoFilter(clock: Clock): EchoFilter {
   function watch(discord: Discord): Discord {
     return {
       getMember: (userId) => discord.getMember(userId),
+      fetchMember: (userId) => discord.fetchMember(userId),
       listMembers: () => discord.listMembers(),
       listRoles: () => discord.listRoles(),
       setNickname: (userId, nickname, reason) =>
