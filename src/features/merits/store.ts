@@ -20,7 +20,10 @@ export async function saveAwards(
   db: Queryable,
   awards: readonly NewAward[],
 ): Promise<Award[]> {
-  const unique = [...new Map(awards.map((a) => [a.retryKey, a])).values()];
+  const keys = new Set<string>();
+  const unique = awards.filter(
+    (a) => !keys.has(a.retryKey) && Boolean(keys.add(a.retryKey)),
+  );
   if (unique.length === 0) return [];
   const inserted = await db
     .insert(merit)

@@ -105,6 +105,14 @@ test("saving the same retry keys twice leaves one row each and returns the same 
     .from(merit)
     .where(like(merit.retryKey, "event:1:attendee:%"));
   expect(stored).toEqual([{ count: 101 }]);
+
+  const [award] = awards;
+  if (!award) throw new Error("no awards built");
+  const repeated = await saveAwards(db, [
+    { ...award, retryKey: "manual:repeated", points: 1 },
+    { ...award, retryKey: "manual:repeated", points: -2 },
+  ]);
+  expect(repeated.map((row) => row.points)).toEqual([1]);
 });
 
 test("totals, summary and history mix legacy rows without points and saved awards, with a demerit and a zero-point award", async () => {
