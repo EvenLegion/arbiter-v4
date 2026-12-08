@@ -40,7 +40,9 @@ afterAll(async () => {
 });
 
 const inVoice = (channelId: string, ...userIds: string[]) => {
-  discord.data.voice = { [channelId]: userIds.map((userId) => ({ userId })) };
+  discord.data.voice = {
+    [channelId]: userIds.map((userId) => buildMember({ userId })),
+  };
 };
 
 const setup = (actor: string, name: string) =>
@@ -218,8 +220,8 @@ test("re-running setup after its commit writes no second event, and reuses a thr
   });
   const rival = channel(5);
   discord.data.voice = {
-    [voice]: [{ userId: host.userId }],
-    [rival]: [{ userId: other.userId }],
+    [voice]: [host],
+    [rival]: [other],
   };
   const second = await setup(other.userId, "Retry Op");
   await bot.app.actions.drain();

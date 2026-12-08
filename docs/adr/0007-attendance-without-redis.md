@@ -14,7 +14,7 @@ Drop Redis. Postgres is the only registry of active events and the only store of
 
 - The tracker is an in-process timer, not an action. Every 5 s it checks in memory which `ACTIVE` events are due (`trackingLastTickAt + 60 s`). No statement runs unless a tick is due.
 - A due tick reads the non-bot members of the event's parent and child voice channels from the gateway cache (each member once) and runs **one statement** that does all of this atomically:
-  1. advance `Event.trackingLastTickAt` to now and add 60 to `Event.trackedSeconds`, only if the event is still `ACTIVE` and the stored `trackingLastTickAt` is at least 60 s old;
+  1. advance `Event.trackingLastTickAt` to the last whole interval boundary at or before now (so ticks stay aligned to the start and a gap is skipped, not credited) and add 60 to `Event.trackedSeconds`, only if the event is still `ACTIVE` and the stored `trackingLastTickAt` is at least 60 s old;
   2. if that update matched, add 60 to `EventParticipantStat.attendedSeconds` for every present member (multi-row upsert, user IDs resolved by joining `User` on `discordUserId`).
 - This statement is handwritten SQL (a data-modifying CTE) in `src/features/events/tick.sql.ts`. It is the hottest write in the bot, and one statement is both the cheapest and the only way to make the guard and the credit atomic without a transaction.
 - Voice members with no `User` row are upserted first (one multi-row statement, only when an unseen ID appears; seen IDs are remembered in memory).
@@ -24,11 +24,11 @@ The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERV
 
 ### What the guard gives
 
-- **Restart**: the new process loads `ACTIVE` events and their `trackingLastTickAt` and ticks when due. Time the bot was down is credited to nobody.
+- **Restart**: the new process loads `ACTIVE` events and their `trackingLastTickAt` and ticks when due. Time the bot was down is credited to nobody. A tick that runs up to 59 s late still credits the boundary it is due for, so a restart shorter than one interval loses nothing; a longer one loses every boundary that passed while the bot was down except the last (a 3-minute outage loses 2 intervals).
 - **Two instances during an upgrade**: both try; the guard lets exactly one tick per interval through ([ADR 0015](0015-zero-downtime-upgrades.md)).
 - **Start**: sets `ACTIVE`, `startedAt` and `trackingLastTickAt = startedAt` in one update. There is no second registration step.
 - **End**: no partial-interval credit. As in v3, a member is credited whole intervals only, and each stat is capped at the event's actual duration.
-- If a tick's statement fails, it is retried twice within the interval with the same sample, then dropped and logged as an error.
+- If a tick's statement fails, it is retried twice within the interval with the same sample and the sample's time (D243), then dropped and logged as an error.
 
 `trackedSeconds` tells staff how much of the event was observed. The review header shows "Tracked 170 of 180 min" when they differ, and staff adjust decisions by hand. Thresholds are not changed automatically.
 

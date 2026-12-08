@@ -6,6 +6,7 @@ import type { Db } from "./db/client.ts";
 import type { MemberEvent } from "./discord/interactions.ts";
 import type { Discord } from "./discord/port.ts";
 import { createRouter, type Router } from "./discord/router.ts";
+import { createTracker, type Tracker } from "./features/events/tracker.ts";
 import { actions as definitions, routes } from "./features/index.ts";
 import { memberEventAction } from "./features/members/actions.ts";
 import {
@@ -30,6 +31,7 @@ export interface App {
 export interface Bot {
   readonly app: App;
   readonly router: Router;
+  readonly tracker: Tracker;
   memberEvent(event: MemberEvent): Promise<void>;
   stop(): void;
 }
@@ -43,7 +45,12 @@ export async function createApp(
   const echoes = createEchoFilter(parts.clock);
   const discord = echoes.watch(parts.discord);
   const services = { ...parts, discord, divisions };
-  const actions = createActions(services, options.actions ?? definitions);
+  const tracker = createTracker(services);
+  const actions = createActions(services, options.actions ?? definitions, {
+    settled: (kind) => {
+      if (kind.startsWith("event.")) tracker.refresh();
+    },
+  });
   const app: App = { ...services, actions };
   const refresh = setInterval(() => {
     divisions.load().catch((error: unknown) => {
@@ -73,5 +80,6 @@ export async function createApp(
       );
     }
   };
-  return { app, router, memberEvent, stop: () => clearInterval(refresh) };
+  const stop = () => clearInterval(refresh);
+  return { app, router, tracker, memberEvent, stop };
 }

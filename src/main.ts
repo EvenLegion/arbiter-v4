@@ -85,6 +85,7 @@ function prune(): void {
   );
 }
 prune();
+bot.tracker.start();
 writeFileSync(READY_FILE, `${process.pid}\n`);
 log.info(
   {
@@ -104,6 +105,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   log.info({ signal }, "Stopping: ingress off");
   bot.stop();
   clearTimeout(pruneTimer);
+  await bot.tracker.stop();
   await bot.app.actions.stop();
   await live?.destroy();
   await db.close();

@@ -1,15 +1,18 @@
 import { expect, test } from "vitest";
 import { eventSessionState } from "../../db/schema/index.ts";
+import { buildMember } from "../../testing/fixtures.ts";
 import {
   canTransition,
   channelChoices,
   childName,
   holdsChannel,
+  isDue,
   isExpectedDuration,
   pendingMessageId,
   pendingThreadId,
   reusableThread,
   SETUP_KIND,
+  voiceSnapshot,
 } from "./policy.ts";
 
 const ALLOWED = new Set([
@@ -111,4 +114,22 @@ test("a rename that is absent or blank renames nothing; a given name is trimmed 
   expect(childName("   ")).toBeNull();
   expect(childName("  Overflow  ")).toBe("Overflow");
   expect(childName(` ${"y".repeat(120)}`)).toBe("y".repeat(100));
+});
+
+test("an event is due once a whole interval has passed since its last tick", () => {
+  const last = new Date("2026-06-01T12:00:00.000Z");
+  const at = (ms: number) => new Date(last.getTime() + ms);
+  expect(isDue(last, at(59_999), 60)).toBe(false);
+  expect(isDue(last, at(60_000), 60)).toBe(true);
+  expect(isDue(last, at(180_000), 60)).toBe(true);
+});
+
+test("the voice snapshot counts a member in two tracked channels once and leaves out bots", () => {
+  const alice = buildMember();
+  const bot = buildMember({ isBot: true });
+  const bob = buildMember();
+  const present = voiceSnapshot([[alice, bot], null, [bob, alice], []]);
+  expect(present.map((m) => m.userId).toSorted()).toEqual(
+    [alice.userId, bob.userId].toSorted(),
+  );
 });

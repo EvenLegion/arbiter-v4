@@ -4,6 +4,7 @@ import type {
   eventSessionMessageKind,
   eventSessionState,
 } from "../../db/schema/index.ts";
+import type { Member } from "../../discord/port.ts";
 
 export type EventState = (typeof eventSessionState.enumValues)[number];
 export type ChannelKind = (typeof eventSessionChannelKind.enumValues)[number];
@@ -165,4 +166,17 @@ export function channelChoices(
 export function childName(rename: string | undefined): string | null {
   const name = rename?.trim() ?? "";
   return name.length === 0 ? null : name.slice(0, 100);
+}
+
+export const isDue = (lastTickAt: Date, now: Date, intervalSeconds: number) =>
+  now.getTime() - lastTickAt.getTime() >= intervalSeconds * 1000;
+
+export function voiceSnapshot(
+  channels: readonly (readonly Member[] | null)[],
+): Member[] {
+  const present = new Map<string, Member>();
+  for (const member of channels.flatMap((members) => members ?? [])) {
+    if (!member.isBot) present.set(member.userId, member);
+  }
+  return [...present.values()];
 }

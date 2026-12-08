@@ -46,7 +46,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/event setup` with the tier and name of an earlier event whose thread is archived: a new thread is created; the old thread is untouched.
 - [ ] `/event setup` with the bot denied Create Public Threads in the tracking channel: the reply says the draft was cancelled, and a second setup from the same channel works once the permission is back.
 - [ ] **Cancel** on a draft: summary shows cancelled, the channel can be reserved again.
-- [ ] **Start**: summary shows active; a timeline line appears.
+- [ ] **Start**: summary shows active with **End Event** and **Event Ping**; a timeline line appears in the thread and each tracked channel. A second press on the thread's copy (before it refreshes) says the event is no longer a draft.
 - [ ] Sit in the channel with two accounts for five minutes; move one to another channel and back. After **End**, attendance matches a stopwatch to within one minute per member.
 - [ ] `/event add-channel`: the autocomplete offers unreserved voice channels, newest first; the child channel is renamed when asked; notices appear in the thread, the child and the parent. Members in the child channel accrue attendance.
 - [ ] `/event add-channel` with no `channel` while in voice adds the caller's channel; on the event's Main channel, or a channel another event holds, it is refused naming the event; on a channel already added it says "already tracked" and posts no notices.
@@ -120,7 +120,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `removeRole`             | badge swap down, division selector leave                                             |
 | `setNickname`            | `/staff nickname set`; clearing a nickname                                           |
 | `listVoiceChannels`      | `/event add-channel` autocomplete lists voice and stage channels                      |
-| `voiceMembers`           | attendance; a channel deleted mid-event reads as missing                                    |
+| `voiceMembers`           | attendance; a member in the parent and a child channel is credited once, a bot in the channel is not; a channel deleted mid-event reads as missing |
 | `voiceChannelOf`         | `/event setup` from a voice channel, a stage channel, and from no channel                   |
 | `renameChannel`          | `/event setup`, **End**; the third rename in ten minutes is rescheduled, not waited    |
 | `createThread`           | `/event setup` (text channel), `/ticket name_change` (forum and text channel)        |
