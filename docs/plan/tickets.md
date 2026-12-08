@@ -152,7 +152,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-07 Action engine core
 
-**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`.
+**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`. A `rate_limited` refusal from the outbound queue means the call was not sent: a `once` step that gets one clears its mark and is rescheduled, and is never reported as "may not have been delivered" (D12).
 
 **Tests.**
 - unit: the transition table is exhaustive: every pair not in the ADR's table is rejected.
@@ -165,7 +165,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-08 Live adapter, command registration, boot, shutdown
 
-**Scope.** `src/discord/live/`: the client (intents Guilds, GuildMembers, GuildVoiceStates), the adapter over discord.js with `rejectOnRateLimit` for waits over 5 s, mapping of Discord errors to `DiscordError` kinds, translation of interactions and of `guildMemberAdd` and `guildMemberUpdate` (role difference only), guild command registration with the `/dev` rule. `src/main.ts`: boot order, the readiness file, SIGTERM, exit on unhandled errors.
+**Scope.** `src/discord/live/`: the client (intents Guilds, GuildMembers, GuildVoiceStates), the adapter over discord.js with `rejectOnRateLimit` for waits over 5 s, mapping of Discord errors to `DiscordError` kinds (`rate_limited` always carries `retryAfterMs`, D12), the REST `response` event calling `queue.invalidResponse()` for each 401, 403 or 429 (D13), the outbound queue wrapped around the adapter with `queuedDiscord`, translation of interactions and of `guildMemberAdd` and `guildMemberUpdate` (role difference only), guild command registration with the `/dev` rule. `src/main.ts`: boot order, the readiness file, SIGTERM, exit on unhandled errors.
 
 **Tests.** unit: the error mapping table (50013, 10007, 50007, 40060, 10062, 429, 5xx) and the role difference, both as pure functions. Nothing else: the adapter has no logic.
 
@@ -190,7 +190,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-10 Bulk items, progress, reports, `/staff actions`
 
-**Scope.** The rest of [ADR 0001](../adr/0001-durable-actions.md): `items.ts` (`ctx.forEachItem`: one insert, buffered flushes, pre-marks for `once` effects, retry passes, the five-identical-failures stop, cancel), `singletonKey` at ingress, the progress reporter, report delivery (reply, DM, stored), report rendering (failed members: the first 20 inline, a CSV beyond that), `features/admin/` with `/staff actions list`, `show` and `cancel`, and the daily prune.
+**Scope.** The rest of [ADR 0001](../adr/0001-durable-actions.md): `items.ts` (`ctx.forEachItem`: one insert, buffered flushes, pre-marks for `once` effects, retry passes, the five-identical-failures stop, cancel), `singletonKey` at ingress, the progress reporter, report delivery (reply, DM, stored), report rendering (failed members: the first 20 inline, a CSV beyond that), `features/admin/` with `/staff actions list`, `show` and `cancel`, and the daily prune. On a `rate_limited` refusal `ctx.forEachItem` ends the pass and reschedules the action at `retryAfterMs` instead of failing the remaining items, a pre-marked item that was refused clears its mark, and the report-fallback DM uses the `interactive` handle (D12).
 
 **Tests.**
 - db, with a sample bulk action over 100 members: items are written in one insert and flushed in batches, and the run stays within the statement bound the ADR states. Three members failing permanently give `PARTIAL` and a report naming them.
