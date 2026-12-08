@@ -26,10 +26,20 @@ export function createEchoFilter(clock: Clock): EchoFilter {
       if (now - at > ECHO_WINDOW_MS) recent.delete(k);
     }
   };
-  const record = (userId: string, roleId: string, edit: Edit) => {
+  const edited = async (
+    userId: string,
+    roleId: string,
+    edit: Edit,
+    call: () => Promise<void>,
+  ) => {
     const now = clock.now().getTime();
     prune(now);
-    recent.set(key(userId, roleId, edit), now);
+    const k = key(userId, roleId, edit);
+    recent.set(k, now);
+    await call().catch((error: unknown) => {
+      if (recent.get(k) === now) recent.delete(k);
+      throw error;
+    });
   };
 
   function watch(discord: Discord): Discord {
@@ -57,14 +67,14 @@ export function createEchoFilter(clock: Clock): EchoFilter {
       editReply: (token, message) => discord.editReply(token, message),
       followUp: (token, message, options) =>
         discord.followUp(token, message, options),
-      addRole: (userId, roleId, reason) => {
-        record(userId, roleId, "add");
-        return discord.addRole(userId, roleId, reason);
-      },
-      removeRole: (userId, roleId, reason) => {
-        record(userId, roleId, "remove");
-        return discord.removeRole(userId, roleId, reason);
-      },
+      addRole: (userId, roleId, reason) =>
+        edited(userId, roleId, "add", () =>
+          discord.addRole(userId, roleId, reason),
+        ),
+      removeRole: (userId, roleId, reason) =>
+        edited(userId, roleId, "remove", () =>
+          discord.removeRole(userId, roleId, reason),
+        ),
       as: (priority) => watch(discord.as(priority)),
     };
   }

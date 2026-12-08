@@ -108,7 +108,7 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
       try {
         return toMember(
           await mapped(() =>
-            guild.members.fetch({ user: userId, force: true }),
+            guild.members.fetch({ user: userId, cache: false, force: true }),
           ),
         );
       } catch (error) {

@@ -1,7 +1,6 @@
 import type { divisionKind } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
 import type { Requirement } from "../../discord/routes.ts";
-import type { BadgeRoles } from "../badges/policy.ts";
 
 export type DivisionKind = (typeof divisionKind.enumValues)[number];
 
@@ -60,16 +59,15 @@ export function baseNicknameFor(
 export type Reconciles = "badge" | "full";
 
 export function reconcilesFor(
-  badges: BadgeRoles,
+  divisions: readonly Pick<DivisionRole, "discordRoleId">[],
   change: {
     readonly added: readonly string[];
     readonly removed: readonly string[];
   },
 ): Reconciles {
-  const badgeRoles = new Set(badges.roleIds.values());
-  if (badges.dividerRoleId !== null) badgeRoles.add(badges.dividerRoleId);
+  const divisionRoles = new Set(divisions.map((d) => d.discordRoleId));
   const changed = [...change.added, ...change.removed];
-  const badgeOnly =
-    changed.length > 0 && changed.every((roleId) => badgeRoles.has(roleId));
-  return badgeOnly ? "badge" : "full";
+  const cheap =
+    changed.length > 0 && changed.every((roleId) => !divisionRoles.has(roleId));
+  return cheap ? "badge" : "full";
 }

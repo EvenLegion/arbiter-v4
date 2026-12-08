@@ -23,7 +23,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | D    | 07, 08, 09, 11, 50             |
 | E    | 10, 12, 13, 21, 30, 55, 60, 80 |
 | F    | 14, 20, 31, 32, 51, 54, 81     |
-| G    | 33, 40, 52, 53, 56, 61, 62, 82 |
+| G    | 17, 33, 40, 52, 53, 56, 61, 62, 82 |
 | H    | 41, 43                         |
 | I    | 42                             |
 | J    | 90                             |
@@ -46,6 +46,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | AV4-12 | `/merits`                                          | 2        | 09, 11         | S    | medium  |
 | AV4-13 | Badge role reconcile                               | 2        | 05, 06, 11     | M    | high    |
 | AV4-14 | `/staff merits give`                               | 2        | 07, 11, 13     | M    | high    |
+| AV4-17 | Claim interactive actions first                    | 1        | 10, 51         | S    | medium  |
 | AV4-20 | `/staff rank sync`                                 | 3        | 10, 13         | M    | high    |
 | AV4-21 | `/staff division breakdown`                        | 3        | 09, 11         | S    | medium  |
 | AV4-30 | Event core, `/event setup`, cancel                 | 4        | 07             | L    | high    |
@@ -244,6 +245,12 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - db: running the action twice with the same action ID leaves one award and records one DM.
 
 **v3.** `src/lib/services/manual-merit/manualMeritService.ts` (DM text at lines 367 to 418).
+
+### AV4-17 Claim interactive actions first
+
+**Scope.** The worker's claim (`claimActions` in `src/actions/store.ts`) takes actions in `runAt` order today, so a burst of background-priority actions (`member.roles-changed` from a rank sync during an upgrade overlap, say) queues commands behind it (D170). Make the claim take interactive-priority kinds before background-priority and member-event kinds, in the same one statement, so a command never waits behind role events; background actions still run when no interactive one is waiting.
+
+**Tests.** db: with background actions queued ahead of an interactive one and one free slot, the claim takes the interactive one.
 
 ## Slice 3: staff rank tools
 

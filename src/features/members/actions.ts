@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { MemberEvent } from "../../discord/interactions.ts";
+import { DiscordError, type Member } from "../../discord/port.ts";
 import { settleBadge } from "../badges/reconcile.ts";
 import { heldDivisionRoles } from "../divisions/policy.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
 import { meritTotals } from "../merits/store.ts";
+import { NicknameTooLong } from "../nicknames/policy.ts";
 import { settleNickname } from "../nicknames/reconcile.ts";
 import type { EchoFilter } from "./echo.ts";
 import { reconcilesFor } from "./policy.ts";
@@ -19,11 +21,16 @@ const profile = z.object({
   avatarUrl: z.string(),
 });
 
-const restoreBadge = (ctx: ActionContext, userId: string) =>
-  settleBadge(ctx, userId, async (id) => {
-    const totals = await meritTotals(ctx.db, [id]);
-    return totals.get(id) ?? 0;
-  });
+const restoreBadge = (ctx: ActionContext, userId: string, first?: Member) =>
+  settleBadge(
+    ctx,
+    userId,
+    async (id) => {
+      const totals = await meritTotals(ctx.db, [id]);
+      return totals.get(id) ?? 0;
+    },
+    first,
+  );
 
 export const memberJoined = defineAction({
   kind: "member.joined",
@@ -69,23 +76,45 @@ const reconciled = z.object({
   roles: z.array(z.string()),
 });
 
+const memberRead = profile
+  .extend({
+    roleIds: z.array(z.string()).readonly(),
+    isBot: z.boolean(),
+    isOwner: z.boolean(),
+  })
+  .nullable();
+
 async function settleDivisions(ctx: ActionContext, userId: string) {
   const divisions = ctx.divisions.list();
   const total = { added: 0, removed: 0 };
-  for (let round = 1, written = 0; ; round += 1) {
-    const member = await ctx.discord.fetchMember(userId);
-    if (member === null) return { kind: "left" } as const;
+  let fresh: Member | undefined;
+  const read = async (round: number) => {
+    let fetched = false;
+    const member = await ctx.step(
+      round === 1 ? "member" : `member:${round}`,
+      async () => {
+        fetched = true;
+        return ctx.discord.fetchMember(userId);
+      },
+      { label: "Member read", result: memberRead },
+    );
+    fresh = fetched && member !== null ? member : undefined;
+    return member;
+  };
+  let member = await read(1);
+  for (let round = 1, written = 0; member !== null; round += 1) {
+    const snapshot = member;
     let wrote = false;
     const outcome = await ctx.commit(
       round === 1 ? "divisions" : `divisions:${round}`,
       async (tx) => {
         wrote = true;
-        const plan = await reconcileDivisions(tx, divisions, [member]);
+        const plan = await reconcileDivisions(tx, divisions, [snapshot]);
         return {
           added: plan.add.length,
           removed: plan.remove.length,
           merged: plan.merged.length > 0,
-          roles: heldDivisionRoles(divisions, member.roleIds),
+          roles: heldDivisionRoles(divisions, snapshot.roleIds),
         };
       },
       { label: "Divisions", result: reconciled },
@@ -93,20 +122,23 @@ async function settleDivisions(ctx: ActionContext, userId: string) {
     if (outcome.merged) return { kind: "merged" } as const;
     total.added += outcome.added;
     total.removed += outcome.removed;
-    const settled = { kind: "settled", ...total } as const;
+    const settled = { kind: "settled", ...total, member: fresh } as const;
     if (outcome.added + outcome.removed === 0) return settled;
-    if (!wrote) continue;
-    const after = await ctx.discord.fetchMember(userId);
-    if (after === null) return { kind: "left" } as const;
-    const now = heldDivisionRoles(divisions, after.roleIds);
-    if (now.join() === outcome.roles.join()) return settled;
-    written += 1;
+    member = await read(round + 1);
+    if (member === null) break;
+    const now = heldDivisionRoles(divisions, member.roleIds);
+    if (now.join() === outcome.roles.join()) {
+      return { ...settled, member: fresh };
+    }
+    if (wrote) written += 1;
     if (written === DIVISION_ROUNDS) {
-      throw new Error(
+      throw new DiscordError(
+        "unavailable",
         `Division roles of ${userId} still changed after ${DIVISION_ROUNDS} rounds`,
       );
     }
   }
+  return { kind: "left" } as const;
 }
 
 export const memberRolesChanged = defineAction({
@@ -120,12 +152,12 @@ export const memberRolesChanged = defineAction({
   async run(ctx, input) {
     const { userId } = input;
     const replaced = `<@${userId}> is a replaced account, so its divisions, nickname and badge were left alone.`;
-    const badge = () =>
-      ctx.step("badge", () => restoreBadge(ctx, userId), {
+    const badge = (first?: Member) =>
+      ctx.step("badge", () => restoreBadge(ctx, userId, first), {
         label: "Badge role",
         required: false,
       });
-    if (reconcilesFor(ctx.config.badges, input) === "badge") {
+    if (reconcilesFor(ctx.divisions.list(), input) === "badge") {
       if (await isMergedAccount(ctx.db, userId)) return replaced;
       await badge();
       return `Checked <@${userId}>'s badge role.`;
@@ -138,17 +170,25 @@ export const memberRolesChanged = defineAction({
       ctx.log.warn({ userId }, "Replaced account; divisions not reconciled");
       return replaced;
     }
+    let tooLong: string | undefined;
     await ctx.step(
       "nickname",
-      () =>
-        settleNickname(ctx, userId, {
-          includeStaff: false,
-          reason: "Guild member update nickname sync",
-        }),
+      async () => {
+        try {
+          const reason = "Guild member update nickname sync";
+          const options = { includeStaff: false, reason };
+          return await settleNickname(ctx, userId, options, divisions.member);
+        } catch (error) {
+          if (!(error instanceof NicknameTooLong)) throw error;
+          tooLong = error.message;
+          throw new DiscordError("invalid", error.message, { cause: error });
+        }
+      },
       { label: "Nickname", required: false },
     );
-    await badge();
-    return `Reconciled <@${userId}>: ${divisions.added} division(s) added, ${divisions.removed} removed.`;
+    await badge(divisions.member);
+    const summary = `Reconciled <@${userId}>: ${divisions.added} division(s) added, ${divisions.removed} removed.`;
+    return tooLong === undefined ? summary : `${summary} ${tooLong}`;
   },
 });
 

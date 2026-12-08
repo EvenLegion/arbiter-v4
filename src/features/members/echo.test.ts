@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { settableClock } from "../../clock.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
+import { DiscordError } from "../../discord/port.ts";
 import { createEchoFilter, ECHO_WINDOW_MS } from "./echo.ts";
 
 function setup() {
@@ -29,4 +30,16 @@ test("a change the bot did not make, or made over a minute ago, is not an echo",
   not("u2", ["badge"], []);
   clock.advance(ECHO_WINDOW_MS + 1);
   not("u1", ["badge"], []);
+});
+
+test("a role edit Discord rejected is not remembered", async () => {
+  const fake = new FakeDiscord();
+  const echoes = createEchoFilter(settableClock(new Date()));
+  fake.failNext("addRole", new DiscordError("permission"));
+  await expect(
+    echoes.watch(fake).addRole("u1", "badge", "sync"),
+  ).rejects.toThrow("permission");
+  expect(echoes.isEcho({ userId: "u1", added: ["badge"], removed: [] })).toBe(
+    false,
+  );
 });

@@ -41,9 +41,13 @@ export async function settleBadge(
   ctx: Parameters<typeof reconcileBadge>[0],
   userId: string,
   totalOf: TotalOf,
+  first?: Member,
 ): Promise<void> {
   for (let round = 0; round < BADGE_ROUNDS; round += 1) {
-    const member = await ctx.discord.fetchMember(userId);
+    const member =
+      round === 0 && first !== undefined
+        ? first
+        : await ctx.discord.fetchMember(userId);
     if (member === null) throw new DiscordError("unknown_member");
     const outcome = await reconcileBadge(ctx, member, await totalOf(userId));
     if (outcome.kind !== "change") return;

@@ -1,6 +1,6 @@
 import type { App } from "../../app.ts";
 import { UserError } from "../../actions/errors.ts";
-import { DiscordError } from "../../discord/port.ts";
+import { DiscordError, type Member } from "../../discord/port.ts";
 import { planNickname, type NicknamePlan } from "./policy.ts";
 import { nicknameInputs } from "./store.ts";
 
@@ -10,8 +10,9 @@ export async function reconcileNickname(
   app: Pick<App, "db" | "discord" | "divisions">,
   userId: string,
   options: { includeStaff: boolean; reason: string },
+  read?: Member,
 ): Promise<NicknameOutcome> {
-  const member = await app.discord.fetchMember(userId);
+  const member = read ?? (await app.discord.fetchMember(userId));
   if (member === null) return { kind: "missing" };
   const inputs = await nicknameInputs(app.db, userId);
   if (inputs === undefined) {
@@ -40,9 +41,11 @@ export async function settleNickname(
   app: Parameters<typeof reconcileNickname>[0],
   userId: string,
   options: { includeStaff: boolean; reason: string },
+  first?: Member,
 ): Promise<NicknameOutcome> {
   for (let round = 0; round < NICKNAME_ROUNDS; round += 1) {
-    const outcome = await reconcileNickname(app, userId, options);
+    const read = round === 0 ? first : undefined;
+    const outcome = await reconcileNickname(app, userId, options, read);
     if (outcome.kind !== "set") return outcome;
   }
   throw new DiscordError(

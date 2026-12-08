@@ -57,6 +57,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] A test account joins: one welcome message with working channel links; a returning member with awards gets their badge role back.
 - [ ] `/staff member accept member: name:`: base nickname stored, Initiate role added, nickname becomes `INT | name` (or the seeded prefix).
 - [ ] Add and remove a division role by hand in Discord: the nickname prefix follows within a few seconds, and `/staff actions list` shows one `member.roles-changed` per change, none for the bot's own edits.
+- [ ] Change a test account's division roles by hand twice in quick succession, the second while the bot is still reconciling the first: both changes are mirrored in memberships and the nickname. The bot's REST member reads do not update discord.js's cache, so they cannot swallow a role event.
 - [ ] Remove a test account's badge role by hand: the bot adds it back, the nickname is untouched, and `/staff actions list` shows one `member.roles-changed` and none for the bot's re-add.
 - [ ] Change a division role on an account replaced with `/staff member migrate`: its `member.roles-changed` says it is a replaced account and changes nothing; the new account's divisions stay as they were.
 - [ ] `/staff division post-selector`: the message appears; a Legionnaire can pick Navy, switch to Marines, and leave; a non-Legionnaire is refused.

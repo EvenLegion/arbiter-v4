@@ -79,23 +79,21 @@ test.each([
   },
 );
 
-const badges = {
-  roleIds: new Map([
-    [1, "ferrum-1"],
-    [2, "ferrum-2"],
-  ]),
-  dividerRoleId: "divider",
-};
+const roleDivisions = [
+  { discordRoleId: "navy" },
+  { discordRoleId: "marines" },
+  { discordRoleId: null },
+];
 
 test.each([
   { added: ["ferrum-2"], removed: ["ferrum-1"], needs: "badge" },
-  { added: ["divider"], removed: [], needs: "badge" },
+  { added: ["divider", "colour"], removed: [], needs: "badge" },
   { added: ["ferrum-1", "navy"], removed: [], needs: "full" },
-  { added: [], removed: ["navy"], needs: "full" },
+  { added: [], removed: ["marines"], needs: "full" },
   { added: [], removed: [], needs: "full" },
 ])(
   "a change adding $added and removing $removed needs a $needs reconcile",
   ({ added, removed, needs }) => {
-    expect(reconcilesFor(badges, { added, removed })).toBe(needs);
+    expect(reconcilesFor(roleDivisions, { added, removed })).toBe(needs);
   },
 );
