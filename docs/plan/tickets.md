@@ -310,7 +310,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-40 End event and review readiness
 
-**Scope.** **End** button: action `event.end`. The transaction of [ADR 0007](../adr/0007-attendance-without-redis.md) ("Ending an event"), `features/review/policy.ts` (the default decision), then: rename the parent channel to "Post Event Hangout", sync the summary, post the timeline line, post the feedback message in tracked channels (`once`, when the form URL is set), post the review message (check first).
+**Scope.** **End** button: action `event.end`. The transaction of [ADR 0007](../adr/0007-attendance-without-redis.md) ("Ending an event"), `features/review/policy.ts` (the default decision), then: rename the parent channel to "Post Event Hangout", sync the summary, post the timeline line, post the feedback message in tracked channels (`once`, when the form URL is set), post the review message (check first). An event whose review v3 ended during the rollback window has no `reviewReadyAt` (D24 in [decisions-for-owner.md](decisions-for-owner.md)): detect it and backfill or set `reviewReadyAt`, so v4 can still finalize it.
 
 **Tests.**
 - unit: exactly half the denominator is `MERIT`, one second less is `NO_MERIT`; the denominator is the smaller of actual and expected; zero duration is `NO_MERIT`.
