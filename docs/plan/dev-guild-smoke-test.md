@@ -88,22 +88,37 @@ These are the reason v4 exists. Do not skip them.
 
 Every method of the live adapter must be exercised by at least one line above. Tick when seen working against Discord.
 
-| Port method                         | Exercised by                                   |
-| ----------------------------------- | ---------------------------------------------- |
-| `getMember`, `listMembers`          | `/staff merits give`, `/staff rank sync`; a new `User` row has the member's avatar URL; the owner is skipped by nickname sync |
-| `listRoles`                         | `/staff medals give` autocomplete, role checks |
-| `addRole`, `removeRole`             | badge swap, division selector                  |
-| `setNickname`                       | `/staff nickname set`                          |
-| `listVoiceChannels`, `voiceMembers` | `/event add-channel`, attendance               |
-| `renameChannel`                     | `/event setup`, **End**                        |
-| `createThread`, `findThread`        | `/event setup`, `/ticket name_change`          |
-| `archiveThread`                     | name change **Approve**                        |
-| `sendMessage`, `editMessage`        | event summary, review message                  |
-| `sendDm`                            | merit DM, medal DM                             |
-| `editReply`, `followUp`             | every action's report                          |
-| inbound: interactions               | every command, button, modal, autocomplete     |
-| inbound: member joined              | the join test                                  |
-| inbound: member roles changed       | the manual role change test                    |
+| Port method              | Exercised by                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `getMember`              | `/staff merits give`; a new `User` row has the member's avatar URL                    |
+| `listMembers`            | `/staff rank sync`; the count matches the server's member list                        |
+| `listRoles`              | `/staff medals give` autocomplete; `@everyone` is not listed                          |
+| `addRole`                | badge swap up, division selector join; the audit log shows the reason                 |
+| `removeRole`             | badge swap down, division selector leave                                             |
+| `setNickname`            | `/staff nickname set`; clearing a nickname                                           |
+| `listVoiceChannels`      | `/event add-channel` autocomplete lists voice and stage channels                      |
+| `voiceMembers`           | attendance; a channel deleted mid-event reads as missing                                    |
+| `renameChannel`          | `/event setup`, **End**; the third rename in ten minutes is rescheduled, not waited    |
+| `createThread`           | `/event setup` (text channel), `/ticket name_change` (forum and text channel)        |
+| `findThread`             | `/event setup`, `/ticket name_change`; finds an archived thread too           |
+| `archiveThread`          | name change **Approve**                                                              |
+| `sendMessage`            | event summary, review message                                                        |
+| `editMessage`            | event summary updates, review paging                                                 |
+| `sendDm`                 | merit DM, medal DM; DMs closed gives `cannot_dm`                                      |
+| `editReply`              | every action's report; after 15 minutes gives `token_expired`                         |
+| `followUp`               | an error after an update reply arrives as an ephemeral follow-up                      |
+| inbound: commands        | every command, with options, subcommands and subcommand groups                        |
+| inbound: buttons, modals | every button; a modal's text fields arrive by custom ID                              |
+| inbound: autocomplete    | every autocomplete option                                                            |
+| inbound: member joined   | the join test                                                                        |
+| inbound: roles changed   | the manual role change test; a nickname-only change records nothing                   |
+
+### Live boot
+
+- [ ] `./dev` logs "Discord gateway ready" with the member count, "Guild commands registered" and "Ready: ingress on"; `$TMPDIR/arbiter-ready` exists.
+- [ ] With `DEV_GUILD_ID` unset, `/dev` is gone from the guild after a restart; set again, it is back.
+- [ ] Ctrl-C (SIGINT) or `kill` (SIGTERM) logs "Stopping: ingress off" then "Stopped", removes the readiness file and exits 0.
+- [ ] Revoke Manage Roles and run a bulk role action: 31 refusals in a minute log the invalid-request warning once and pause background calls.
 
 ## Sign-off
 

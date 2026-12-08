@@ -1,6 +1,6 @@
 import { ApplicationCommandOptionType as Option } from "discord-api-types/v10";
 import { describe, expect, it } from "vitest";
-import { command, commandJson, group } from "./routes.ts";
+import { command, commandJson, group, guildCommands } from "./routes.ts";
 
 const action = { kind: "sample" };
 
@@ -82,5 +82,33 @@ describe("commandJson", () => {
     expect(() =>
       commandJson([group({ name: "staff", description: "Staff" }), give]),
     ).toThrow(/"staff merits"/);
+  });
+});
+
+describe("guildCommands", () => {
+  const routes = [
+    group({ name: "dev", description: "Dev tools" }),
+    command({
+      name: "dev members",
+      description: "Sync members",
+      kind: "read",
+      requires: "staff",
+      run: () => Promise.resolve(),
+    }),
+    command({
+      name: "rank",
+      description: "Your rank",
+      kind: "read",
+      requires: "member",
+      run: () => Promise.resolve(),
+    }),
+  ];
+  const names = (guilds: Parameters<typeof guildCommands>[1]) =>
+    guildCommands(routes, guilds).map((json) => json.name);
+
+  it("registers /dev only when the guild is the dev guild", () => {
+    expect(names({ guildId: "1", devGuildId: "1" })).toEqual(["rank", "dev"]);
+    expect(names({ guildId: "1", devGuildId: "2" })).toEqual(["rank"]);
+    expect(names({ guildId: "1", devGuildId: undefined })).toEqual(["rank"]);
   });
 });

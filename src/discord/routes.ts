@@ -192,3 +192,15 @@ export function commandJson(routes: readonly Route[]): CommandJson[] {
     })),
   ];
 }
+
+const isDev = (route: Route) =>
+  (route.type === "command" || route.type === "group") &&
+  route.name.split(" ")[0] === "dev";
+
+export function guildCommands(
+  routes: readonly Route[],
+  guilds: { readonly guildId: string; readonly devGuildId: string | undefined },
+): CommandJson[] {
+  const devGuild = guilds.devGuildId === guilds.guildId;
+  return commandJson(devGuild ? routes : routes.filter((r) => !isDev(r)));
+}

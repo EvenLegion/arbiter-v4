@@ -1,6 +1,7 @@
 import type { Clock } from "./clock.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db/client.ts";
+import type { MemberEvent } from "./discord/interactions.ts";
 import type { Discord } from "./discord/port.ts";
 import {
   createRouter,
@@ -28,6 +29,7 @@ export interface App {
 export interface Bot {
   readonly app: App;
   readonly router: Router;
+  memberEvent(event: MemberEvent): Promise<void>;
   stop(): void;
 }
 
@@ -54,5 +56,11 @@ export async function createApp(parts: Omit<App, "divisions">): Promise<Bot> {
       allows(divisions.capabilities(actor.roleIds), requirement),
     recordAction,
   });
-  return { app, router, stop: () => clearInterval(refresh) };
+  const memberEvent = async (event: MemberEvent) => {
+    app.log.debug(
+      { event: event.type, userId: event.member.userId },
+      "No action handles member events yet (AV4-51)",
+    );
+  };
+  return { app, router, memberEvent, stop: () => clearInterval(refresh) };
 }

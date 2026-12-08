@@ -1,0 +1,147 @@
+import {
+  ChannelType,
+  type Guild,
+  MessageFlags,
+  type RequestData,
+  type RouteLike,
+  Routes,
+  ThreadAutoArchiveDuration,
+} from "discord.js";
+import { z } from "zod";
+import type { Discord, Message, NewThread } from "../port.ts";
+import { mapped } from "./errors.ts";
+import { toMember } from "./members.ts";
+
+const created = z.object({ id: z.string() });
+
+const archivedThreads = z.object({
+  threads: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+
+export type Flagged = Omit<Message, "flags"> & {
+  readonly flags?: number | undefined;
+};
+
+export function withEphemeral(message: Message, ephemeral: boolean): Flagged {
+  if (!ephemeral) return message;
+  return { ...message, flags: (message.flags ?? 0) | MessageFlags.Ephemeral };
+}
+
+const withNonce = (message: Message, options?: { nonce?: string }) =>
+  options?.nonce === undefined
+    ? message
+    : { ...message, nonce: options.nonce, enforce_nonce: true };
+
+type Verb = "get" | "post" | "put" | "patch" | "delete";
+
+export function liveDiscord(guild: Guild, applicationId: string): Discord {
+  const guildId = guild.id;
+  const call = (verb: Verb, route: RouteLike, options: RequestData = {}) =>
+    mapped(() => guild.client.rest[verb](route, options));
+  const write = async (verb: Verb, route: RouteLike, options: RequestData) => {
+    await call(verb, route, options);
+  };
+  const idOf = async (verb: Verb, route: RouteLike, options: RequestData) =>
+    created.parse(await call(verb, route, options)).id;
+  const send = async (channelId: string, body: object) => ({
+    messageId: await idOf("post", Routes.channelMessages(channelId), { body }),
+  });
+
+  async function createThread(channelId: string, thread: NewThread) {
+    const forum =
+      guild.channels.cache.get(channelId)?.type === ChannelType.GuildForum;
+    const threadId = await idOf("post", Routes.threads(channelId), {
+      body: {
+        name: thread.name,
+        auto_archive_duration: ThreadAutoArchiveDuration.OneWeek,
+        ...(forum
+          ? { message: thread.message }
+          : { type: ChannelType.PublicThread }),
+      },
+    });
+    if (forum) return { threadId, starterMessageId: threadId };
+    if (thread.message === undefined) return { threadId };
+    const { messageId } = await send(threadId, thread.message);
+    return { threadId, starterMessageId: messageId };
+  }
+
+  async function findThread(channelId: string, name: string) {
+    const active = guild.channels.cache.find(
+      (channel) =>
+        channel.isThread() &&
+        channel.parentId === channelId &&
+        channel.name === name,
+    );
+    if (active !== undefined) return { threadId: active.id };
+    const archived = archivedThreads.parse(
+      await call("get", Routes.channelThreads(channelId, "public")),
+    );
+    const match = archived.threads.find((thread) => thread.name === name);
+    return match === undefined ? null : { threadId: match.id };
+  }
+
+  const adapter: Discord = {
+    getMember: async (userId) => {
+      const member = guild.members.cache.get(userId);
+      return member === undefined ? null : toMember(member);
+    },
+    listMembers: async () => guild.members.cache.map(toMember),
+    listRoles: async () =>
+      guild.roles.cache
+        .filter((role) => role.id !== guildId)
+        .map(({ id, name, position }) => ({ id, name, position })),
+    listVoiceChannels: async () =>
+      guild.channels.cache
+        .filter((channel) => channel.isVoiceBased())
+        .map(({ id, name, parentId }) => ({ id, name, parentId })),
+    voiceMembers: async (channelId) => {
+      if (guild.channels.cache.get(channelId)?.isVoiceBased() !== true) {
+        return null;
+      }
+      return guild.voiceStates.cache
+        .filter((state) => state.channelId === channelId)
+        .map((state) => ({ userId: state.id }));
+    },
+    addRole: (userId, roleId, reason) =>
+      write("put", Routes.guildMemberRole(guildId, userId, roleId), { reason }),
+    removeRole: (userId, roleId, reason) =>
+      write("delete", Routes.guildMemberRole(guildId, userId, roleId), {
+        reason,
+      }),
+    setNickname: (userId, nickname, reason) =>
+      write("patch", Routes.guildMember(guildId, userId), {
+        body: { nick: nickname },
+        reason,
+      }),
+    renameChannel: (channelId, name, reason) =>
+      write("patch", Routes.channel(channelId), { body: { name }, reason }),
+    createThread,
+    findThread,
+    archiveThread: (threadId) =>
+      write("patch", Routes.channel(threadId), { body: { archived: true } }),
+    sendMessage: (channelId, message, options) =>
+      send(channelId, withNonce(message, options)),
+    editMessage: (channelId, messageId, message) =>
+      write("patch", Routes.channelMessage(channelId, messageId), {
+        body: message,
+      }),
+    sendDm: async (userId, message, options) => {
+      const dm = await idOf("post", Routes.userChannels(), {
+        body: { recipient_id: userId },
+      });
+      return send(dm, withNonce(message, options));
+    },
+    editReply: (token, message) =>
+      write("patch", Routes.webhookMessage(applicationId, token), {
+        body: message,
+        auth: false,
+      }),
+    followUp: (token, message, options) =>
+      write("post", Routes.webhook(applicationId, token), {
+        body: withEphemeral(message, options.ephemeral),
+        auth: false,
+      }),
+    as: () => adapter,
+  };
+  return adapter;
+}
