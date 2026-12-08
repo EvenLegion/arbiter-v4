@@ -50,24 +50,33 @@ function pingRoleIds(ctx: ActionContext): string[] {
   return [...new Set(ids)];
 }
 
-const NOT_FOUND = "Could not find you in the server. Nothing was changed.";
+const notFound = () =>
+  new UserError(
+    "I could not find you in this server. Nothing was changed.",
+    "If you just joined, wait a minute and try again.",
+  );
 
 function actorId(ctx: ActionContext): string {
   const userId = ctx.action.actorDiscordUserId;
-  if (userId === null) throw new UserError(NOT_FOUND);
+  if (userId === null) throw notFound();
   return userId;
 }
 
 async function actingMember(ctx: ActionContext): Promise<Member> {
   const member = await ctx.discord.getMember(actorId(ctx));
-  if (member === null) throw new UserError(NOT_FOUND);
+  if (member === null) throw notFound();
   return member;
 }
 
 function normalized(ctx: ActionContext, raw: string) {
   const prefixes = divisionPrefixes(ctx.divisions.list());
   const result = normalizeRequestedName(raw, prefixes);
-  if (!result.ok) throw new UserError(result.message);
+  if (!result.ok) {
+    throw new UserError(
+      result.message,
+      "Nothing was changed. Try again with a name.",
+    );
+  }
   return result;
 }
 
@@ -160,7 +169,10 @@ export const requestName = defineAction({
     const { name, strippedPrefix } = normalized(ctx, input.requested_name);
     const reason = input.reason.trim();
     if (reason === "")
-      throw new UserError("Requested name and reason are required.");
+      throw new UserError(
+        "The request needs a name and a reason. Nothing was sent.",
+        "Run `/ticket name_change` again with both.",
+      );
     const linked = await pendingReviewThread(ctx.db, actorId(ctx));
     if (linked !== undefined && !(await threadStillExists(ctx, linked))) {
       await ctx.commit("unlink", (tx) => unlinkReviewThread(tx, linked), {
@@ -236,7 +248,12 @@ export const reviewName = defineAction({
     await ctx.step(
       "embed",
       () => refreshReviewMessage(ctx, { requestId: id, threadId, messageId }),
-      { label: "Review message", required: false },
+      {
+        label: "Review message",
+        required: false,
+        remedy:
+          "The decision is saved; the review message may look open, and its buttons now refuse. Nothing more to do.",
+      },
     );
     await ctx.step(
       "notify",
@@ -249,11 +266,17 @@ export const reviewName = defineAction({
           ),
           { nonce: `${ctx.action.id}:notify` },
         ),
-      { label: "Requester notified", mode: "once", required: false },
+      {
+        label: "Requester notified",
+        mode: "once",
+        required: false,
+        remedy: `Check <#${threadId}>; if it is not there, tell them yourself. I will not send it again.`,
+      },
     );
     await ctx.step("archive", () => ctx.discord.archiveThread(threadId), {
       label: "Thread archived",
       required: false,
+      remedy: `Archive <#${threadId}> by hand.`,
     });
     if (!approve) return `Denied the request from <@${requesterId}>.`;
     const approved = `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`;
@@ -290,7 +313,12 @@ export const editName = defineAction({
     await ctx.step(
       "embed",
       () => refreshReviewMessage(ctx, { requestId: id, threadId, messageId }),
-      { label: "Review message", required: false },
+      {
+        label: "Review message",
+        required: false,
+        remedy:
+          "The review message may still show the old name. Press Edit Name on it to see the saved name before approving.",
+      },
     );
     await ctx.step(
       "announce",
@@ -304,7 +332,12 @@ export const editName = defineAction({
           }),
           { nonce: `${ctx.action.id}:announce` },
         ),
-      { label: "Edit announced", mode: "once", required: false },
+      {
+        label: "Edit announced",
+        mode: "once",
+        required: false,
+        remedy: `Check <#${threadId}>; if it is not there, tell them yourself. I will not send it again.`,
+      },
     );
     return `Requested name updated from **${previousName}** to **${request.requestedName}**.`;
   },

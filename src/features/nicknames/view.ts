@@ -9,12 +9,28 @@ export const PREVIEW_FILE = "nickname-sync-preview.csv";
 const SAMPLES = 10;
 
 export const NOT_IN_SERVER =
-  "Selected user is not present in the configured guild, or is a bot.";
+  "That member is not in this server, or is a bot, so there is no nickname to set. Nothing was changed.";
 
-export const NOT_STORED = "Selected user is not present in the User table.";
+export const NOT_IN_SERVER_NEXT = "Check you picked the right member.";
+
+export const NOT_STORED =
+  "I have no record of that member yet, so there is no stored nickname to sync. Nothing was changed. Accepting them with `/staff member accept`, or setting a name with `/staff nickname set`, saves one.";
 
 export const REPLACED =
-  "That account has been replaced, so its nickname is left alone. Use the account that replaced it.";
+  "That account has been replaced, so its nickname is left alone.";
+
+export const REPLACED_NEXT = "Use the account that replaced it.";
+
+export function nicknameRemedy(
+  userId: string,
+  includeStaff: boolean,
+  byMember = false,
+): string {
+  const sync = `\`/staff nickname sync apply:True${includeStaff ? " include_staff:True" : ""}\` with member <@${userId}>`;
+  return byMember
+    ? `Ask staff to run ${sync}.`
+    : `If the name is too long, set a shorter base name with \`/staff nickname set\`. Otherwise set it by hand if they are above my role, or run ${sync}.`;
+}
 
 const escape = (text: string) => text.replace(/[\\*_~`|>]/g, "\\$&");
 

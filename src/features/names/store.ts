@@ -37,13 +37,32 @@ export interface NameRequest {
   readonly reviewerDiscordUserId: string | null;
 }
 
-export const STILL_OPENING =
-  "Your name change request is still being set up. Try again in a minute.";
+export const stillOpening = () =>
+  new UserError(
+    "Your name change request is still being set up.",
+    "Try again in a minute. If it still says this after five minutes, tell staff.",
+  );
 
-export const THREAD_NOT_READY =
-  "This request's review thread is still being set up. Try again in a minute.";
+export const threadNotReady = () =>
+  new UserError(
+    "This request's review thread is still being set up.",
+    "Try again in a minute.",
+  );
 
-export const ALREADY_REVIEWED = "This request has already been reviewed.";
+export const alreadyReviewed = (
+  status: NameRequestStatus,
+  reviewerDiscordUserId: string | null,
+): UserError =>
+  new UserError(
+    `This request was already ${status === "APPROVED" ? "approved" : "denied"}${reviewerDiscordUserId === null ? "" : ` by <@${reviewerDiscordUserId}>`}.`,
+    "Nothing more to do.",
+  );
+
+export const requestNotFound = (requestId: number): UserError =>
+  new UserError(
+    `I could not find name change request #${requestId}.`,
+    "Nothing was changed. Nothing more to do.",
+  );
 
 export const TOO_LONG_TO_REQUEST =
   "Requested name is too long once any division prefix is added. Please submit a shorter name that fits Discord nickname limits.";
@@ -167,7 +186,7 @@ export async function createNameRequest(
         ),
       )
       .limit(1);
-    if (other !== undefined) throw new UserError(STILL_OPENING);
+    if (other !== undefined) throw stillOpening();
     const unfinished: NameRequest = {
       ...pending,
       requesterDiscordUserId: input.member.userId,
@@ -213,11 +232,15 @@ async function lockPending(tx: Tx, requestId: number) {
     .where(eq(nameChangeRequest.id, requestId))
     .for("update", { of: nameChangeRequest });
   const [first] = rows;
-  if (first === undefined) {
-    throw new UserError(`Name change request #${requestId} was not found.`);
+  if (first === undefined) throw requestNotFound(requestId);
+  if (first.status !== "PENDING") {
+    const reviewed = await findNameRequest(tx, requestId);
+    throw alreadyReviewed(
+      first.status,
+      reviewed?.reviewerDiscordUserId ?? null,
+    );
   }
-  if (first.status !== "PENDING") throw new UserError(ALREADY_REVIEWED);
-  if (first.reviewThreadId === null) throw new UserError(THREAD_NOT_READY);
+  if (first.reviewThreadId === null) throw threadNotReady();
   const request: Row = {
     ...toRequest({ ...first, reviewerDiscordUserId: null }),
     requesterUserId: first.requesterUserId,

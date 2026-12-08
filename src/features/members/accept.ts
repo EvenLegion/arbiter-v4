@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
+import { nicknameRemedy } from "../nicknames/view.ts";
 import { defineAction } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { NICKNAME_MAX_LENGTH, NicknameTooLong } from "../nicknames/policy.ts";
@@ -27,12 +28,22 @@ export const acceptMember = defineAction({
     const roleId = initiate?.discordRoleId ?? null;
     if (roleId === null) {
       throw new UserError(
-        "The Initiate division has no Discord role configured.",
+        "The Initiate division has no Discord role in my setup, so I cannot accept anyone. Nothing was changed.",
+        "Tell the bot's owner.",
       );
     }
     const member = await ctx.discord.fetchMember(userId);
-    if (member === null || member.isBot) {
-      throw new UserError(`<@${userId}> is not a member of the server.`);
+    if (member?.isBot === true) {
+      throw new UserError(
+        `<@${userId}> is a bot, so it cannot be accepted. Nothing was changed.`,
+        "Pick a human member.",
+      );
+    }
+    if (member === null) {
+      throw new UserError(
+        `<@${userId}> is not in this server, so I cannot accept them. Nothing was changed.`,
+        "Check you picked the right member.",
+      );
     }
     const nickname = acceptedNickname(name, divisions, member.roleIds);
     await ctx.commit(
@@ -41,7 +52,8 @@ export const acceptMember = defineAction({
         const saved = await saveBaseNickname(tx, member, name);
         if (saved.merged) {
           throw new UserError(
-            `<@${userId}> is a replaced account. Accept the account that replaced it instead.`,
+            `<@${userId}> is a replaced account, so it was not accepted.`,
+            "Accept the account that replaced it instead.",
           );
         }
       },
@@ -70,7 +82,11 @@ export const acceptMember = defineAction({
           throw new DiscordError("invalid", error.message, { cause: error });
         }
       },
-      { label: "Discord nickname", required: false },
+      {
+        label: "Discord nickname",
+        required: false,
+        remedy: nicknameRemedy(userId, true),
+      },
     );
     return `Accepted <@${userId}> into the org as **${nickname}**.`;
   },

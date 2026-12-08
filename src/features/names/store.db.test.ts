@@ -9,14 +9,14 @@ import {
 } from "../../db/testing/test-database.ts";
 import { buildMember } from "../../testing/fixtures.ts";
 import {
-  ALREADY_REVIEWED,
+  alreadyReviewed,
   alreadyPending,
   createNameRequest,
   linkReviewThread,
   pendingReviewThread,
   reviewNameRequest,
-  STILL_OPENING,
-  THREAD_NOT_READY,
+  stillOpening,
+  threadNotReady,
   unlinkReviewThread,
 } from "./store.ts";
 
@@ -56,9 +56,7 @@ test("approval waits for the thread, sets status, reviewer and base nickname tog
       }),
     );
 
-  await expect(review("approve")).rejects.toThrow(
-    new UserError(THREAD_NOT_READY),
-  );
+  await expect(review("approve")).rejects.toThrow(threadNotReady());
   await db.transaction((tx) =>
     linkReviewThread(tx, created.id, "300000000000000002"),
   );
@@ -84,7 +82,9 @@ test("approval waits for the thread, sets status, reviewer and base nickname tog
     .where(eq(user.discordUserId, requester.userId));
   expect(stored?.base).toBe("New");
 
-  await expect(review("deny")).rejects.toThrow(new UserError(ALREADY_REVIEWED));
+  await expect(review("deny")).rejects.toThrow(
+    alreadyReviewed("APPROVED", reviewer.userId),
+  );
   const [after] = await db
     .select({ status: nameChangeRequest.status })
     .from(nameChangeRequest)
@@ -108,7 +108,7 @@ test("a second pending request is refused, and only one action finishes an unfin
   );
   if (opening === undefined) throw new Error("No action recorded");
   await expect(request(requester, opening.id + 1)).rejects.toThrow(
-    new UserError(STILL_OPENING),
+    stillOpening(),
   );
   const [current] = await db
     .select({ id: user.id })
@@ -124,7 +124,7 @@ test("a second pending request is refused, and only one action finishes an unfin
     mergedAt: now,
   });
   await expect(request(replaced, opening.id + 1)).rejects.toThrow(
-    new UserError(STILL_OPENING),
+    stillOpening(),
   );
   const unfinished = await request(requester, opening.id);
   expect(unfinished).toEqual({ request: first.request, resumed: true });
