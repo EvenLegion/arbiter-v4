@@ -11,6 +11,7 @@ import { DEV_GUILD_ROLE_IDS } from "../db/seed/dev-guild.ts";
 import { seedReference } from "../db/seed/reference.ts";
 import { createDb } from "../src/db/client.ts";
 import { migrate } from "../src/db/migrate.ts";
+import { createLog } from "../src/log.ts";
 
 const ENV_FILE = new URL("../.env", import.meta.url);
 const PLACEHOLDER = "arbiter_dev";
@@ -73,7 +74,7 @@ console.log(
     : `Applied ${result.applied.join(", ")} to ${name}`,
 );
 
-const db = createDb(url.toString(), { max: 1 });
+const db = createDb(url.toString(), { max: 1, log: createLog("silent") });
 try {
   const reference = await seedReference(db, DEV_GUILD_ROLE_IDS);
   const seeded = await seedDev(db, reference, { large });

@@ -43,6 +43,7 @@ export function buildMember(overrides: Partial<Member> = {}): Member {
     nickname: null,
     roleIds: [],
     isBot: false,
+    avatarUrl: "",
     ...overrides,
   };
 }

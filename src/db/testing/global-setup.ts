@@ -13,6 +13,7 @@ import {
   sweep,
   withAdmin,
 } from "./server.ts";
+import { createLog } from "../../log.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -58,7 +59,7 @@ async function buildTemplate(hash: string, now: Date): Promise<string> {
   const template = testDatabaseName("template", now, `${hash}_${randomTag()}`);
   await createDatabase(build);
   await migrate(databaseUrl(build));
-  const db = createDb(databaseUrl(build), { max: 1 });
+  const db = createDb(databaseUrl(build), { max: 1, log: createLog("silent") });
   try {
     await seedReference(db, TEST_ROLE_IDS);
   } finally {
