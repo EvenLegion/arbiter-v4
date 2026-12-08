@@ -134,13 +134,14 @@ export const replaceMember = defineAction({
     }
     const text = replacedText(pair, result, read.copy);
     const token = ctx.action.replyToken;
-    if (token !== null) {
-      await ctx.step(
-        "preview",
-        () => ctx.discord.editReply(token, { content: text, components: [] }),
-        { label: "Preview updated", required: false },
-      );
-    }
+    await ctx.step(
+      "preview",
+      () => {
+        if (token === null) throw new DiscordError("token_expired");
+        return ctx.discord.editReply(token, { content: text, components: [] });
+      },
+      { label: "Result shown on the preview", required: false },
+    );
     return text;
   },
 });
