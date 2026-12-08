@@ -36,10 +36,7 @@ export function threadName(request: Pick<NameRequest, "id" | "requestedName">) {
   );
 }
 
-function embed(
-  request: NameRequest,
-  options: { readonly reviewerDiscordUserId?: string; readonly at: Date },
-): APIEmbed {
+function embed(request: NameRequest, at: Date): APIEmbed {
   const fields: APIEmbedField[] = [
     {
       name: "Requester",
@@ -59,10 +56,10 @@ function embed(
     { name: "Reason", value: trimmed(request.reason, 1_000), inline: false },
     { name: "Status", value: STATUS_LABELS[request.status], inline: true },
   ];
-  if (options.reviewerDiscordUserId !== undefined) {
+  if (request.reviewerDiscordUserId !== null) {
     fields.push({
       name: "Reviewed By",
-      value: `<@${options.reviewerDiscordUserId}>`,
+      value: `<@${request.reviewerDiscordUserId}>`,
       inline: true,
     });
   }
@@ -77,7 +74,7 @@ function embed(
     color,
     fields,
     footer: { text: `Request ID: ${request.id}` },
-    timestamp: options.at.toISOString(),
+    timestamp: at.toISOString(),
   };
 }
 
@@ -109,16 +106,12 @@ function buttons(requestId: number, disabled: boolean) {
 
 export function reviewMessage(
   request: NameRequest,
-  options: {
-    readonly pingRoleIds: readonly string[];
-    readonly reviewerDiscordUserId?: string;
-    readonly at: Date;
-  },
+  options: { readonly pingRoleIds: readonly string[]; readonly at: Date },
 ): Message {
   const ping = options.pingRoleIds.map((id) => `<@&${id}>`).join(" ");
   return {
     ...(ping === "" ? {} : { content: ping }),
-    embeds: [embed(request, options)],
+    embeds: [embed(request, options.at)],
     components: [buttons(request.id, request.status !== "PENDING")],
     allowed_mentions: { roles: [...options.pingRoleIds] },
   };

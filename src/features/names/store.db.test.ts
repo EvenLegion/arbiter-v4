@@ -15,6 +15,7 @@ import {
   linkReviewThread,
   reviewNameRequest,
   STILL_OPENING,
+  THREAD_NOT_READY,
 } from "./store.ts";
 
 let database: TestDatabase;
@@ -38,7 +39,7 @@ const request = (member = buildMember({ nickname: "Old" }), actionId = 0) =>
     }),
   );
 
-test("approval sets status, reviewer and base nickname together; a second review is refused", async () => {
+test("approval waits for the thread, sets status, reviewer and base nickname together; a second review is refused", async () => {
   const { db } = database;
   const requester = buildMember({ nickname: "Old" });
   const reviewer = buildMember();
@@ -53,6 +54,12 @@ test("approval sets status, reviewer and base nickname together; a second review
       }),
     );
 
+  await expect(review("approve")).rejects.toThrow(
+    new UserError(THREAD_NOT_READY),
+  );
+  await db.transaction((tx) =>
+    linkReviewThread(tx, created.id, "300000000000000002"),
+  );
   const reviewed = await review("approve");
   expect(reviewed).toMatchObject({ status: "APPROVED", requestedName: "New" });
   const [row] = await db

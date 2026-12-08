@@ -25,10 +25,14 @@ export interface NameRequest {
   readonly reason: string;
   readonly status: NameRequestStatus;
   readonly reviewThreadId: string | null;
+  readonly reviewerDiscordUserId: string | null;
 }
 
 export const STILL_OPENING =
   "Your name change request is still being set up. Try again in a minute.";
+
+export const THREAD_NOT_READY =
+  "This request's review thread is still being set up. Try again in a minute.";
 
 export const ALREADY_REVIEWED = "This request has already been reviewed.";
 
@@ -45,6 +49,7 @@ export const alreadyPending = (threadId: string) =>
   `You already have a pending name change request: <#${threadId}>. Wait for staff to review it.`;
 
 const requester = aliasedTable(user, "requester");
+const reviewerUser = aliasedTable(user, "reviewer");
 
 const requestColumns = {
   id: nameChangeRequest.id,
@@ -140,6 +145,7 @@ export async function createNameRequest(
       ...pending,
       requesterDiscordUserId: input.member.userId,
       status: "PENDING",
+      reviewerDiscordUserId: null,
     };
     return { request: unfinished, resumed: true };
   }
@@ -165,6 +171,7 @@ export async function createNameRequest(
     reason: input.reason,
     status: "PENDING",
     reviewThreadId: null,
+    reviewerDiscordUserId: null,
   };
   return { request, resumed: false };
 }
@@ -183,8 +190,9 @@ async function lockPending(tx: Tx, requestId: number) {
     throw new UserError(`Name change request #${requestId} was not found.`);
   }
   if (first.status !== "PENDING") throw new UserError(ALREADY_REVIEWED);
+  if (first.reviewThreadId === null) throw new UserError(THREAD_NOT_READY);
   const request: Row = {
-    ...toRequest(first),
+    ...toRequest({ ...first, reviewerDiscordUserId: null }),
     requesterUserId: first.requesterUserId,
   };
   return { request, divisions: divisionsOf(rows) };
@@ -200,6 +208,7 @@ const toRequest = (row: Row): NameRequest => ({
   reason: row.reason,
   status: row.status,
   reviewThreadId: row.reviewThreadId,
+  reviewerDiscordUserId: row.reviewerDiscordUserId,
 });
 
 export type Decision = "approve" | "deny";
@@ -241,7 +250,11 @@ export async function reviewNameRequest(
       .set({ discordNickname: request.requestedName, updatedAt: input.now })
       .where(eq(user.id, request.requesterUserId));
   }
-  return { ...toRequest(request), status };
+  return {
+    ...toRequest(request),
+    status,
+    reviewerDiscordUserId: reviewer.discordUserId,
+  };
 }
 
 export async function editNameRequest(
@@ -282,9 +295,16 @@ export async function findNameRequest(
   requestId: number,
 ): Promise<NameRequest | undefined> {
   const [row] = await db
-    .select(requestColumns)
+    .select({
+      ...requestColumns,
+      reviewerDiscordUserId: reviewerUser.discordUserId,
+    })
     .from(nameChangeRequest)
     .innerJoin(requester, eq(requester.id, nameChangeRequest.requesterUserId))
+    .leftJoin(
+      reviewerUser,
+      eq(reviewerUser.id, nameChangeRequest.reviewerUserId),
+    )
     .where(eq(nameChangeRequest.id, requestId));
   return row === undefined ? undefined : toRequest(row);
 }

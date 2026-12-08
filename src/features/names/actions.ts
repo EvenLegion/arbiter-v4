@@ -7,6 +7,7 @@ import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
 import {
   createNameRequest,
   editNameRequest,
+  findNameRequest,
   linkReviewThread,
   reviewNameRequest,
   type NameRequest,
@@ -30,6 +31,7 @@ const nameRequest = z.object({
   reason: z.string(),
   status: z.enum(["PENDING", "APPROVED", "DENIED"]),
   reviewThreadId: z.string().nullable(),
+  reviewerDiscordUserId: z.string().nullable(),
 });
 
 const requestId = z.coerce.number().int().positive();
@@ -80,6 +82,40 @@ async function openReviewThread(
     await ctx.discord.sendMessage(found.threadId, message, { nonce });
   }
   return found.threadId;
+}
+
+const REFRESH_PASSES = 3;
+
+async function refreshReviewMessage(
+  ctx: ActionContext,
+  target: {
+    readonly requestId: number;
+    readonly threadId: string;
+    readonly messageId: string;
+  },
+): Promise<void> {
+  let shown: string | undefined;
+  for (let pass = 0; pass < REFRESH_PASSES; pass += 1) {
+    const latest = await findNameRequest(ctx.db, target.requestId);
+    if (latest === undefined) {
+      throw new Error(`Name change request ${target.requestId} vanished`);
+    }
+    const version = JSON.stringify(latest);
+    if (version === shown) return;
+    const message = reviewMessage(latest, {
+      pingRoleIds: pingRoleIds(ctx),
+      at: ctx.clock.now(),
+    });
+    await ctx.discord.editMessage(target.threadId, target.messageId, message);
+    shown = version;
+  }
+}
+
+function linkedThread(request: NameRequest): string {
+  if (request.reviewThreadId === null) {
+    throw new Error(`Name change request ${request.id} has no review thread`);
+  }
+  return request.reviewThreadId;
 }
 
 export const requestName = defineAction({
@@ -157,33 +193,26 @@ export const reviewName = defineAction({
         { label: "Discord nickname", required: false },
       );
     }
-    const threadId = request.reviewThreadId;
-    if (threadId !== null) {
-      const message = reviewMessage(request, {
-        pingRoleIds: pingRoleIds(ctx),
-        reviewerDiscordUserId: reviewer.userId,
-        at: ctx.clock.now(),
-      });
-      await ctx.step(
-        "embed",
-        () => ctx.discord.editMessage(threadId, messageId, message),
-        { label: "Review message", required: false },
-      );
-      await ctx.step(
-        "notify",
-        () =>
-          ctx.discord.sendMessage(
-            threadId,
-            reviewedNotice(request, reviewer.userId),
-            { nonce: `${ctx.action.id}:notify` },
-          ),
-        { label: "Requester notified", mode: "once", required: false },
-      );
-      await ctx.step("archive", () => ctx.discord.archiveThread(threadId), {
-        label: "Thread archived",
-        required: false,
-      });
-    }
+    const threadId = linkedThread(request);
+    await ctx.step(
+      "embed",
+      () => refreshReviewMessage(ctx, { requestId: id, threadId, messageId }),
+      { label: "Review message", required: false },
+    );
+    await ctx.step(
+      "notify",
+      () =>
+        ctx.discord.sendMessage(
+          threadId,
+          reviewedNotice(request, reviewer.userId),
+          { nonce: `${ctx.action.id}:notify` },
+        ),
+      { label: "Requester notified", mode: "once", required: false },
+    );
+    await ctx.step("archive", () => ctx.discord.archiveThread(threadId), {
+      label: "Thread archived",
+      required: false,
+    });
     return approve
       ? `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`
       : `Denied the request from <@${requesterId}>.`;
@@ -213,32 +242,26 @@ export const editName = defineAction({
       },
     );
     const { request, previousName } = edited;
-    const threadId = request.reviewThreadId;
-    if (threadId !== null) {
-      const message = reviewMessage(request, {
-        pingRoleIds: pingRoleIds(ctx),
-        at: ctx.clock.now(),
-      });
-      await ctx.step(
-        "embed",
-        () => ctx.discord.editMessage(threadId, messageId, message),
-        { label: "Review message", required: false },
-      );
-      await ctx.step(
-        "announce",
-        () =>
-          ctx.discord.sendMessage(
-            threadId,
-            editedNotice({
-              editorDiscordUserId: editorId,
-              previousName,
-              requestedName: request.requestedName,
-            }),
-            { nonce: `${ctx.action.id}:announce` },
-          ),
-        { label: "Edit announced", mode: "once", required: false },
-      );
-    }
+    const threadId = linkedThread(request);
+    await ctx.step(
+      "embed",
+      () => refreshReviewMessage(ctx, { requestId: id, threadId, messageId }),
+      { label: "Review message", required: false },
+    );
+    await ctx.step(
+      "announce",
+      () =>
+        ctx.discord.sendMessage(
+          threadId,
+          editedNotice({
+            editorDiscordUserId: editorId,
+            previousName,
+            requestedName: request.requestedName,
+          }),
+          { nonce: `${ctx.action.id}:announce` },
+        ),
+      { label: "Edit announced", mode: "once", required: false },
+    );
     return `Requested name updated from **${previousName}** to **${request.requestedName}**.`;
   },
 });
