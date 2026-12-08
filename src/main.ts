@@ -68,6 +68,7 @@ const stopIngress =
   }) ?? (() => undefined);
 
 bot.app.actions.start();
+await bot.readyReviews();
 let pruneTimer: NodeJS.Timeout | undefined;
 const schedulePrune = (delayMs: number) => {
   pruneTimer = setTimeout(prune, delayMs);

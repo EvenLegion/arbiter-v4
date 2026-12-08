@@ -10,6 +10,7 @@ import {
 import { merits } from "../rank/view.ts";
 import { eventCancel, eventSetup, eventStart } from "./actions.ts";
 import { eventAddChannel } from "./add-channel.ts";
+import { eventEnd } from "./end.ts";
 import { liveEventChoices, reservedChannels } from "./channel-store.ts";
 import { eventPing } from "./ping.ts";
 import { channelChoices, EXPECTED_DURATIONS } from "./policy.ts";
@@ -146,12 +147,20 @@ const ping = button({
   action: eventPing,
 });
 
+const end = button({
+  id: "events:end",
+  requires: "eventOperator",
+  kind: "action",
+  action: eventEnd,
+});
+
 export const eventRoutes: readonly Route[] = [
   eventGroup,
   setup,
   cancel,
   start,
   ping,
+  end,
   addChannel,
   addChannelEvent,
   addChannelChannel,
@@ -162,5 +171,6 @@ export const eventActions = [
   eventCancel,
   eventStart,
   eventPing,
+  eventEnd,
   eventAddChannel,
 ];

@@ -11,6 +11,7 @@ import {
   pendingMessageId,
   pendingMessageOwner,
   stillRunning,
+  type PostedKind,
   type SummaryKind,
 } from "./policy.ts";
 import { loadEvent, type EventView, type MessageRef } from "./store.ts";
@@ -20,15 +21,23 @@ type Context = Pick<ActionContext, "db" | "discord" | "action">;
 
 const ROUNDS = 3;
 
-const NONCE: Readonly<Record<SummaryKind, string>> = {
+const NONCE: Readonly<Record<PostedKind, string>> = {
   TRACKING_SUMMARY: "st",
   TRACKING_SUMMARY_PARENT_VC: "sv",
+  REVIEW: "rv",
 };
 
-interface Target {
+export interface Target {
   readonly eventId: number;
-  readonly kind: SummaryKind;
+  readonly kind: PostedKind;
   readonly channelId: string;
+  readonly footer: string;
+}
+
+export interface Placement {
+  readonly target: Target;
+  readonly stored: MessageRef | undefined;
+  readonly message: Message;
 }
 
 function summaryTargets(
@@ -45,11 +54,11 @@ function summaryTargets(
     channelId === undefined ||
     (only !== undefined && !only.includes(kind))
       ? []
-      : [{ eventId: view.id, kind, channelId }],
+      : [{ eventId: view.id, kind, channelId, footer: summaryFooter(view.id) }],
   );
 }
 
-async function load(ctx: Context, eventId: number): Promise<EventView> {
+export async function load(ctx: Context, eventId: number): Promise<EventView> {
   const view = await loadEvent(ctx.db, eventId);
   if (view === undefined) throw new Error(`Event ${eventId} does not exist`);
   return view;
@@ -71,7 +80,7 @@ async function edited(
   }
 }
 
-async function syncSummary(
+async function syncMessage(
   ctx: Context,
   target: Target,
   stored: MessageRef | undefined,
@@ -91,10 +100,9 @@ async function syncSummary(
       return false;
     }
   }
-  const footer = summaryFooter(target.eventId);
   const found = fresh
     ? null
-    : await ctx.discord.findMessage(target.channelId, footer);
+    : await ctx.discord.findMessage(target.channelId, target.footer);
   if (found !== null) {
     await saveMessageId(ctx.db, target, claim, found.messageId);
     await ctx.discord.editMessage(target.channelId, found.messageId, message);
@@ -108,7 +116,35 @@ async function syncSummary(
   return true;
 }
 
-export async function syncEventMessages(
+export async function settleMessages<V>(
+  ctx: Context,
+  eventId: number,
+  read: () => Promise<V>,
+  place: (view: V) => readonly Placement[],
+  first?: V,
+): Promise<V> {
+  let view = first ?? (await read());
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const placed = place(view);
+    for (const { target, stored, message } of placed) {
+      if (!(await syncMessage(ctx, target, stored, message))) {
+        throw new RetryLater(
+          `Event ${eventId}'s ${target.kind} is being posted by another action`,
+        );
+      }
+    }
+    const after = await read();
+    const shown = (list: readonly Placement[]) =>
+      JSON.stringify(list.map((p) => [p.target, p.message]));
+    if (shown(place(after)) === shown(placed)) return after;
+    view = after;
+  }
+  throw new Error(
+    `Event ${eventId} kept changing while its messages were synced`,
+  );
+}
+
+export function syncEventMessages(
   ctx: Context,
   eventId: number,
   options: {
@@ -116,25 +152,17 @@ export async function syncEventMessages(
     readonly view?: EventView | undefined;
   } = {},
 ): Promise<EventView> {
-  let view = options.view ?? (await load(ctx, eventId));
-  for (let round = 0; round < ROUNDS; round += 1) {
-    const message = summaryView(view);
-    for (const target of summaryTargets(view, options.only)) {
-      const stored = view.messages.find((m) => m.kind === target.kind);
-      if (!(await syncSummary(ctx, target, stored, message))) {
-        throw new RetryLater(
-          `Event ${eventId}'s ${target.kind} is being posted by another action`,
-        );
-      }
-    }
-    const after = await load(ctx, eventId);
-    if (JSON.stringify(summaryView(after)) === JSON.stringify(message)) {
-      return after;
-    }
-    view = after;
-  }
-  throw new Error(
-    `Event ${eventId} kept changing while its summary was synced`,
+  return settleMessages(
+    ctx,
+    eventId,
+    () => load(ctx, eventId),
+    (view) =>
+      summaryTargets(view, options.only).map((target) => ({
+        target,
+        stored: view.messages.find((m) => m.kind === target.kind),
+        message: summaryView(view),
+      })),
+    options.view,
   );
 }
 
@@ -143,19 +171,18 @@ export async function postTimeline(
   eventId: number,
   message: Message,
   known?: EventView,
+  tag: "tl" | "fb" = "tl",
 ): Promise<void> {
   const view = known ?? (await load(ctx, eventId));
+  const thread = tag === "tl" ? view.threadId : null;
   const tracked = view.channels
     .filter((c) => c.kind === "PARENT_VC" || c.kind === "CHILD_VC")
     .map((c) => c.channelId);
   const channels = [
-    ...new Set([
-      ...(view.threadId === null ? [] : [view.threadId]),
-      ...tracked,
-    ]),
+    ...new Set([...(thread === null ? [] : [thread]), ...tracked]),
   ];
   for (const [index, channelId] of channels.entries()) {
-    const nonce = `${ctx.action.id}:tl${index}`;
+    const nonce = `${ctx.action.id}:${tag}${index}`;
     await ctx.discord.sendMessage(channelId, message, { nonce });
   }
 }

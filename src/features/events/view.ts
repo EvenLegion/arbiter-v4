@@ -4,10 +4,11 @@ import {
   type APIButtonComponent,
 } from "discord-api-types/v10";
 import { QUIET } from "../../actions/report.ts";
+import type { Config } from "../../config.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR, row } from "../rank/view.ts";
-import { pendingActionId, type EventState } from "./policy.ts";
+import { feedbackUrl, pendingActionId, type EventState } from "./policy.ts";
 import type { EventView, Holder } from "./store.ts";
 
 const STATE_LABELS: Readonly<Record<EventState, string>> = {
@@ -105,14 +106,43 @@ export const threadStarter = (
 
 export const setupLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** created by <@${actorId}>.`,
+  ...QUIET,
 });
 
 export const startLine = (eventName: string, actorId: string): Message => ({
   content: `Event **${eventName}** started by <@${actorId}>.`,
+  ...QUIET,
 });
+
+export const endLine = (eventName: string, actorId: string): Message => ({
+  content: `Event **${eventName}** was ended by <@${actorId}> and moved to review.`,
+  ...QUIET,
+});
+
+export const ENDED_CHANNEL_NAME = "Post Event Hangout";
+
+export function feedbackMessage(
+  events: Config["events"],
+  eventName: string,
+): Message | null {
+  if (events.feedbackFormUrl === undefined) return null;
+  const url = feedbackUrl(events.feedbackFormUrl, eventName);
+  const salute =
+    events.saluteEmojiId === undefined
+      ? ""
+      : ` <:LgnSalute:${events.saluteEmojiId}>`;
+  return {
+    content: [
+      `Thank you for attending the event${salute}`,
+      `Please fill out [this form](${url}) to provide feedback on the event`,
+    ].join("\n"),
+    ...QUIET,
+  };
+}
 
 export const cancelLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** was cancelled by <@${actorId}>.`,
+  ...QUIET,
 });
 
 export function reservedMessage(channelId: string, holder: Holder): string {
@@ -129,8 +159,8 @@ export const setupDone = (eventName: string, threadId: string) =>
 export const threadFailed = (channelId: string) =>
   `I could not set up the event thread, so I cancelled the draft. <#${channelId}> is free again.`;
 
-export const noLongerDraft = (state: EventState) =>
-  `This event is no longer in Draft state (current state: ${stateLabel(state)}).`;
+export const noLongerIn = (expected: EventState, state: EventState) =>
+  `This event is no longer in ${stateLabel(expected)} state (current state: ${stateLabel(state)}).`;
 
 const mainChannel = (parentId: string | null) =>
   parentId === null ? "unknown Main channel" : `<#${parentId}>`;
@@ -142,6 +172,7 @@ export const childNotice = (
   eventName: string,
 ): Message => ({
   content: `<@${actorId}> added <#${channelId}> as a sub channel under Main channel ${mainChannel(parentId)} for **${eventName}**.`,
+  ...QUIET,
 });
 
 export const childAdded = (
