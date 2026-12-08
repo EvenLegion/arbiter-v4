@@ -3,6 +3,7 @@ import {
   ComponentType,
   type APIActionRowComponent,
   type APIButtonComponent,
+  type APIEmbedField,
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
@@ -16,7 +17,7 @@ import {
   type Tier,
 } from "./policy.ts";
 
-const COLOR = 0x2563eb;
+export const COLOR = 0x2563eb;
 
 const BAR_WIDTH = 12;
 
@@ -45,19 +46,16 @@ export function badgeName(tier: Tier, emojis: BadgeEmojis): string {
 export const merits = (count: number) =>
   `${count} merit${count === 1 ? "" : "s"}`;
 
-function row(
+export function row(
   ...buttons: APIButtonComponent[]
 ): APIActionRowComponent<APIButtonComponent> {
   return { type: ComponentType.ActionRow, components: buttons };
 }
 
-export function rankView(options: {
-  readonly name: string;
-  readonly total: number;
-  readonly progress: Progress;
-  readonly emojis: BadgeEmojis;
-}): Message {
-  const { name, total, progress, emojis } = options;
+export function badgeFields(
+  progress: Progress,
+  emojis: BadgeEmojis,
+): APIEmbedField[] {
   const current = badgeEmoji(progress.current, emojis);
   const badge =
     progress.current === null
@@ -73,6 +71,19 @@ export function rankView(options: {
             .join(" "),
           `${merits(progress.remaining)} to ${progress.next.label}`,
         ].join("\n");
+  return [
+    { name: "Current Badge", value: badge, inline: true },
+    { name: "Badge Progress", value: toNext, inline: false },
+  ];
+}
+
+export function rankView(options: {
+  readonly name: string;
+  readonly total: number;
+  readonly progress: Progress;
+  readonly emojis: BadgeEmojis;
+}): Message {
+  const { name, total, progress, emojis } = options;
   return {
     embeds: [
       {
@@ -80,8 +91,7 @@ export function rankView(options: {
         color: COLOR,
         fields: [
           { name: "Total Merits", value: String(total), inline: true },
-          { name: "Current Badge", value: badge, inline: true },
-          { name: "Badge Progress", value: toNext, inline: false },
+          ...badgeFields(progress, emojis),
         ],
       },
     ],

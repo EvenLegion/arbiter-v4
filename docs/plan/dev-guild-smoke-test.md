@@ -26,7 +26,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/rank` as a member with no awards: unranked, progress to Ferrum I, visible only to the caller.
 - [ ] `/rank` as a member with awards: badge emoji renders, total and progress are right.
 - [ ] **Browse ranks** from `/rank`: the ladder replaces the message, Prev and Next turn the four pages, and the counts on all four pages plus Unranked add up to the server's human member count shown in the footer.
-- [ ] `/merits`: own history, five per page, paging works. `/merits member:` as a non-staff member is refused.
+- [ ] `/merits`: own history, five per page, newest first, demerits shown as negative points; Prev and Next turn the pages; only the caller sees it.
+- [ ] `/merits member:` as staff shows that member's history, paging included. As a non-staff member it is refused.
 - [ ] `/staff merits give` to a member: the reply appears within 3 s, then becomes "+N to @member (total T)". The member receives the DM. The badge role changes when a floor is crossed, and the DM mentions the new badge.
 - [ ] `/staff merits give` to the account with DMs off: the award is saved and the report says the DM was not delivered.
 - [ ] `/staff merits give` with a demerit that drops a tier: the badge role is swapped down.
