@@ -22,7 +22,12 @@ import {
   type NewEvent,
 } from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
-import { endEvent, markReviewReady, unreadyReviews } from "./store.ts";
+import {
+  endEvent,
+  markReviewReady,
+  REPAIR_WINDOW_MS,
+  unreadyReviews,
+} from "./store.ts";
 
 const MINUTE = 60_000;
 const host = buildMember();
@@ -266,6 +271,8 @@ test("startup posts the review message of an ended event that has none", async (
   } as const;
   const eventId = await eventWith(stuck, [[600]]);
   expect(await unreadyReviews(database.db, bot.clock.now())).toContain(eventId);
+  const later = new Date(endedAt.getTime() + REPAIR_WINDOW_MS + 1);
+  expect(await unreadyReviews(database.db, later)).not.toContain(eventId);
 
   await bot.readyReviews();
   await bot.app.actions.drain();

@@ -21,10 +21,12 @@ type Context = Pick<ActionContext, "db" | "discord" | "action">;
 
 const ROUNDS = 3;
 
-const permanent = (error: unknown) => classify(error).kind === "permanent";
+const RANK = { bug: 0, transient: 0, user: 0, rate_limited: 1, permanent: 2 };
 
 const worstOf = (failures: readonly unknown[]): unknown =>
-  failures.find((error) => !permanent(error)) ?? failures[0];
+  failures.toSorted(
+    (a, b) => RANK[classify(a).kind] - RANK[classify(b).kind],
+  )[0];
 
 const NONCE: Readonly<Record<PostedKind, string>> = {
   TRACKING_SUMMARY: "st",
