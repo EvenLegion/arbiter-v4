@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Client } from "pg";
+import { DEADLINES } from "./client.ts";
 import { z } from "zod";
 
 export const MIGRATIONS_FOLDER = new URL(
@@ -130,7 +131,10 @@ export async function migrate(
     readMigrations(),
     readV3Checksums(),
   ]);
-  const client = new Client({ connectionString });
+  const client = new Client({
+    connectionString,
+    ...DEADLINES,
+  });
   await client.connect();
   try {
     await client.query("begin");

@@ -55,7 +55,7 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 
 - Ingress never records an action whose acknowledgement failed.
 - An instance answers "This control is no longer active" for an unknown command or custom ID only after waiting 1.5 s, so a newer instance that knows the route can answer first.
-- A worker claims only kinds it knows, and action inputs stay backward compatible ([ADR 0001](0001-durable-actions.md)).
+- A worker claims only kinds it knows, and action inputs stay backward compatible ([ADR 0001](0001-durable-actions.md)). After a rollback, an action of a kind only the newer version knows waits until that version returns; if it was recorded more than a day earlier and has done nothing, it is then dropped as `CANCELLED` (STE-2046).
 - The tracker reloads the list of active events at startup, every 60 s (or every tracking interval, if shorter) for the first 5 minutes, after any event action it runs, and on the 15-minute fallback. The startup window must stay longer than the overlap `deploy.sh` allows; change the two together. `src/startup-window.db.test.ts` reads `deploy.sh` and fails when they drift apart.
 - Migrations are expand-only ([ADR 0005](0005-schema-adoption.md)); CI checks them.
 - Nothing may rely on a single process for correctness ([ADR 0008](0008-postgres-locks.md)).
@@ -77,6 +77,6 @@ These can happen only while two instances run, or because the overlap did not en
 
 ## Consequences
 
-- No leader, no lease heartbeat, no proxy: zero extra statements in steady state.
+- No leader, no proxy. While actions run, each worker renews their leases with one statement every 20 s (D370); idle, there are no extra statements beyond the polls.
 - The rows of the table that Postgres decides (claims, ticks, dedupe keys, the handover on SIGTERM) are database tests with two instances on one database (AV4-82). The row Discord decides, one acknowledgement per interaction, is checked by the smoke test's upgrade drill.
 - During the overlap an interaction may be handled by either version. A release that changes what a route means must keep both meanings valid for those seconds.

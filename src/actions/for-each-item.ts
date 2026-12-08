@@ -38,6 +38,7 @@ export interface ItemRun {
   lastChance(): boolean;
   progress(progress: Progress): Promise<void>;
   lost(): Error;
+  uncertain(): void;
 }
 
 const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
@@ -80,6 +81,9 @@ export function createForEachItem(run: ItemRun): ForEachItem {
     const settle = (end: FanOutEnd) => {
       const record = settled(label, end);
       if (record !== undefined) steps[name] = record;
+      return () => {
+        delete steps[name];
+      };
     };
     const end = await fanOut(
       {

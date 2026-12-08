@@ -110,13 +110,13 @@ describe("outbound queue", () => {
     expect(fake.calls.map((call) => call.args[0])).toEqual(["c", "d", "f"]);
   });
 
-  it("pauses background for 5 minutes on the 31st invalid response in a minute", async () => {
+  it("pauses background for 5 minutes on the 301st invalid response in a minute", async () => {
     const { queue, fake, discord, bulk, logged } = setup();
     queue.invalidResponse();
     await vi.advanceTimersByTimeAsync(60_000);
-    for (let i = 0; i < 30; i += 1) {
+    for (let i = 0; i < 300; i += 1) {
       queue.invalidResponse();
-      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.advanceTimersByTimeAsync(100);
     }
     await bulk.addRole("a", "role", "sync");
     expect(logged).toEqual([]);

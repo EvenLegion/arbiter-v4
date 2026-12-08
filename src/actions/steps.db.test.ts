@@ -385,3 +385,20 @@ test("a report lists its steps in the order they ran after a requeue", async () 
     },
   });
 });
+
+test("a cancel that arrives just before a once step stops it unsent", async () => {
+  const bot = await instance();
+  hooks.beforeEdit = async () => {
+    await database.db
+      .update(action)
+      .set({ cancelRequestedAt: TEST_START })
+      .where(and(eq(action.kind, notify.kind), eq(action.status, "RUNNING")));
+  };
+  const row = await submit(bot, notify.kind, { userId: "1" });
+  await bot.app.actions.drain();
+
+  expect(bot.discord.calls.map((call) => call.method)).not.toContain("sendDm");
+  const ended = await load(row.id);
+  expect(ended.status).toBe("CANCELLED");
+  expect(ended.steps).not.toHaveProperty("dm");
+});

@@ -39,6 +39,16 @@ const withNote = (headline: string, note: string | undefined) =>
 
 export const CANCELLED = "Stopped with `/staff actions cancel`.";
 
+const isEmpty = (steps: unknown) =>
+  typeof steps === "object" &&
+  steps !== null &&
+  Object.keys(steps).length === 0;
+
+export const NOT_STARTED_LIMIT_MS = 24 * 60 * 60_000;
+
+export const NOT_STARTED =
+  "Not started within a day of being recorded, so it was dropped. Nothing was changed. Run it again if it is still needed.";
+
 export const CANCELLED_BEFORE =
   "Stopped with `/staff actions cancel` before it started. Nothing was changed.";
 
@@ -179,16 +189,17 @@ export async function execute(
     });
   }
   const discord = services.discord.as(definition.priority);
+  const stale =
+    clock.now().getTime() - row.createdAt.getTime() > NOT_STARTED_LIMIT_MS &&
+    isEmpty(row.steps);
   if (
-    row.cancelRequestedAt !== null &&
+    (row.cancelRequestedAt !== null || stale) &&
     Object.keys(readSteps(row.steps)).length === 0 &&
     !(await hasItems(services.db, row.id))
   ) {
-    const end = {
-      status: "CANCELLED",
-      headline: CANCELLED_BEFORE,
-      cause: "cancelled",
-    } as const;
+    const headline =
+      row.cancelRequestedAt === null ? NOT_STARTED : CANCELLED_BEFORE;
+    const end = { status: "CANCELLED", headline, cause: "cancelled" } as const;
     const progress = { report: {}, write: undefined };
     return finish(execution, row, end, progress, { attempts, lastError: null });
   }
