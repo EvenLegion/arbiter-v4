@@ -97,6 +97,7 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
           ? { message: thread.message }
           : { type: ChannelType.PublicThread }),
       },
+      ...(thread.reason === undefined ? {} : { reason: thread.reason }),
     });
     if (forum) return { threadId, starterMessageId: threadId };
     if (thread.message === undefined) return { threadId };

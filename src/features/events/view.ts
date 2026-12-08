@@ -102,6 +102,7 @@ export const threadStarter = (
   eventName: string,
 ): Message => ({
   content: `Initializing event thread for **${tierName} | ${eventName}**...`,
+  ...QUIET,
 });
 
 export const setupLine = (eventName: string, actorId: string): Message => ({

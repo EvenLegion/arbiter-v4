@@ -13,6 +13,7 @@ import { eventAddChannel } from "./add-channel.ts";
 import { eventEnd } from "./end.ts";
 import { liveEventChoices, reservedChannels } from "./channel-store.ts";
 import { eventPing } from "./ping.ts";
+import { eventResync } from "./resync.ts";
 import { channelChoices, EXPECTED_DURATIONS } from "./policy.ts";
 import { stateLabel } from "./view.ts";
 
@@ -154,6 +155,26 @@ const end = button({
   action: eventEnd,
 });
 
+const staffEvent = group({ name: "staff event", description: "Event tools" });
+
+const resync = command({
+  name: "staff event resync",
+  description: "Post or update an event's summary and review messages again",
+  options: [
+    {
+      type: ApplicationCommandOptionType.Integer,
+      name: "event",
+      description: "Event session ID, shown in the footer of its messages",
+      required: true,
+      min_value: 1,
+    },
+  ],
+  requires: "staff",
+  kind: "action",
+  action: eventResync,
+  reply: "ephemeral",
+});
+
 export const eventRoutes: readonly Route[] = [
   eventGroup,
   setup,
@@ -164,6 +185,8 @@ export const eventRoutes: readonly Route[] = [
   addChannel,
   addChannelEvent,
   addChannelChannel,
+  staffEvent,
+  resync,
 ];
 
 export const eventActions = [
@@ -173,4 +196,5 @@ export const eventActions = [
   eventPing,
   eventEnd,
   eventAddChannel,
+  eventResync,
 ];

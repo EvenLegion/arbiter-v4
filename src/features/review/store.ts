@@ -3,8 +3,12 @@ import {
   asc,
   eq,
   exists,
+  gte,
   isNotNull,
   isNull,
+  notExists,
+  notLike,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -16,6 +20,7 @@ import {
   eventReviewDecision,
   user,
 } from "../../db/schema/index.ts";
+import { PENDING_MESSAGE, PENDING_THREAD } from "../events/policy.ts";
 import { transitionEvent } from "../events/store.ts";
 import {
   durationSeconds,
@@ -96,12 +101,37 @@ export async function markReviewReady(tx: Tx, eventId: number, now: Date) {
   return true;
 }
 
-export async function unreadyReviews(db: Queryable): Promise<number[]> {
+export const REPAIR_WINDOW_MS = 7 * 24 * 60 * 60_000;
+
+export async function unreadyReviews(
+  db: Queryable,
+  now: Date,
+): Promise<number[]> {
+  const posted = db
+    .select({ id: eventMessage.id })
+    .from(eventMessage)
+    .where(
+      and(
+        eq(eventMessage.eventSessionId, event.id),
+        eq(eventMessage.kind, "REVIEW"),
+        notLike(eventMessage.messageId, `${PENDING_MESSAGE}%`),
+      ),
+    );
   const rows = await db
     .select({ id: event.id })
     .from(event)
     .where(
-      and(eq(event.state, "ENDED_PENDING_REVIEW"), isNull(event.reviewReadyAt)),
+      and(
+        eq(event.state, "ENDED_PENDING_REVIEW"),
+        or(
+          isNull(event.reviewReadyAt),
+          and(
+            gte(event.endedAt, new Date(now.getTime() - REPAIR_WINDOW_MS)),
+            notLike(event.threadId, `${PENDING_THREAD}%`),
+            notExists(posted),
+          ),
+        ),
+      ),
     )
     .orderBy(asc(event.id));
   return rows.map((row) => row.id);
