@@ -24,6 +24,21 @@ Overlap with no leader. It needs no new infrastructure, because the designs in A
 | Attendance ticks             | The tick statement's guard on `trackingLastTickAt` lets one tick per interval through, whichever instance sends it. An active event loses no observed time.                                                          |
 | One bulk run per kind        | `singletonKey` is enforced by the database.                                                                                                                                                                         |
 
+### Where each row is proved
+
+| Work                        | Test                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Interactions                | The upgrade drill on the [smoke checklist](../plan/dev-guild-smoke-test.md), the only check of one acknowledgement per interaction. `src/discord/router.test.ts`: "acknowledges an action route before recording it", "records nothing when the acknowledgement fails". `src/actions/worker.db.test.ts`: "recording the same interaction twice stores one action". |
+| Reads, autocomplete, modals | The upgrade drill. `src/discord/router.test.ts`: "answers an unknown custom ID after 1.5 s".                                                                                                                                                                                                                                                                 |
+| Member joined               | `src/overlap.db.test.ts`: "a member join recorded by both instances stores one action and sends one welcome".                                                                                                                                                                                                                                                 |
+| Member roles changed        | `src/features/divisions/reconcile.db.test.ts`: "a reconcile is one transaction of multi-row statements, and a second changes nothing".                                                                                                                                                                                                                         |
+| Actions in the queue        | `src/actions/worker.db.test.ts`: "two claimers on one database never claim the same action", "an expired lease is reclaimed with attempts + 1, fencing out the earlier run, and an unknown kind is never claimed". `src/actions/items.db.test.ts`: "a crash mid-run resumes without redoing finished items, and pre-marked DMs become WARNED". `src/actions/steps.db.test.ts`: "an interrupted once step becomes unknown, is not repeated, and the report says so". |
+| Attendance ticks            | `src/features/events/tick.db.test.ts`: "a second tick in the same interval credits nothing, whichever instance sends it". `src/overlap.db.test.ts`: "with both instances ticking an active event while one starts and the other stops, every interval is credited once", "an event started by the first instance after the second loaded its list is ticked by the second once the first stops, with no interval lost". |
+| One bulk run per kind       | `src/actions/items.db.test.ts`: "a second launch with the same singletonKey is refused until the first has ended".                                                                                                                                                                                                                                            |
+| The handover on SIGTERM     | `src/actions/worker.db.test.ts`: "stop() returns running actions to QUEUED with no attempt counted". `src/overlap.db.test.ts`: "a bulk action claimed by the first instance is handed back when it stops and finished by the second, each item done once".                                                                                                    |
+
+The tests in `src/overlap.db.test.ts` start two apps with `createTestApp()` on one database, each with its own FakeDiscord and clock, and run the tracker's checks and reloads at the periods its timers use.
+
 ### Upgrade sequence (`deploy/deploy.sh`)
 
 1. Pull the new image.
@@ -49,6 +64,14 @@ Both instances are fully active for a second or two between steps 4 and 5. That 
 
 - A crash is not an upgrade. The supervisor restarts the container; for those seconds interactions fail in Discord, and ticks that fall in the gap are not credited (`trackedSeconds` shows it). Recovery resumes queued and in-flight actions.
 - The first production start of v4 replaces v3 and is done between events (slice 8).
+
+### Accepted during the overlap
+
+These can happen only while two instances run, change no stored data, and are not fixed:
+
+- A requeue's interim reply edit is not fenced (D270). If the other instance picks up the action and ends it before that edit lands, the interim text can replace the report in the reply. The report is still stored and shown by `/staff actions show`.
+- Each instance ranks its claim by the interactive kinds it knows (D230). A kind the release adds or reprioritises is ranked by each version's own rule, and a kind only the new version knows waits for it, so a command may wait behind background work for those seconds. Nothing runs twice or is lost.
+- An event started during the overlap is found by the new instance within its 60 s startup reload. With `EVENT_TRACKING_INTERVAL_SECONDS` of about 32 or less, that can be later than two intervals after the start, and the old instance stopping first then loses an interval (D311). Production uses 60.
 
 ## Consequences
 
