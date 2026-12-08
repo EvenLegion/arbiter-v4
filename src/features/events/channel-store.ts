@@ -35,7 +35,7 @@ export type ChildResult =
   | { readonly kind: "tracked"; readonly name: string }
   | { readonly kind: "parent"; readonly name: string }
   | { readonly kind: "reserved"; readonly holder: Holder }
-  | { readonly kind: "closed" }
+  | { readonly kind: "closed"; readonly state: EventState | undefined }
   | { readonly kind: "unknownActor" };
 
 export async function addChild(tx: Tx, child: NewChild): Promise<ChildResult> {
@@ -56,7 +56,7 @@ export async function addChild(tx: Tx, child: NewChild): Promise<ChildResult> {
     .where(eq(event.id, child.eventId))
     .for("share", { of: event });
   if (target === undefined || !reservesChannel(target.state)) {
-    return { kind: "closed" };
+    return { kind: "closed", state: target?.state };
   }
   const { name } = target;
   if (holder !== null) {

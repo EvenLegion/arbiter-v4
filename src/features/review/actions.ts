@@ -14,6 +14,7 @@ import {
 } from "./store.ts";
 import {
   decisionRefused,
+  REVIEW_REMEDY,
   NOT_IMPORTED,
   notImported,
   reviewFooter,
@@ -98,7 +99,7 @@ export const reviewDecide = defineAction({
         const change = { eventId, targetUserId, decision, page, now };
         first = await setDecision(tx, change);
         if (first === undefined) {
-          throw new UserError(decisionRefused(await reviewState(tx, eventId)));
+          throw decisionRefused(await reviewState(tx, eventId));
         }
       },
       { label: "Decision saved" },
@@ -106,6 +107,7 @@ export const reviewDecide = defineAction({
     await ctx.step("review", () => syncReview(ctx, eventId, page, first), {
       label: "Review message updated",
       required: false,
+      remedy: REVIEW_REMEDY(eventId),
     });
   },
 });

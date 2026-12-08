@@ -29,14 +29,20 @@ import {
 } from "./store.ts";
 import {
   cancelLine,
+  eventNotFound,
   noLongerIn,
+  RENAME_REMEDY,
+  RESERVED_NEXT,
   reservedMessage,
   setupDone,
   setupLine,
   startLine,
   setupFailedKept,
   STILL_SETTING_UP,
+  summaryRemedy,
+  THREAD_REMEDY,
   threadFailed,
+  TIMELINE_REMEDY,
   threadStarter,
 } from "./view.ts";
 
@@ -66,11 +72,18 @@ export function actorOf(ctx: ActionContext): string {
 async function findCaller(ctx: ActionContext, actorId: string) {
   const channelId = await ctx.discord.voiceChannelOf(actorId);
   if (channelId === null) {
-    throw new UserError("You must be in a voice channel to start an event.");
+    throw new UserError(
+      "You are not in a voice channel, so I cannot tell which channel the event is for.",
+      "Join the event's voice channel, then run `/event setup` again.",
+    );
   }
   const member = await ctx.discord.getMember(actorId);
-  if (member === null)
-    throw new UserError("I could not find you in the server.");
+  if (member === null) {
+    throw new UserError(
+      "I could not find you in this server, so I cannot record you as the host.",
+      "Ask another operator to set up the event.",
+    );
+  }
   const { userId, username, globalName, nickname, avatarUrl } = member;
   const host: Host = { userId, username, globalName, nickname, avatarUrl };
   return { channelId, host };
@@ -149,10 +162,15 @@ export const eventSetup = defineAction({
   }),
   async run(ctx, input) {
     const name = input.name.trim();
-    if (name.length === 0) throw new UserError("Event name is required.");
+    if (name.length === 0)
+      throw new UserError(
+        "The event needs a name.",
+        "Run `/event setup` again with a name.",
+      );
     if (!isExpectedDuration(input.expected_duration)) {
       throw new UserError(
-        "Select an expected event duration of 1 hour, 1.5 hours, 2 hours, 2.5 hours, or 3 hours.",
+        "That expected duration is not one of the choices, so nothing was changed.",
+        "Run `/event setup` again and pick 1 hour, 1.5 hours, 2 hours, 2.5 hours, or 3 hours.",
       );
     }
     const actorId = actorOf(ctx);
@@ -173,10 +191,16 @@ export const eventSetup = defineAction({
           host,
         });
         if (saved.kind === "unknownTier") {
-          throw new UserError("Selected event tier is not available.");
+          throw new UserError(
+            "That event tier is no longer available.",
+            "Run `/event setup` again and pick a tier from the list.",
+          );
         }
         if (saved.kind === "reserved") {
-          throw new UserError(reservedMessage(channelId, saved.holder));
+          throw new UserError(
+            reservedMessage(channelId, saved.holder),
+            RESERVED_NEXT,
+          );
         }
         const { eventId, hostUserId, tierName } = saved;
         return { eventId, hostUserId, tierName };
@@ -220,7 +244,11 @@ export const eventSetup = defineAction({
         const only = ["TRACKING_SUMMARY_PARENT_VC"] as const;
         await syncEventMessages(ctx, eventId, { only, view });
       },
-      { label: "Summary posted in the voice channel's chat", required: false },
+      {
+        label: "Summary posted in the voice channel's chat",
+        required: false,
+        remedy: summaryRemedy(eventId),
+      },
     );
     await ctx.step(
       "timeline",
@@ -228,7 +256,12 @@ export const eventSetup = defineAction({
         ctx.discord.sendMessage(threadId, setupLine(name, actorId), {
           nonce: `${ctx.action.id}:tl`,
         }),
-      { label: "Timeline line posted", mode: "once", required: false },
+      {
+        label: "Timeline line posted",
+        mode: "once",
+        required: false,
+        remedy: THREAD_REMEDY,
+      },
     );
     await ctx.step(
       "rename",
@@ -241,7 +274,11 @@ export const eventSetup = defineAction({
           `Event draft created by ${host.username}`,
         );
       },
-      { label: "Voice channel renamed", required: false },
+      {
+        label: "Voice channel renamed",
+        required: false,
+        remedy: RENAME_REMEDY,
+      },
     );
     return setupDone(name, threadId);
   },
@@ -285,11 +322,9 @@ const fromDraft = (change: {
         if (moved !== undefined) return moved.name;
         const state = await eventState(tx, eventId);
         if (state === "DRAFT") throw new UserError(STILL_SETTING_UP);
-        throw new UserError(
-          state === undefined
-            ? "Event session not found."
-            : noLongerIn("DRAFT", state),
-        );
+        throw state === undefined
+          ? eventNotFound()
+          : noLongerIn("DRAFT", state);
       },
       { label: change.label, result: z.string() },
     );
@@ -299,12 +334,21 @@ const fromDraft = (change: {
       async () => {
         view = await syncEventMessages(ctx, eventId);
       },
-      { label: "Summary updated", required: false },
+      {
+        label: "Summary updated",
+        required: false,
+        remedy: summaryRemedy(eventId),
+      },
     );
     await ctx.step(
       "timeline",
       () => postTimeline(ctx, eventId, change.line(name, actorId), view),
-      { label: "Timeline line posted", mode: "once", required: false },
+      {
+        label: "Timeline line posted",
+        mode: "once",
+        required: false,
+        remedy: TIMELINE_REMEDY,
+      },
     );
   },
 });

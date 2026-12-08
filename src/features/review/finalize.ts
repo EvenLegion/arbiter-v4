@@ -13,6 +13,11 @@ import { badgeEarnedText } from "../badges/view.ts";
 import { actorOf, button } from "../events/actions.ts";
 import { load, postTimeline, syncEventMessages } from "../events/messages.ts";
 import type { EventView } from "../events/store.ts";
+import {
+  summaryRemedy,
+  THREAD_REMEDY,
+  TIMELINE_REMEDY,
+} from "../events/view.ts";
 import { ensureUsers } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import { tierFor } from "../rank/policy.ts";
@@ -22,10 +27,11 @@ import { planAwarded, type AwardedMember } from "./policy.ts";
 import { reviewState } from "./store.ts";
 import {
   BADGES_NOT_SENT,
+  FINALIZED_REVIEW_REMEDY,
   finalizedHeadline,
   finalizeRefused,
   hostMeritLine,
-  NO_FINALIZER,
+  noFinalizer,
   NO_HOST_MERIT,
   submittedLine,
 } from "./view.ts";
@@ -58,6 +64,9 @@ const planned = z.object({
   ),
   dms: z.array(plannedMember),
 });
+
+const RANK_SYNC =
+  "Run `/staff rank sync apply:True` to set any badge roles still missing.";
 
 const LEFT = `${discordReason("unknown_member")} Their award stands.`;
 
@@ -95,6 +104,7 @@ async function settleAwarded(
       label: "Member read for badge roles and DMs",
       result: planned,
       required: false,
+      remedy: RANK_SYNC,
     },
   );
   if (plan === undefined) return false;
@@ -118,7 +128,7 @@ async function settleAwarded(
           throw error;
         }
       },
-      { label: "Badge roles", required: false },
+      { label: "Badge roles", required: false, remedy: RANK_SYNC },
     );
     const problems = new Set(summary.problems.map((problem) => problem.key));
     for (const problem of summary.problems) {
@@ -136,6 +146,7 @@ async function settleAwarded(
         {
           label: `Confirm badge roles (batches of ${CONFIRM_BATCH})`,
           required: false,
+          remedy: RANK_SYNC,
         },
       );
     }
@@ -155,7 +166,13 @@ async function settleAwarded(
         { nonce: `${ctx.action.id}:${BigInt(item.key).toString(36)}` },
       );
     },
-    { label: "Promotion DMs", mode: "once", required: false },
+    {
+      label: "Promotion DMs",
+      mode: "once",
+      required: false,
+      remedy:
+        "Tell those members by hand if they need to know. I will not send them again.",
+    },
   );
   return true;
 }
@@ -176,7 +193,7 @@ export const eventFinalize = defineAction({
       async (tx) => {
         const [finalizer] =
           actor === null ? [] : await ensureUsers(tx, [actor]);
-        if (finalizer === undefined) throw new UserError(NO_FINALIZER);
+        if (finalizer === undefined) throw noFinalizer();
         const done = await finalizeReview(tx, {
           eventId,
           withMerits: mode === "with",
@@ -184,9 +201,14 @@ export const eventFinalize = defineAction({
           now: ctx.clock.now(),
         });
         if (done === undefined) {
-          throw new UserError(finalizeRefused(await reviewState(tx, eventId)));
+          throw finalizeRefused(await reviewState(tx, eventId));
         }
-        if (mode === "with" && !done.hosted) throw new UserError(NO_HOST_MERIT);
+        if (mode === "with" && !done.hosted) {
+          throw new UserError(
+            NO_HOST_MERIT,
+            "Ask the bot's owner to add it, then press the button again.",
+          );
+        }
         return done;
       },
       {
@@ -203,7 +225,11 @@ export const eventFinalize = defineAction({
       async () => {
         view = await syncEventMessages(ctx, eventId);
       },
-      { label: "Summary updated", required: false },
+      {
+        label: "Summary updated",
+        required: false,
+        remedy: summaryRemedy(eventId),
+      },
     );
     await ctx.step(
       "timeline",
@@ -214,18 +240,25 @@ export const eventFinalize = defineAction({
           submittedLine(result.name, actorId, mode),
           view,
         ),
-      { label: "Timeline line posted", mode: "once", required: false },
+      {
+        label: "Timeline line posted",
+        mode: "once",
+        required: false,
+        remedy: TIMELINE_REMEDY,
+      },
     );
     if (mode === "with") {
       await ctx.step("host", () => postHostLine(ctx, eventId, view), {
         label: "Host line posted",
         mode: "once",
         required: false,
+        remedy: THREAD_REMEDY,
       });
     }
     await ctx.step("review", () => syncReview(ctx, eventId), {
       label: "Review message updated",
       required: false,
+      remedy: FINALIZED_REVIEW_REMEDY,
     });
     const settled =
       result.awarded.length === 0 || (await settleAwarded(ctx, result.awarded));

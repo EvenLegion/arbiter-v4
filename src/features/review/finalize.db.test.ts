@@ -213,7 +213,9 @@ test("a crash after the commit resumes the same action without writing an award 
   bot.stop();
   expect(await stored(again)).toMatchObject({
     status: "FAILED",
-    report: { headline: "This event review has already been finalized." },
+    report: {
+      headline: expect.stringContaining("already submitted"),
+    },
   });
   expect(await awardsOf(eventId)).toHaveLength(4);
 });
@@ -272,7 +274,7 @@ test("a member read that fails on every attempt ends PARTIAL with the awards sav
       ),
       lines: expect.arrayContaining([
         "Review finalized and merits saved: done.",
-        "Member read for badge roles and DMs: may or may not have been done; it did not complete before I stopped retrying.",
+        "Member read for badge roles and DMs: may or may not have been done; it did not complete before I stopped retrying. Run `/staff rank sync apply:True` to set any badge roles still missing.",
       ]),
     },
   });

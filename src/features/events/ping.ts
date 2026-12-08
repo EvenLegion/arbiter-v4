@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GaveUp, UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import { discordReason } from "../../discord/replies.ts";
+import { discordKindOf, discordReason } from "../../discord/replies.ts";
 import { actorOf, button, eventIdOf } from "./actions.ts";
 import { syncEventMessages } from "./messages.ts";
 import { definiteRefusal } from "./policy.ts";
@@ -15,6 +15,8 @@ import {
   pingNotSent,
   pingRefusal,
   pingUnconfirmed,
+  summaryRemedy,
+  THREAD_REMEDY,
 } from "./view.ts";
 
 const claimed = z.object({
@@ -26,7 +28,11 @@ const claimed = z.object({
 
 const answer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("sent") }),
-  z.object({ kind: z.literal("refused"), reason: z.string() }),
+  z.object({
+    kind: z.literal("refused"),
+    reason: z.string(),
+    discord: z.string().optional(),
+  }),
   z.object({ kind: z.literal("ended"), reason: z.string() }),
 ]);
 
@@ -39,7 +45,10 @@ async function sendPing(
   found: Awaited<ReturnType<typeof pingState>>,
 ): Promise<Answer> {
   if (found?.state !== "ACTIVE") {
-    return { kind: "ended", reason: pingRefusal(found) };
+    return {
+      kind: "ended",
+      reason: pingRefusal(found, ctx.config.channels.eventPing).message,
+    };
   }
   const { pingRoleId } = ctx.config.events;
   const message = pingMessage(pingRoleId, claim.name, claim.parentChannelId);
@@ -51,7 +60,11 @@ async function sendPing(
   } catch (error) {
     const refused = definiteRefusal(error);
     if (refused === null) throw error;
-    return { kind: "refused", reason: discordReason(refused) };
+    return {
+      kind: "refused",
+      reason: discordReason(refused),
+      discord: refused,
+    };
   }
 }
 
@@ -68,7 +81,10 @@ export const eventPing = defineAction({
         const at = ctx.clock.now();
         const row = await claimPing(tx, eventId, at);
         if (row === undefined) {
-          throw new UserError(pingRefusal(await pingState(tx, eventId)));
+          throw pingRefusal(
+            await pingState(tx, eventId),
+            ctx.config.channels.eventPing,
+          );
         }
         return { ...row, at: at.toISOString() };
       },
@@ -80,7 +96,11 @@ export const eventPing = defineAction({
         async () => {
           await syncEventMessages(ctx, eventId);
         },
-        { label: "Summary updated", required: false },
+        {
+          label: "Summary updated",
+          required: false,
+          remedy: summaryRemedy(eventId),
+        },
       );
     const found = await pingState(ctx.db, eventId);
     const sent = await ctx
@@ -114,9 +134,20 @@ export const eventPing = defineAction({
           pingAudit(claim.name, actorId, outcome),
           { nonce: `${ctx.action.id}:audit` },
         ),
-      { label: "Audit line posted", mode: "once", required: false },
+      {
+        label: "Audit line posted",
+        mode: "once",
+        required: false,
+        remedy: THREAD_REMEDY,
+      },
     );
-    if (sent.kind === "refused") throw new UserError(pingNotSent(sent.reason));
+    if (sent.kind === "refused") {
+      throw pingNotSent(
+        sent.discord ?? discordKindOf(sent.reason),
+        sent.reason,
+        ctx.config.channels.eventPing,
+      );
+    }
     return "Event Ping sent successfully.";
   },
 });

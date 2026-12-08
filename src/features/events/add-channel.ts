@@ -10,10 +10,16 @@ import {
   alreadyTracked,
   childAdded,
   childNotice,
+  eventNotFound,
+  nextFor,
+  RESERVED_NEXT,
   reservedMessage,
+  stateLabel,
+  summaryRemedy,
 } from "./view.ts";
 
-const NOT_LIVE = "Selected event must be in draft or active state.";
+const NOTICE_REMEDY =
+  "Check the event thread and the channels. I will not send it again.";
 
 const NOT_IN_SERVER =
   "I could not find you in this server, so I cannot record who added the channel. Ask another operator to add it.";
@@ -27,7 +33,8 @@ async function targetChannel(
     const current = await ctx.discord.voiceChannelOf(actorId);
     if (current === null) {
       throw new UserError(
-        "You must be in a voice channel or choose a `channel`.",
+        "You are not in a voice channel and did not choose a `channel`.",
+        "Join the channel to add, or choose it with `channel`.",
       );
     }
     return current;
@@ -35,7 +42,8 @@ async function targetChannel(
   const channels = await ctx.discord.listVoiceChannels();
   if (!channels.some((channel) => channel.id === chosen)) {
     throw new UserError(
-      "Selected `channel` was not found or is not a voice channel.",
+      "The chosen `channel` was not found or is not a voice channel.",
+      "Pick a voice channel from the list.",
     );
   }
   return chosen;
@@ -92,14 +100,26 @@ export const eventAddChannel = defineAction({
         };
         const result = await addChild(tx, child);
         if (result.kind === "reserved") {
-          throw new UserError(reservedMessage(channelId, result.holder));
+          throw new UserError(
+            reservedMessage(channelId, result.holder),
+            RESERVED_NEXT,
+          );
         }
-        if (result.kind === "closed") throw new UserError(NOT_LIVE);
+        if (result.kind === "closed") {
+          if (result.state === undefined) throw eventNotFound();
+          throw new UserError(
+            `That event is ${stateLabel(result.state)}, so channels cannot be added to it. Nothing was changed.`,
+            nextFor(result.state),
+          );
+        }
         if (result.kind === "unknownActor") {
           throw new UserError(NOT_IN_SERVER);
         }
         if (result.kind === "parent") {
-          throw new UserError(alreadyParent(channelId, result.name));
+          throw new UserError(
+            alreadyParent(channelId, result.name),
+            "Nothing more to do.",
+          );
         }
         return { added: result.kind === "added", name: result.name };
       },
@@ -112,7 +132,11 @@ export const eventAddChannel = defineAction({
         async () => {
           view = await syncEventMessages(ctx, eventId);
         },
-        { label: "Summary updated", required: false },
+        {
+          label: "Summary updated",
+          required: false,
+          remedy: summaryRemedy(eventId),
+        },
       );
       view ??= await loadEvent(ctx.db, eventId);
     }
@@ -133,7 +157,7 @@ export const eventAddChannel = defineAction({
             ctx.discord.sendMessage(target, notice, {
               nonce: `${ctx.action.id}:n${key}`,
             }),
-          { label, mode: "once", required: false },
+          { label, mode: "once", required: false, remedy: NOTICE_REMEDY },
         );
       }
     }
@@ -149,7 +173,11 @@ export const eventAddChannel = defineAction({
             `Event add-channel by ${actor?.username ?? actorId}`,
           );
         },
-        { label: "Sub channel renamed", required: false },
+        {
+          label: "Sub channel renamed",
+          required: false,
+          remedy: "Rename the sub channel by hand.",
+        },
       );
     }
     return added
