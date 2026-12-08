@@ -10,6 +10,12 @@ export const OTHER_GUILD =
 export const DEV_ONLY =
   "`/dev` commands run only in the dev guild. Nothing was changed.";
 
+export const LIST_UNAVAILABLE =
+  "Could not load the list. Try again in a moment.";
+
+export const PICK_FROM_LIST =
+  "Pick a value from the list. Nothing was changed.";
+
 export const NOT_RECORDED = "Not recorded, nothing was changed. Try again.";
 
 const REFUSALS: Record<Requirement, string> = {

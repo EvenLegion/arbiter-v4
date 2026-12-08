@@ -1,5 +1,6 @@
 import type {
   Actor,
+  AutocompleteInteraction,
   ButtonInteraction,
   CommandInteraction,
   OptionValue,
@@ -85,6 +86,24 @@ export function buttonInteraction(
     deferUpdate: respond("deferUpdate"),
     update: respond("update"),
     showModal: respond("showModal"),
+  };
+  return { ix, responses, failNext };
+}
+
+export function autocompleteInteraction(
+  command: string,
+  focused: string,
+  { actor = testActor, options = {} }: Options = {},
+): Recorded<AutocompleteInteraction> {
+  const { responses, failNext, respond, base } = recorder();
+  const ix: AutocompleteInteraction = {
+    ...base,
+    type: "autocomplete",
+    actor,
+    command,
+    options,
+    focused: { name: focused, value: "" },
+    respond: respond("respond"),
   };
   return { ix, responses, failNext };
 }
