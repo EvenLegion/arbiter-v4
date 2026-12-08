@@ -1,7 +1,9 @@
 import type { ActionDefinition } from "../actions/steps.ts";
 import { group, type Route } from "../discord/routes.ts";
 import { divisionRoutes } from "./divisions/routes.ts";
+import { acceptMember } from "./members/accept.ts";
 import { memberActions } from "./members/actions.ts";
+import { memberRoutes } from "./members/routes.ts";
 import { giveMerit } from "./merits/actions.ts";
 import { meritRoutes } from "./merits/routes.ts";
 import { nameActions } from "./names/actions.ts";
@@ -16,10 +18,12 @@ export const routes: readonly Route[] = [
   ...meritRoutes,
   ...divisionRoutes,
   ...nameRoutes,
+  ...memberRoutes,
 ];
 
 export const actions: readonly ActionDefinition[] = [
   giveMerit,
   ...nameActions,
   ...memberActions,
+  acceptMember,
 ];

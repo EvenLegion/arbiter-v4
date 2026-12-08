@@ -84,7 +84,7 @@ const memberRead = profile
   })
   .nullable();
 
-async function settleDivisions(ctx: ActionContext, userId: string) {
+export async function settleDivisions(ctx: ActionContext, userId: string) {
   const divisions = ctx.divisions.list();
   const total = { added: 0, removed: 0 };
   let fresh: Member | undefined;

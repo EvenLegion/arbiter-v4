@@ -1,6 +1,7 @@
 import type { divisionKind } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
 import type { Requirement } from "../../discord/routes.ts";
+import { buildNickname, type PrefixDivision } from "../nicknames/policy.ts";
 
 export type DivisionKind = (typeof divisionKind.enumValues)[number];
 
@@ -70,4 +71,20 @@ export function reconcilesFor(
   const cheap =
     changed.length > 0 && changed.every((roleId) => !divisionRoles.has(roleId));
   return cheap ? "badge" : "full";
+}
+
+export const INITIATE = "INT";
+
+export function acceptedNickname(
+  name: string,
+  divisions: readonly (PrefixDivision & DivisionRole)[],
+  roleIds: readonly string[],
+): string {
+  const held = new Set(roleIds);
+  const after = divisions.filter(
+    (d) =>
+      d.code === INITIATE ||
+      (d.discordRoleId !== null && held.has(d.discordRoleId)),
+  );
+  return buildNickname(name, after);
 }
