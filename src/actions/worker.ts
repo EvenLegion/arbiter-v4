@@ -76,6 +76,8 @@ export function createActions(
 
   const running = new Map<number, Promise<void>>();
   const attemptsOf = new Map<number, number>();
+  const leaseEnds = new Map<number, number>();
+  const expiring = new Set<number>();
   const slots = new Slots();
   let started = false;
   let stopping = false;
@@ -103,7 +105,7 @@ export function createActions(
       services,
       definition,
       workerId,
-      stopping: () => stopping,
+      stopping: () => stopping || expiring.has(row.id),
     };
     const done = execute(execution, row)
       .then((runAt) => {
@@ -120,6 +122,8 @@ export function createActions(
         if (running.get(row.id) === done) {
           running.delete(row.id);
           attemptsOf.delete(row.id);
+          leaseEnds.delete(row.id);
+          expiring.delete(row.id);
         }
         take(definition.bulk, -1);
         wake();
@@ -127,6 +131,10 @@ export function createActions(
       });
     running.set(row.id, done);
     attemptsOf.set(row.id, row.attempts);
+    leaseEnds.set(
+      row.id,
+      row.leaseUntil?.getTime() ?? now().getTime() + LEASE_MS,
+    );
     if (!renewing) renew();
   }
 
@@ -138,11 +146,22 @@ export function createActions(
         return;
       }
       const held = [...attemptsOf].map(([id, attempts]) => ({ id, attempts }));
-      renewLeases(db, workerId, held, now())
+      const at = now();
+      renewLeases(db, workerId, held, at)
+        .then(() => {
+          for (const { id } of held) {
+            if (leaseEnds.has(id)) leaseEnds.set(id, at.getTime() + LEASE_MS);
+          }
+        })
         .catch((error: unknown) => {
-          log.warn(
-            { err: error },
-            "Could not renew the leases of running actions",
+          const lapsing = held.filter(({ id }) => {
+            const end = leaseEnds.get(id);
+            return end !== undefined && end - now().getTime() < 2 * RENEW_MS;
+          });
+          for (const { id } of lapsing) expiring.add(id);
+          log.error(
+            { err: error, stopping: lapsing.map(({ id }) => `A-${id}`) },
+            "Could not renew the leases of running actions; those whose lease ends before the next renewal stop at their next checkpoint",
           );
         })
         .finally(renew);
@@ -229,7 +248,11 @@ export function createActions(
   function armNext(): void {
     nextRunAt(db, [...kinds, ...bulkKinds], now())
       .then((next) => {
-        if (next === undefined || next <= now()) return;
+        if (next === undefined) return;
+        if (next <= now()) {
+          wake();
+          return;
+        }
         const time = next.getTime();
         if (armedFor !== undefined && armedFor <= time) return;
         armedFor = time;
