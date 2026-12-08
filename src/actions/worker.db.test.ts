@@ -116,6 +116,7 @@ test("two claimers on one database never claim the same action", async () => {
           now: TEST_START,
           kinds: [simple.kind],
           bulkKinds: [],
+          interactiveKinds: [],
           free: 4,
           bulkFree: 0,
         });
@@ -147,6 +148,7 @@ test("an expired lease is reclaimed with attempts + 1, fencing out the earlier r
       now,
       kinds: [committing.kind],
       bulkKinds: [],
+      interactiveKinds: [],
       free: 4,
       bulkFree: 1,
     });
@@ -209,6 +211,7 @@ test("one claim statement takes the bulk action and the interactive ones, never 
     now: TEST_START,
     kinds: ["union.a"],
     bulkKinds: ["union.bulk"],
+    interactiveKinds: ["union.a"],
     free: 4,
     bulkFree: 1,
   });
@@ -220,4 +223,35 @@ test("one claim statement takes the bulk action and the interactive ones, never 
     "union.a",
     "union.bulk",
   ]);
+});
+
+const at = (offset: number) => new Date(TEST_START.getTime() + offset);
+
+test("with background actions queued ahead of an interactive one and one free slot, the claim takes the interactive one", async () => {
+  const { db } = bot.app;
+  const insert = (kind: string, offset: number) =>
+    insertAction(
+      db,
+      { kind, payload: {}, source: "system" },
+      { now: at(offset), runningOn: null },
+    );
+  await insert("first.background", 0);
+  await insert("first.bulk", 1);
+  await insert("first.background", 2);
+  const command = await insert("first.command", 3);
+
+  const claim = () =>
+    claimActions(db, {
+      workerId: "first",
+      now: at(10),
+      kinds: ["first.background", "first.command"],
+      bulkKinds: ["first.bulk"],
+      interactiveKinds: ["first.command"],
+      free: 1,
+      bulkFree: 1,
+    });
+
+  expect((await claim()).map((row) => row.id)).toEqual([command!.id]);
+  expect((await claim()).map((row) => row.kind)).toEqual(["first.background"]);
+  expect((await claim()).map((row) => row.kind)).toEqual(["first.bulk"]);
 });

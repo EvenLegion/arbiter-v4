@@ -64,6 +64,9 @@ export function createActions(
   }
   const kinds = definitions.filter((d) => !d.bulk).map((d) => d.kind);
   const bulkKinds = definitions.filter((d) => d.bulk).map((d) => d.kind);
+  const interactiveKinds = definitions
+    .filter((d) => d.priority === "interactive")
+    .map((d) => d.kind);
 
   const running = new Map<number, Promise<void>>();
   const slots = new Slots();
@@ -123,6 +126,7 @@ export function createActions(
         now: now(),
         kinds,
         bulkKinds,
+        interactiveKinds,
         ...reserved,
       });
     } finally {
