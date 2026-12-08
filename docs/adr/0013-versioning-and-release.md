@@ -51,7 +51,7 @@ Nobody merges the version PR until AV4-90 is merged. 4.0.0 is the first complete
 
 ### Titles and merging
 
-PRs are squash-merged. Titles stay in Conventional Commit form with the ticket key, `feat(merits): add /staff merits give (AV4-14)`, so `git log` on `main` reads as a list of tickets. `feat`, `fix`, `perf` and `refactor` need the key; `docs`, `test`, `build`, `ci`, `chore` and `style` may leave it out, so a docs fix needs no ticket. CI checks the title (`scripts/check-pr-title.ts`). Titles no longer decide versions; changesets do.
+PRs are squash-merged. Titles stay in Conventional Commit form with the ticket key, `feat(merits): add /staff merits give (AV4-14)`, so `git log` on `main` reads as a list of tickets. `feat`, `fix`, `perf` and `refactor` need the key (`AV4-n`, or `STE-n` for an audit ticket); `docs`, `test`, `build`, `ci`, `chore` and `style` may leave it out, so a docs fix needs no ticket. CI checks the title (`scripts/check-pr-title.ts`). Titles no longer decide versions; changesets do.
 
 ### Token
 

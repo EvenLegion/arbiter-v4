@@ -12,7 +12,7 @@ export const KEYLESS_TYPES = [
 ] as const;
 
 const SCOPE = "(?:\\([a-z0-9-]+\\))?";
-const KEY = " \\(AV4-\\d+\\)";
+const KEY = " \\((?:AV4|STE)-\\d+\\)";
 
 const KEYED = new RegExp(`^(?:${KEYED_TYPES.join("|")})${SCOPE}: \\S.*${KEY}$`);
 
