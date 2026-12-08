@@ -44,6 +44,7 @@ export function buildMember(overrides: Partial<Member> = {}): Member {
     roleIds: [],
     isBot: false,
     avatarUrl: "",
+    isOwner: false,
     ...overrides,
   };
 }
