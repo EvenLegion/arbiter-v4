@@ -68,7 +68,7 @@ Your answers of 2026-12-08, in your words.
 
 **A18. Dev environment** (ADR 0011): `./dev` with Postgres 17 in Docker Compose on port 54329, one database per checkout. Homebrew Postgres works by setting two variables. Compose is the default because it is the same on every machine and in CI. `./dev fake` boots the bot with no credentials to prove boot, shutdown and the deploy script; it is not a simulated Discord and cannot run commands.
 
-**A19. Claude reviews on request, not on every PR** (ADR 0012). Codex gates every PR. `@claude review` is used before a Fable review and to settle a disputed finding. Reverse: change the trigger setting (N1); nothing in the repository changes.
+**A19. Claude reviews on request, not on every PR** (ADR 0012). Codex gates every PR. `@claude review` is used before an architecture review and to settle a disputed finding. Reverse: change the trigger setting (N1); nothing in the repository changes.
 
 **A20. Which PRs are architecture-sensitive** (ADR 0012): engine, router, outbound queue, migrate runner, tracker, deploy, workflows, any migration, any ADR change. Eleven of the planned tickets.
 
@@ -136,5 +136,7 @@ _Implementers add entries here: the decision, the reason, how to reverse it, the
 **D3. The one `major` note is recognised by path and text** (AV4-01). The release-note check rejects `major` except in `.changeset/arbiter-v4.md` with exactly "Changed: Arbiter v4, rewritten on durable actions.", which this PR adds, so CI can pass on the PR that creates it. Reverse: delete `V4_NOTE` from `scripts/release/notes.ts` after 4.0.0 is released.
 
 **D4. PR titles must end with the ticket key** `(AV4-n)` (AV4-01), as AGENTS.md asks; the version PR is exempt. CI also runs when a PR is edited, so fixing a title re-runs the check. Reverse: `scripts/pr-title.ts`.
+
+**D6. Only `feat`, `fix`, `perf` and `refactor` titles need the ticket key.** `docs`, `chore`, `ci`, `build`, `test` and `style` may leave it out, so a contributor can send a docs or tooling fix without a ticket. Narrows D4. Reverse: move the types back to `KEYED_TYPES` in `scripts/pr-title.ts`.
 
 **D5. Scripts may read `process.env`** (AV4-01): the release and title checks read CI's variables. Everything under `src/` reads it only through `src/config.ts`, which also exports `testAdminUrl()` for the database tests. Reverse: `ENV_READERS` in `lint/plugin.ts`.

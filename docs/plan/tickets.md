@@ -3,13 +3,13 @@
 The build, slice by slice. One ticket is one PR.
 
 - **Size**: S up to 150 changed lines, M 150 to 400, L 400 to 700. Lockfile and generated migration files do not count.
-- **Effort**: the Opus 5.5 setting for the worker. `medium` for routine work, `high` for concurrency, data and engine work.
+- **Effort**: the reasoning-effort setting for the worker. `medium` for routine work, `high` for concurrency, data and engine work.
 - **Tests** is the whole list of tests for the ticket ([ADR 0010](../adr/0010-testing.md)). "unit" is a `*.test.ts`, "db" a `*.db.test.ts`. Do not add a suite per command. Where a ticket lists none, it needs none.
 - **Smoke** means lines added to the [smoke checklist](dev-guild-smoke-test.md) for what only Discord can prove. Every ticket that adds a command or a port method adds them, whether or not the ticket says so.
 - **v3**: where to read v3's behaviour, relative to the v3 repository root. Copy rules and message text, not structure.
 - Every ticket also needs `pnpm check` green and a release note ([AGENTS.md](../../AGENTS.md)).
-- Only AV4-04 adds a migration. If another ticket finds it needs one, it says so in its PR and the chief of staff serialises it.
-- **Architecture-sensitive** tickets get a Fable review before merge ([ADR 0012](../adr/0012-automated-code-review.md)): AV4-02, 03, 04, 06, 07, 10, 31, 42, 60, 81, 82.
+- Only AV4-04 adds a migration. If another ticket finds it needs one, it says so in its PR and a maintainer serialises it.
+- **Architecture-sensitive** tickets get an architecture review before merge ([ADR 0012](../adr/0012-automated-code-review.md)): AV4-02, 03, 04, 06, 07, 10, 31, 42, 60, 81, 82.
 
 ## Order and parallel groups
 
@@ -469,7 +469,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **Scope.** One database test that runs the actions of an event in order (setup, start, three ticks, end, one overridden decision, finalize with merits) and checks the awards, totals and ranks. It is the only test that crosses features. Bring README, glossary, ADRs and the smoke checklist in line with the code, and check that every command has its smoke lines. Check that every call made along the way is in [decisions-for-owner.md](decisions-for-owner.md). Delete tests that duplicate others, and report CI's duration.
 
-**Done when.** The test passes, the docs match the code, and CI still runs in about two minutes. After it merges, the chief of staff may merge the version PR: that is release 4.0.0.
+**Done when.** The test passes, the docs match the code, and CI still runs in about two minutes. After it merges, a maintainer may merge the version PR: that is release 4.0.0.
 
 ## Blocked on the owner (Spacesai1or)
 
