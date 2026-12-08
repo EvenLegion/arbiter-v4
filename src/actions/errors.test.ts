@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import { DiscordError } from "../discord/port.ts";
-import { classify, MAX_ATTEMPTS, retry, UserError } from "./errors.ts";
+import {
+  classify,
+  MAX_ATTEMPTS,
+  mayHaveCommitted,
+  retry,
+  UserError,
+} from "./errors.ts";
 
 const connectionLost = Object.assign(new Error("terminating connection"), {
   code: "57P01",
@@ -65,4 +71,15 @@ test("a UserError fails at once and a rate limit reschedules without an attempt"
     attempts: 3,
     delayMs: 42_000,
   });
+});
+
+test("only a connection lost after sending may have committed", () => {
+  const refused = Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
+  const dropped = new Error("query failed", {
+    cause: new Error("Connection terminated unexpectedly"),
+  });
+  expect(mayHaveCommitted(refused)).toBe(false);
+  expect(mayHaveCommitted(new Error("boom"))).toBe(false);
+  expect(mayHaveCommitted(dropped)).toBe(true);
+  expect(mayHaveCommitted(connectionLost)).toBe(true);
 });

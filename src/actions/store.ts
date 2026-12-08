@@ -163,3 +163,14 @@ export async function recordDelivery(
 ): Promise<void> {
   await db.update(action).set({ reportDeliveredVia }).where(eq(action.id, id));
 }
+
+export async function findByDedupeKey(
+  db: Db,
+  dedupeKey: string,
+): Promise<ActionRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(action)
+    .where(eq(action.dedupeKey, dedupeKey));
+  return row;
+}

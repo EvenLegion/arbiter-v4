@@ -45,6 +45,22 @@ function transientDatabase(error: unknown): boolean {
   return TRANSIENT_MESSAGE.test(error.message);
 }
 
+const UNCONFIRMED_CODES = new Set(["ECONNRESET", "EPIPE", "ETIMEDOUT"]);
+
+function unconfirmed(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code: unknown = Reflect.get(error, "code");
+  if (typeof code === "string") {
+    if (code.startsWith("08") || code.startsWith("57P")) return true;
+    if (UNCONFIRMED_CODES.has(code)) return true;
+  }
+  return /Connection terminated/.test(error.message);
+}
+
+export function mayHaveCommitted(error: unknown): boolean {
+  return causes(error).some(unconfirmed);
+}
+
 export function classify(error: unknown): Classified {
   if (error instanceof UserError) {
     return { kind: "user", message: error.message };

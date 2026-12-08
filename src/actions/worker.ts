@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { RecordAction } from "../discord/router.ts";
+import { mayHaveCommitted, UserError } from "./errors.ts";
 import { execute } from "./execute.ts";
 import type { ActionDefinition, Services } from "./steps.ts";
 import {
   claimActions,
+  findByDedupeKey,
   insertAction,
   type ActionRow,
   type NewAction,
@@ -15,6 +17,8 @@ export const FAST_POLL_MS = 5_000;
 export const STARTUP_WINDOW_MS = 5 * 60_000;
 export const FALLBACK_POLL_MS = 15 * 60_000;
 export const REPLY_TTL_MS = 15 * 60_000;
+export const MAYBE_RECORDED =
+  "I could not confirm this was recorded. Check `/staff actions` before trying again.";
 
 export interface Actions {
   readonly workerId: string;
@@ -186,18 +190,38 @@ export function createActions(
         { ...options, kind, payload: input },
         { now: now(), runningOn: reserved ? workerId : null },
       );
+    } catch (error) {
+      const { dedupeKey } = options;
+      if (!dedupeKey || !mayHaveCommitted(error)) throw error;
+      row = await reconcile(dedupeKey, error);
     } finally {
-      if (reserved && row === undefined) {
+      const ours = row?.status === "RUNNING" && row.workerId === workerId;
+      if (reserved && !ours) {
         take(bulk, -1);
         if (maybeQueued) wake();
       }
     }
-    if (row?.status === "RUNNING") launch(row);
+    if (row?.status === "RUNNING" && row.workerId === workerId) launch(row);
     if (row?.status === "QUEUED") {
       maybeQueued = true;
       wake();
     }
     return row;
+  }
+
+  async function reconcile(dedupeKey: string, error: unknown) {
+    const found = await findByDedupeKey(db, dedupeKey).catch(
+      (lookup: unknown) => {
+        log.error({ err: [error, lookup], dedupeKey }, MAYBE_RECORDED);
+        throw new UserError(MAYBE_RECORDED);
+      },
+    );
+    if (found === undefined) throw error;
+    log.warn(
+      { err: error, ref: `A-${found.id}` },
+      "Insert confirmed by lookup",
+    );
+    return found;
   }
 
   return {
