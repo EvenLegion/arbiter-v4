@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import {
   action,
@@ -136,4 +136,51 @@ test("a send Discord refused releases the claim; an unknown outcome keeps it", a
     report: { headline: expect.stringContaining("could not confirm") },
   });
   expect(await sentAt(unknown)).not.toBeNull();
+});
+
+test("a rate-limited send is retried under the same claim and nonce, and released without sending once the event has ended", async () => {
+  const eventId = await activeEvent();
+  const limited = () =>
+    discord.failNext(
+      "sendMessage",
+      new DiscordError("rate_limited", "429", { retryAfterMs: 1_000 }),
+    );
+  limited();
+  const sentBefore = pings().length;
+  expect(await ping(eventId)).toMatchObject({ status: "QUEUED" });
+  const claimedAt = await sentAt(eventId);
+  expect(claimedAt).not.toBeNull();
+  bot.clock.advance(1_000);
+  await bot.app.actions.drain();
+  expect(
+    pings()
+      .slice(sentBefore)
+      .map((call) => call.args[2]),
+  ).toEqual([{ nonce: `event-ping-${eventId}` }]);
+  expect(await sentAt(eventId)).toEqual(claimedAt);
+
+  const ended = await activeEvent();
+  limited();
+  expect(await ping(ended)).toMatchObject({ status: "QUEUED" });
+  const change = {
+    eventId: ended,
+    from: "ACTIVE",
+    to: "ENDED_PENDING_REVIEW",
+  } as const;
+  await transitionEvent(database.db, change);
+  const sentNow = pings().length;
+  bot.clock.advance(1_000);
+  await bot.app.actions.drain();
+  const [row] = await database.db
+    .select()
+    .from(action)
+    .where(eq(action.kind, "event.ping"))
+    .orderBy(desc(action.id))
+    .limit(1);
+  expect(row).toMatchObject({
+    status: "FAILED",
+    report: { headline: expect.stringContaining("no longer active") },
+  });
+  expect(pings()).toHaveLength(sentNow);
+  expect(await sentAt(ended)).toBeNull();
 });
