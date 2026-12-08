@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { discordReason } from "../discord/replies.ts";
+import { NOTHING_MORE } from "./errors.ts";
 import {
   buildReport,
   CAUSES,
@@ -7,7 +8,6 @@ import {
   GRANT_AND_RERUN,
   INLINE_PROBLEMS,
   MESSAGE_LIMIT,
-  NOTHING_MORE,
   PROBLEMS_FILE,
   renderReport,
   toCsv,

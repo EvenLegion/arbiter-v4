@@ -2,8 +2,18 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import type { z } from "zod";
 import { DiscordError, type DiscordErrorKind } from "../discord/port.ts";
 
+export const NOTHING_MORE = "Nothing more to do.";
+
 export class UserError extends Error {
   override readonly name = "UserError";
+  readonly reason: string;
+  readonly next: string | undefined;
+
+  constructor(reason: string, next?: string) {
+    super(next === undefined ? reason : `${reason} ${next}`);
+    this.reason = reason;
+    this.next = next;
+  }
 }
 
 export class GaveUp extends UserError {}

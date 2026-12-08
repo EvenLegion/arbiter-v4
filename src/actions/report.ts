@@ -2,7 +2,7 @@ import { discordKindOf } from "../discord/replies.ts";
 import { z } from "zod";
 import type { Message } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
-import type { Classified } from "./errors.ts";
+import { type Classified, NOTHING_MORE } from "./errors.ts";
 import type { ItemSummary } from "./item-summary.ts";
 import { actionStatus } from "../db/schema/index.ts";
 import type { ActionStatus } from "./machine.ts";
@@ -69,8 +69,6 @@ export const MAY_HAVE_BEEN_SAVED =
 
 export const MAY_NOT_HAVE_BEEN_DONE =
   "may or may not have been done; it did not complete before I stopped retrying.";
-
-export const NOTHING_MORE = "Nothing more to do.";
 
 export const GRANT_AND_RERUN = "Give me that permission.";
 

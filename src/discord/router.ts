@@ -1,5 +1,5 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { UserError } from "../actions/errors.ts";
+import { classify, RetryLater, UserError } from "../actions/errors.ts";
 import type { App } from "../app.ts";
 import { parseCustomId } from "./custom-id.ts";
 import type {
@@ -14,10 +14,13 @@ import { DiscordError } from "./port.ts";
 import {
   DEV_ONLY,
   failure,
+  LIST_BROKEN,
   LIST_UNAVAILABLE,
   NO_LONGER_ACTIVE,
+  UNKNOWN_COMMAND,
   NOT_RECORDED,
   OTHER_GUILD,
+  OTHER_GUILD_CONTROL,
   PICK_FROM_LIST,
   refusal,
 } from "./replies.ts";
@@ -45,14 +48,17 @@ const NUMERIC: ReadonlySet<ApplicationCommandOptionType> = new Set([
   ApplicationCommandOptionType.Number,
 ]);
 
+const RETRYABLE = new Set(["transient", "rate_limited"]);
+
 function unavailableChoice(
   route: CommandRoute | undefined,
   option: string,
+  error: unknown,
 ): Choice {
   const type = route?.options?.find((o) => o.name === option)?.type;
   const numeric = type !== undefined && NUMERIC.has(type);
   return {
-    name: LIST_UNAVAILABLE,
+    name: RETRYABLE.has(classify(error).kind) ? LIST_UNAVAILABLE : LIST_BROKEN,
     value: numeric ? UNAVAILABLE_NUMBER : UNAVAILABLE_TEXT,
   };
 }
@@ -165,7 +171,7 @@ async function within<T>(work: Promise<T>, milliseconds: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new Error(`Suggestion list took over ${milliseconds} ms`));
+      reject(new RetryLater(`Suggestion list took over ${milliseconds} ms`));
     }, milliseconds);
   });
   try {
@@ -182,7 +188,8 @@ const ephemeral = (visibility: Visibility) => ({
 async function answerUnknown(ix: Interaction): Promise<void> {
   await delay(UNKNOWN_ROUTE_DELAY_MS);
   if (ix.type === "autocomplete") return ix.respond([]);
-  return ix.reply({ content: NO_LONGER_ACTIVE, ephemeral: true });
+  const content = ix.type === "command" ? UNKNOWN_COMMAND : NO_LONGER_ACTIVE;
+  return ix.reply({ content, ephemeral: true });
 }
 
 export function createRouter(options: {
@@ -217,7 +224,7 @@ export function createRouter(options: {
   async function dispatch(ix: Interaction, stage: Stage): Promise<void> {
     if (ix.guildId !== app.config.guildId) {
       if (ix.type === "autocomplete") return ix.respond([]);
-      const content = ix.type === "command" ? OTHER_GUILD : NO_LONGER_ACTIVE;
+      const content = ix.type === "command" ? OTHER_GUILD : OTHER_GUILD_CONTROL;
       return ix.reply({ content, ephemeral: true });
     }
     switch (ix.type) {
@@ -302,7 +309,7 @@ export function createRouter(options: {
       if (ix.type === "autocomplete") {
         if (ack.state === "none") {
           const route = table.commands.get(ix.command);
-          await ix.respond([unavailableChoice(route, ix.focused.name)]);
+          await ix.respond([unavailableChoice(route, ix.focused.name, error)]);
         }
       } else if (ack.state === "none") {
         await ix.reply({ content, ephemeral: true });
