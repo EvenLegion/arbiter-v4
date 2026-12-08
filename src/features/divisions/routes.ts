@@ -40,13 +40,14 @@ const breakdown = command({
   requires: "staff",
   kind: "read",
   run: async (ix, app) => {
-    await ix.reply({
-      ...breakdownView({
+    await ix.deferReply({ ephemeral: ix.options["public"] !== true });
+    await app.discord.editReply(
+      ix.token,
+      breakdownView({
         page: 1,
         breakdown: await breakdownByDivision(app.db),
       }),
-      ephemeral: ix.options["public"] !== true,
-    });
+    );
   },
 });
 
@@ -55,7 +56,9 @@ const page = button({
   requires: "staff",
   kind: "read",
   run: async (ix, app) => {
-    await ix.update(
+    await ix.deferUpdate();
+    await app.discord.editReply(
+      ix.token,
       breakdownView({
         page: ladderPage(Number(ix.args[0] ?? 1)),
         breakdown: await breakdownByDivision(app.db),

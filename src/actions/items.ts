@@ -5,6 +5,7 @@ import type { Log } from "../log.ts";
 import {
   BACKOFF_MS,
   classify,
+  errorText,
   ItemWarning,
   MAX_ATTEMPTS,
   type Classified,
@@ -176,9 +177,7 @@ export async function fanOut<T extends Item>(
       const last = attempts >= MAX_ATTEMPTS;
       const note = last
         ? failureMessage(classified, run.ref)
-        : error instanceof Error
-          ? error.message
-          : String(error);
+        : errorText(error);
       set({ ...prior, status: last ? "FAILED" : "PENDING", note, attempts });
       return undefined;
     }

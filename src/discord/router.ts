@@ -14,6 +14,7 @@ import {
   failure,
   NO_LONGER_ACTIVE,
   NOT_RECORDED,
+  OTHER_GUILD,
   refusal,
 } from "./replies.ts";
 import type {
@@ -157,6 +158,11 @@ export function createRouter(options: {
   }
 
   async function dispatch(ix: Interaction, stage: Stage): Promise<void> {
+    if (ix.guildId !== app.config.guildId) {
+      if (ix.type === "autocomplete") return ix.respond([]);
+      const content = ix.type === "command" ? OTHER_GUILD : NO_LONGER_ACTIVE;
+      return ix.reply({ content, ephemeral: true });
+    }
     switch (ix.type) {
       case "autocomplete": {
         const route = table.autocompletes.get(
@@ -215,7 +221,9 @@ export function createRouter(options: {
   ): Promise<void> {
     const ref = ix.id;
     if (ack.state === "lost") {
-      app.log.info(
+      const expired =
+        error instanceof DiscordError && error.kind === "token_expired";
+      app.log[expired ? "warn" : "info"](
         { err: error, ref },
         "Interaction answered elsewhere or expired; dropped",
       );
@@ -239,10 +247,16 @@ export function createRouter(options: {
         await app.discord.followUp(ix.token, { content }, { ephemeral: true });
       }
     } catch (replyError) {
-      if (!answeredElsewhere(replyError)) throw replyError;
-      app.log.info(
+      if (answeredElsewhere(replyError)) {
+        app.log.info(
+          { err: replyError, ref },
+          "Interaction answered elsewhere or expired; failure not delivered",
+        );
+        return;
+      }
+      app.log.error(
         { err: replyError, ref },
-        "Interaction answered elsewhere or expired; failure not delivered",
+        "The failure reply was not delivered",
       );
     }
   }
