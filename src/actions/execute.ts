@@ -86,7 +86,7 @@ async function finish(
     id: row.id,
     from: "RUNNING",
     to: status,
-    workerId,
+    fence: { workerId, attempts: row.attempts },
     set: {
       ...written(progress),
       ...failure,
@@ -120,7 +120,7 @@ async function requeue(
     id: row.id,
     from: "RUNNING",
     to: "QUEUED",
-    workerId,
+    fence: { workerId, attempts: row.attempts },
     set: { ...set, ...written(progress), workerId: null, leaseUntil: null },
   });
   return set.runAt;

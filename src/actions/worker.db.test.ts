@@ -11,7 +11,7 @@ import { createLog } from "../log.ts";
 import { createTestApp, TEST_START, type TestApp } from "../testing/app.ts";
 import { commandInteraction } from "../testing/interaction.ts";
 import { defineAction } from "./steps.ts";
-import { claimActions, insertAction, LEASE_MS } from "./store.ts";
+import { claimActions, insertAction, LEASE_MS, saveSteps } from "./store.ts";
 
 let database: TestDatabase;
 let bot: TestApp;
@@ -130,7 +130,7 @@ test("two claimers on one database never claim the same action", async () => {
   expect(new Set(all)).toEqual(ids);
 });
 
-test("an expired lease is reclaimed with attempts + 1, and an unknown kind is never claimed", async () => {
+test("an expired lease is reclaimed with attempts + 1, fencing out the earlier run, and an unknown kind is never claimed", async () => {
   const { db } = bot.app;
   const [crashed] = await Promise.all([
     insertAction(
@@ -159,6 +159,12 @@ test("an expired lease is reclaimed with attempts + 1, and an unknown kind is ne
     [crashed!.id, 1, "next"],
   ]);
   expect(await claim(later)).toEqual([]);
+
+  const [again] = await claim(new Date(later.getTime() + LEASE_MS + 1));
+  const owner = { id: crashed!.id, workerId: "next" };
+  expect(await saveSteps(db, { ...owner, attempts: 1 }, {}, later)).toBe(false);
+  expect(await saveSteps(db, { ...owner, attempts: 2 }, {}, later)).toBe(true);
+  expect(again?.attempts).toBe(2);
 });
 
 test("stop() returns running actions to QUEUED with no attempt counted", async () => {

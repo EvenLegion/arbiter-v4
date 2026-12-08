@@ -107,9 +107,17 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
     .returning();
 }
 
+export interface Fence {
+  readonly workerId: string;
+  readonly attempts: number;
+}
+
+const fenced = (fence: Fence) =>
+  and(eq(action.workerId, fence.workerId), eq(action.attempts, fence.attempts));
+
 export async function saveSteps(
   tx: Db | Tx,
-  owner: { readonly id: number; readonly workerId: string },
+  owner: Fence & { readonly id: number },
   steps: unknown,
   now: Date,
 ): Promise<boolean> {
@@ -117,11 +125,7 @@ export async function saveSteps(
     .update(action)
     .set({ steps, leaseUntil: leaseFrom(now) })
     .where(
-      and(
-        eq(action.id, owner.id),
-        eq(action.status, "RUNNING"),
-        eq(action.workerId, owner.workerId),
-      ),
+      and(eq(action.id, owner.id), eq(action.status, "RUNNING"), fenced(owner)),
     )
     .returning({ id: action.id });
   return saved.length === 1;
@@ -133,7 +137,7 @@ export async function transition(
     readonly id: number;
     readonly from: ActionStatus;
     readonly to: ActionStatus;
-    readonly workerId?: string;
+    readonly fence?: Fence;
     readonly set?: ActionFields;
   },
 ): Promise<boolean> {
@@ -145,9 +149,7 @@ export async function transition(
       and(
         eq(action.id, change.id),
         eq(action.status, change.from),
-        change.workerId === undefined
-          ? undefined
-          : eq(action.workerId, change.workerId),
+        change.fence === undefined ? undefined : fenced(change.fence),
       ),
     )
     .returning({ id: action.id });

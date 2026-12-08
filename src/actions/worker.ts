@@ -94,7 +94,7 @@ export function createActions(
         );
       })
       .finally(() => {
-        running.delete(row.id);
+        if (running.get(row.id) === done) running.delete(row.id);
         take(definition.bulk, -1);
         if (maybeQueued || definition.bulk) wake();
       });

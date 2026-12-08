@@ -146,7 +146,7 @@ export function startRun(options: {
   const { services, row, workerId } = options;
   const { db, clock } = services;
   const ref = `A-${row.id}`;
-  const owner = { id: row.id, workerId };
+  const owner = { id: row.id, workerId, attempts: row.attempts };
   const steps: Steps = { ...stepsSchema.parse(row.steps) };
   let partial = false;
   let certain = true;
