@@ -14,6 +14,7 @@ import {
   event,
   eventMessage,
   eventReviewDecision,
+  user,
 } from "../../db/schema/index.ts";
 import { transitionEvent } from "../events/store.ts";
 import {
@@ -244,4 +245,22 @@ export async function reviewState(db: Queryable, eventId: number) {
     .from(event)
     .where(eq(event.id, eventId));
   return row;
+}
+
+export async function meritRecipients(
+  db: Queryable,
+  eventId: number,
+): Promise<string[]> {
+  const rows = await db
+    .select({ discordUserId: user.discordUserId })
+    .from(eventReviewDecision)
+    .innerJoin(user, eq(user.id, eventReviewDecision.targetUserId))
+    .where(
+      and(
+        eq(eventReviewDecision.eventSessionId, eventId),
+        eq(eventReviewDecision.decision, "MERIT"),
+      ),
+    )
+    .orderBy(asc(user.discordUserId));
+  return rows.map((row) => row.discordUserId);
 }
