@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  devDatabaseName,
   isDevDatabase,
   isDisposable,
   refuseUnlessDisposable,
@@ -66,3 +67,15 @@ test.each(["arbiter_dev", "arbiter_dev_av4_04", "arbiter_test_tmp_c1a2b3c4"])(
     expect(() => refuseUnlessDisposable(name, "seed")).not.toThrow();
   },
 );
+
+test("two checkouts on a detached HEAD get two dev databases, each a dev name within 63 characters", () => {
+  const first = devDatabaseName("HEAD", "/work/one");
+  const second = devDatabaseName("HEAD", "/work/two");
+  expect(first).not.toBe(second);
+  expect(devDatabaseName("feature/a-b", "/work/one")).not.toBe(
+    devDatabaseName("feature/a_b", "/work/two"),
+  );
+  const long = devDatabaseName("x".repeat(100), "/work/one");
+  expect(long.length).toBeLessThanOrEqual(63);
+  expect(isDevDatabase(long)).toBe(true);
+});

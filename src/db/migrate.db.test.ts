@@ -199,3 +199,17 @@ test("two runners on one empty database apply each migration once", async () => 
   );
   expect(history.rows).toEqual(migrations.map((m) => ({ tag: m.tag })));
 });
+
+test("a migrate that cannot take the migration lock in time fails, saying another migration is running", async () => {
+  const database = await emptyDatabase();
+  await withClient(database.url, async (holder) => {
+    await holder.query("begin");
+    await holder.query(
+      "select pg_advisory_xact_lock(hashtext('arbiter:migrate'))",
+    );
+    await expect(migrate(database.url, 200)).rejects.toThrow(
+      "Another migration is running",
+    );
+    await holder.query("rollback");
+  });
+});

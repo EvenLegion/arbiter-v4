@@ -124,8 +124,12 @@ export function plan(
   return { pending: local.slice(recorded.length), ahead: [] };
 }
 
+export const MIGRATE_LOCK_WAIT_MS = 30_000;
+const LOCK_NOT_AVAILABLE = "55P03";
+
 export async function migrate(
   connectionString: string,
+  lockWaitMs = MIGRATE_LOCK_WAIT_MS,
 ): Promise<MigrateResult> {
   const [migrations, checksums] = await Promise.all([
     readMigrations(),
@@ -138,6 +142,7 @@ export async function migrate(
   await client.connect();
   try {
     await client.query("begin");
+    await takeMigrateLock(client, lockWaitMs);
     const result = await migrateLocked(client, migrations, checksums);
     await client.query("commit");
     return result;
@@ -146,14 +151,29 @@ export async function migrate(
   }
 }
 
+async function takeMigrateLock(
+  client: Client,
+  lockWaitMs: number,
+): Promise<void> {
+  await client.query(`set local lock_timeout = ${Math.trunc(lockWaitMs)}`);
+  try {
+    await client.query(
+      "select pg_advisory_xact_lock(hashtext('arbiter:migrate'))",
+    );
+  } catch (error) {
+    if (Reflect.get(Object(error), "code") !== LOCK_NOT_AVAILABLE) throw error;
+    throw new Error(
+      `Another migration is running: the migration lock was not free after ${lockWaitMs} ms. Find and stop the other migrate or bot start, then try again.`,
+      { cause: error },
+    );
+  }
+}
+
 async function migrateLocked(
   client: Client,
   migrations: readonly Migration[],
   checksums: Readonly<Record<string, string>>,
 ): Promise<MigrateResult> {
-  await client.query(
-    "select pg_advisory_xact_lock(hashtext('arbiter:migrate'))",
-  );
   await client.query("set local lock_timeout = '5s'");
   let recorded = await readHistory(client);
   let adopted = false;

@@ -28,7 +28,7 @@ The owner (Spacesai1or) chose Drizzle and the existing production database, IDs 
 `_prisma_migrations` is never modified. Local rehearsal of both paths is part of AV4-02; production adoption is slice 8.
 
 - Adoption verifies v3's migration history, not the live schema. A hotfix applied by hand or a `prisma db push` on production is adopted silently, so the cutover rehearsal (AV4-95) diffs the production copy's schema against a freshly replayed v3 database. A checksum Prisma stored for a CRLF copy of a file differs from ours; the runner refuses and lists it, which is safe.
-- After taking the lock the runner sets `lock_timeout` to 5 s. A migration that queues behind an open transaction fails the deploy at the migrate step, while the old instance keeps serving, instead of stalling every query on the table.
+- The runner waits at most 30 s for the advisory lock (`lock_timeout` set before taking it) and then fails with "Another migration is running", so a migrate session stuck holding the lock cannot hang every later deploy and start (STE-2072). After taking the lock the runner sets `lock_timeout` to 5 s. A migration that queues behind an open transaction fails the deploy at the migrate step, while the old instance keeps serving, instead of stalling every query on the table.
 - Everything runs in one transaction, so a migration cannot use `CREATE INDEX CONCURRENTLY` or its own `BEGIN`/`COMMIT`; `check:migrations` refuses the latter. At this data size a plain index build takes moments.
 
 ### Expand-only
