@@ -2,7 +2,7 @@ import { pino } from "pino";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { systemClock } from "../clock.ts";
 import { FakeDiscord } from "./fake.ts";
-import { OutboundQueue, queuedDiscord } from "./outbound-queue.ts";
+import { type Paused, OutboundQueue, queuedDiscord } from "./outbound-queue.ts";
 import { DiscordError, type Priority } from "./port.ts";
 
 function setup() {
@@ -11,10 +11,16 @@ function setup() {
     { base: null },
     { write: (line: string) => logged.push(line) },
   );
-  const queue = new OutboundQueue({ clock: systemClock, log });
+  const paused: Paused[] = [];
+  const queue = new OutboundQueue({
+    clock: systemClock,
+    log,
+    onPause: (pause) => paused.push(pause),
+  });
   const fake = new FakeDiscord();
   const discord = queuedDiscord(fake, queue);
-  return { queue, fake, discord, bulk: discord.as("background"), logged };
+  const bulk = discord.as("background");
+  return { queue, fake, discord, bulk, logged, paused };
 }
 
 const pause = (ms: number) =>
@@ -111,11 +117,11 @@ describe("outbound queue", () => {
   });
 
   it("pauses background for 5 minutes on the 301st invalid response in a minute", async () => {
-    const { queue, fake, discord, bulk, logged } = setup();
+    const { queue, fake, discord, bulk, logged, paused } = setup();
     queue.invalidResponse();
     await vi.advanceTimersByTimeAsync(60_000);
     for (let i = 0; i < 300; i += 1) {
-      queue.invalidResponse();
+      queue.invalidResponse(i < 200 ? 403 : 429);
       await vi.advanceTimersByTimeAsync(100);
     }
     await bulk.addRole("a", "role", "sync");
@@ -127,6 +133,13 @@ describe("outbound queue", () => {
       retryAfterMs: 300_000,
     });
     expect(logged).toHaveLength(1);
+    expect(paused).toEqual([
+      {
+        until: new Date(Date.now() + 300_000),
+        refused: 301,
+        commonest: 403,
+      },
+    ]);
     await discord.addRole("c", "role", "give");
     await vi.advanceTimersByTimeAsync(300_000);
     await bulk.addRole("d", "role", "sync");

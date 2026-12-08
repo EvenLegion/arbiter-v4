@@ -39,7 +39,7 @@ export async function connectDiscord(options: {
   token: string;
   guildId: string;
   log: Log;
-  onInvalidResponse: () => void;
+  onInvalidResponse: (status: number) => void;
 }): Promise<LiveDiscord> {
   const { guildId, log } = options;
   const client = new Client({
@@ -55,7 +55,9 @@ export async function connectDiscord(options: {
     },
   });
   client.rest.on(RESTEvents.Response, (_request, response) => {
-    if (INVALID_STATUSES.has(response.status)) options.onInvalidResponse();
+    if (INVALID_STATUSES.has(response.status)) {
+      options.onInvalidResponse(response.status);
+    }
   });
   client.on(Events.Error, (error) => {
     log.error({ err: error }, "Discord gateway error");
