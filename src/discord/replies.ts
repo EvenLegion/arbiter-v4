@@ -27,6 +27,8 @@ export const PICK_FROM_LIST =
 
 export const NOT_RECORDED = "Not recorded, nothing was changed. Try again.";
 
+export const REPORTED = "I reported it to staff.";
+
 const REFUSALS: Record<Requirement, string> = {
   member: "Only members of this server can perform this action.",
   staff: "Only staff members can perform this action.",
@@ -78,18 +80,23 @@ export function discordKindOf(reason: string): string | undefined {
   );
 }
 
-export function failure(error: unknown, ref: string): string {
+export function failureReason(error: unknown): string {
   if (error instanceof UserError) return error.message;
   if (error instanceof DiscordError) {
     if (error.kind === "invalid") {
-      return `Discord refused that request, so nothing was changed. (ref ${ref})`;
+      return "Discord refused that request, so nothing was changed.";
     }
     const next = DISCORD_NEXT[error.kind];
     const then = next === undefined ? "" : ` ${next}`;
-    return `${DISCORD_FAILURES[error.kind]} Nothing was changed.${then} (ref ${ref})`;
+    return `${DISCORD_FAILURES[error.kind]} Nothing was changed.${then}`;
   }
   if (classify(error).kind === "transient") {
-    return `My database did not respond. Nothing was changed. ${TRY_LATER} (ref ${ref})`;
+    return `My database did not respond. Nothing was changed. ${TRY_LATER}`;
   }
-  return `I hit a bug and could not do that. Nothing was changed. (ref ${ref})`;
+  return "I hit a bug and could not do that. Nothing was changed.";
+}
+
+export function failure(error: unknown, ref: string): string {
+  const reason = failureReason(error);
+  return error instanceof UserError ? reason : `${reason} (ref ${ref})`;
 }

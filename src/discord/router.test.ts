@@ -37,23 +37,25 @@ function setup(
   const clock = settableClock(new Date("2026-12-08T00:00:00Z"));
   const log = createLog("silent");
   const db = createDb("postgres://x/y", { log });
+  const config = loadConfig({
+    DATABASE_URL: "postgres://x/y",
+    DISCORD_FAKE: "1",
+    DISCORD_GUILD_ID: "200000000000000001",
+    ...env,
+  });
+  const posted = new FakeDiscord();
   const services = {
-    config: loadConfig({
-      DATABASE_URL: "postgres://x/y",
-      DISCORD_FAKE: "1",
-      DISCORD_GUILD_ID: "200000000000000001",
-      ...env,
-    }),
+    config,
     clock,
     log,
     db,
     discord: new FakeDiscord(),
     divisions: createDivisionCache(db, clock),
     incidents: createIncidents({
-      discord: new FakeDiscord(),
+      discord: posted,
       clock,
       log,
-      channelId: undefined,
+      channelId: config.channels.error,
     }),
   };
   const app: App = { ...services, actions: createActions(services, []) };
@@ -67,7 +69,7 @@ function setup(
     journals.set(built.ix.id, built.responses);
     return router.ingress(built.ix);
   };
-  return { ingress };
+  return { ingress, posted };
 }
 
 const giveMerit = command({
@@ -78,6 +80,15 @@ const giveMerit = command({
   reply: "ephemeral",
   requires: "staff",
 });
+
+const failing = (error: Error) =>
+  command({
+    name: "rank",
+    description: "Rank",
+    kind: "read",
+    requires: "member",
+    run: () => Promise.reject(error),
+  });
 
 describe("ingress", () => {
   afterEach(() => {
@@ -224,6 +235,35 @@ describe("ingress", () => {
         ],
       },
     ]);
+  });
+
+  it("reports an unexpected failure to the error channel with the reply's reference, and a refusal not at all", async () => {
+    const env = { ERROR_CHANNEL_ID: "300000000000000001" };
+    const broken = setup([failing(new Error("boom"))], () => true, env);
+    const built = commandInteraction("rank");
+    await broken.ingress(built);
+    const ref = built.ix.id;
+    expect(built.responses[0]?.args[0]).toMatchObject({
+      content: `I hit a bug and could not do that. Nothing was changed. I reported it to staff. (ref ${ref})`,
+    });
+    await vi.waitFor(() => {
+      expect(broken.posted.data.messages).toHaveLength(1);
+    });
+    const posted = JSON.stringify(broken.posted.data.messages[0]?.message);
+    expect(posted).toContain("Command failed · /rank");
+    expect(posted).toContain(ref);
+
+    const expired = setup([failing(new Error("boom"))], () => true, env);
+    const late = commandInteraction("rank");
+    late.failNext("reply", new DiscordError("token_expired"));
+    await expired.ingress(late);
+    await Promise.resolve();
+    expect(expired.posted.calls).toEqual([]);
+
+    const refused = setup([failing(new UserError("No."))], () => true, env);
+    await refused.ingress(commandInteraction("rank"));
+    await Promise.resolve();
+    expect(refused.posted.calls).toEqual([]);
   });
 
   it("resolves when the reply and the failure reply both fail", async () => {
