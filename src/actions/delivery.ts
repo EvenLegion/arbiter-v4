@@ -3,6 +3,7 @@ import type { Discord, Message } from "../discord/port.ts";
 import type { Log } from "../log.ts";
 import type { Progress } from "./item-summary.ts";
 import type { ActionStatus } from "./machine.ts";
+import type { Steps } from "./steps.ts";
 import type { ActionRow } from "./store.ts";
 
 export type Via = "reply" | "followUp" | "dm";
@@ -10,6 +11,8 @@ export type Via = "reply" | "followUp" | "dm";
 export const PROGRESS_MS = 15_000;
 
 export const EXPIRY_NOTICE_MS = 60_000;
+
+export const REQUEUE_REPLY_MS = 5_000;
 
 type Delivered = Pick<
   ActionRow,
@@ -76,8 +79,25 @@ export const progressText = (progress: Progress, ref: string) => {
 export const expiryText = (ref: string) =>
   `Still working. This reply expires soon, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`;
 
+export function requeueText(
+  steps: Steps,
+  runAt: Date,
+  ref: string,
+  expires: boolean,
+): string {
+  const done = Object.values(steps).filter((step) => step.status === "done");
+  const lines = done.map((step) => `- ${step.label}: done.`);
+  const when = `<t:${Math.ceil(runAt.getTime() / 1000)}:R>`;
+  const rest = expires
+    ? `The rest will run ${when}. This reply expires before then, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`
+    : `The rest will run ${when}, and this reply will show the report. (${ref})`;
+  const head = done.length > 0 ? ["Not finished yet. Done so far:"] : [];
+  return [...head, ...lines, rest].join("\n");
+}
+
 export interface ProgressReporter {
   readonly report: (progress: Progress) => Promise<void>;
+  readonly requeued: (steps: Steps, runAt: Date) => Promise<void>;
   readonly followUpId: () => string | undefined;
 }
 
@@ -133,5 +153,14 @@ export function progressReporter(options: {
     lastAt = now.getTime();
     return edit(text);
   };
-  return { report, followUpId: () => followUpId };
+  const requeued = async (steps: Steps, runAt: Date) => {
+    const now = clock.now();
+    if (!open || !live(row, now)) return;
+    if (runAt.getTime() - now.getTime() < REQUEUE_REPLY_MS) return;
+    const expiresAt = row.replyExpiresAt?.getTime() ?? 0;
+    const expires = runAt.getTime() >= expiresAt - EXPIRY_NOTICE_MS;
+    if (expires) open = false;
+    return edit(requeueText(steps, runAt, ref, expires));
+  };
+  return { report, requeued, followUpId: () => followUpId };
 }

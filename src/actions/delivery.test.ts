@@ -9,6 +9,7 @@ import {
   PROGRESS_MS,
   progressReporter,
   reportTargets,
+  REQUEUE_REPLY_MS,
 } from "./delivery.ts";
 
 const log = createLog("silent");
@@ -117,3 +118,40 @@ test("a bulk action from a button shows progress in one ephemeral follow-up and 
     { method: "editFollowUp", args: ["token", id, { content: "Done." }] },
   ]);
 });
+
+test.each([
+  ["longer than", REQUEUE_REPLY_MS, true],
+  ["shorter than", REQUEUE_REPLY_MS - 1, false],
+])(
+  "a requeue %s the threshold decides whether the reply lists the finished steps",
+  async (_, delayMs, replies) => {
+    const discord = new FakeDiscord();
+    const clock = settableClock(TEST_START);
+    const { requeued } = progressReporter({
+      discord,
+      clock,
+      log,
+      row: row(900_000),
+      bulk: false,
+    });
+    const steps = {
+      draft: { status: "done", label: "Draft" },
+      thread: { status: "done", label: "Thread" },
+      rename: { status: "started", label: "Channel rename" },
+    } as const;
+    const runAt = new Date(TEST_START.getTime() + delayMs);
+
+    await requeued(steps, runAt);
+
+    const at = Math.ceil(runAt.getTime() / 1000);
+    const content = [
+      "Not finished yet. Done so far:",
+      "- Draft: done.",
+      "- Thread: done.",
+      `The rest will run <t:${at}:R>, and this reply will show the report. (A-7)`,
+    ].join("\n");
+    expect(discord.calls).toEqual(
+      replies ? [{ method: "editReply", args: ["token", { content }] }] : [],
+    );
+  },
+);

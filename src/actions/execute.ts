@@ -38,6 +38,7 @@ export interface Execution {
   readonly workerId: string;
   readonly stopping: () => boolean;
   readonly followUpId?: () => string | undefined;
+  readonly requeued?: (steps: Steps, runAt: Date) => Promise<void>;
 }
 
 interface Progress {
@@ -121,18 +122,19 @@ async function finish(
 }
 
 async function requeue(
-  { services, workerId }: Execution,
+  { services, workerId, requeued }: Execution,
   row: ActionRow,
   progress: Progress,
   set: { attempts: number; runAt: Date; lastError: string | null },
 ): Promise<Date> {
-  await transition(services.db, {
+  const queued = await transition(services.db, {
     id: row.id,
     from: "RUNNING",
     to: "QUEUED",
     fence: { workerId, attempts: row.attempts },
     set: { ...set, ...written(progress), workerId: null, leaseUntil: null },
   });
+  if (queued) await requeued?.(progress.report, set.runAt);
   return set.runAt;
 }
 
@@ -168,7 +170,11 @@ export async function execute(
     row,
     bulk: definition.bulk,
   });
-  const running = { ...execution, followUpId: reporter.followUpId };
+  const running = {
+    ...execution,
+    followUpId: reporter.followUpId,
+    requeued: reporter.requeued,
+  };
   let run: Run;
   try {
     run = startRun({ ...running, discord, row, progress: reporter.report });
