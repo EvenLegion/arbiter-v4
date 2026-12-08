@@ -80,7 +80,13 @@ const plannedItem = z.object({
 
 export async function reconcileBadges(
   ctx: ActionContext,
-  names = { plan: "plan", items: "members", confirm: "confirm" },
+  names = {
+    plan: "plan",
+    items: "members",
+    confirm: "confirm",
+    planLabel: "Plan",
+    confirmLabel: "Confirm",
+  },
 ): Promise<number> {
   const items = await ctx.step(
     names.plan,
@@ -96,7 +102,7 @@ export async function reconcileBadges(
           roleIds: [...member.badgeRoleIds],
         }));
     },
-    { label: "Plan", result: z.array(plannedItem) },
+    { label: names.planLabel, result: z.array(plannedItem) },
   );
   if (items.length === 0) return 0;
   const summary = await ctx.forEachItem(
@@ -117,7 +123,10 @@ export async function reconcileBadges(
       names.confirm,
       confirmBatches(changed),
       (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
-      { label: `Confirm (batches of ${CONFIRM_BATCH})`, required: false },
+      {
+        label: `${names.confirmLabel} (batches of ${CONFIRM_BATCH})`,
+        required: false,
+      },
     );
   }
   return items.length;

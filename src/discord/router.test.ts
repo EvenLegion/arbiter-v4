@@ -116,11 +116,16 @@ describe("ingress", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  const guild = "200000000000000001";
+  const other = "200000000000000002";
   it.each([
-    [undefined, false],
-    ["200000000000000002", false],
-    ["200000000000000001", true],
-  ])("runs /dev only in the dev guild (DEV_GUILD_ID %s)", async (id, runs) => {
+    [{}, false],
+    [{ DISCORD_GUILD_ID: guild, DEV_GUILD_ID: other }, false],
+    [{ DEV_GUILD_ID: guild }, false],
+    [{ DISCORD_GUILD_ID: other, DEV_GUILD_ID: guild }, false],
+    [{ DISCORD_GUILD_ID: other, DEV_GUILD_ID: other }, false],
+    [{ DISCORD_GUILD_ID: guild, DEV_GUILD_ID: guild }, true],
+  ])("runs /dev only in the dev guild (%j)", async (env, runs) => {
     const ran = { content: "ran" };
     const run = vi.fn<(ix: CommandInteraction) => Promise<void>>((ix) =>
       ix.reply(ran),
@@ -132,7 +137,6 @@ describe("ingress", () => {
       requires: "staff",
       run,
     });
-    const env = id === undefined ? {} : { DEV_GUILD_ID: id };
     const built = commandInteraction("dev members sync");
     await setup([dev], () => true, env).ingress(built);
     const refused = { content: DEV_ONLY, ephemeral: true };

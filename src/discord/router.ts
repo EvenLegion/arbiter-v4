@@ -163,13 +163,14 @@ export function createRouter(options: {
           `${ix.command} ${ix.focused.name}`,
         );
         if (route === undefined) return answerUnknown(ix);
+        if (!devAllowed(route, ix.guildId, app.config)) return ix.respond([]);
         if (!authorize(ix.actor, route.requires)) return ix.respond([]);
         return ix.respond(await route.run(ix, app));
       }
       case "command": {
         const route = table.commands.get(ix.command);
         if (route === undefined) return answerUnknown(ix);
-        if (!devAllowed(route, ix.guildId, app.config.devGuildId)) {
+        if (!devAllowed(route, ix.guildId, app.config)) {
           return ix.reply({ content: DEV_ONLY, ephemeral: true });
         }
         if (!(await allowed(ix, route.requires))) return;

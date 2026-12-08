@@ -110,8 +110,11 @@ export const syncMembers = defineAction({
             plan: "badges-plan",
             items: "badges",
             confirm: "badges-confirm",
+            planLabel: "Badges: plan",
+            confirmLabel: "Badges: confirm",
           });
-    return membersSynced({ ...saved, nicknames: planned.length, badges });
+    const nicknames = planned.filter((item) => item.problem === null).length;
+    return membersSynced({ ...saved, nicknames, badges });
   },
 });
 

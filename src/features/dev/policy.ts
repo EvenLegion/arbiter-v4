@@ -1,9 +1,10 @@
 import type { Member } from "../../discord/port.ts";
 import type { RoleDivision } from "../divisions/policy.ts";
-import { baseNicknameFor } from "../members/policy.ts";
+import { baseNicknameFor, newBaseNickname } from "../members/policy.ts";
 import {
   NICKNAME_MAX_LENGTH,
   stripLegacyRankSymbol,
+  stripPrefixSegments,
   type PrefixDivision,
   type SyncRow,
   type SyncUser,
@@ -13,15 +14,10 @@ export const TRANSFORMS = ["strip-prefix", "strip-suffix", "reset"] as const;
 
 export type Transform = (typeof TRANSFORMS)[number];
 
+export { stripPrefixSegments };
+
 export const transformReason = (transform: Transform): string =>
   `Development nickname ${transform}`;
-
-export function stripPrefixSegments(value: string): string {
-  return value
-    .trim()
-    .replace(/^(?:[^|]+\|\s*)+/u, "")
-    .trim();
-}
 
 export function transformNickname(
   transform: Transform,
@@ -119,7 +115,7 @@ export function projectMembers(
       const user: SyncUser = {
         userId: member.userId,
         username: member.username,
-        baseNickname: found?.baseNickname ?? baseNicknameFor(member),
+        baseNickname: found?.baseNickname ?? newBaseNickname(member),
         divisions: replaced ? had : [...fromRoles, ...kept],
         replaced,
       };

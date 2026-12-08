@@ -4,6 +4,7 @@ import {
   acceptedNickname,
   allows,
   capabilities,
+  newBaseNickname,
   reconcilesFor,
   type DivisionRole,
 } from "./policy.ts";
@@ -124,4 +125,13 @@ test("a name whose accepted nickname is over 32 characters is refused", () => {
     NicknameTooLong,
   );
   expect(acceptedNickname("A".repeat(27), [], [])).toBe("A".repeat(27));
+});
+
+test.each([
+  [{ nickname: "LGN | Pilot ①", globalName: "G", username: "u" }, "Pilot"],
+  [{ nickname: "NVY | AIR | Pilot", globalName: null, username: "u" }, "Pilot"],
+  [{ nickname: "LGN |", globalName: "Global", username: "u" }, "Global"],
+  [{ nickname: null, globalName: null, username: "user" }, "user"],
+])("newBaseNickname(%j) is %j", (member, expected) => {
+  expect(newBaseNickname(member)).toBe(expected);
 });
