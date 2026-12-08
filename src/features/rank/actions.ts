@@ -115,21 +115,31 @@ export const reconcileMemberBadge = defineAction({
   kind: "rank.reconcile-member",
   input: z.object({ member: z.string().regex(/^\d{17,20}$/) }),
   async run(ctx, input) {
-    const changed = await ctx.step(
-      "badge",
+    const planned = await ctx.step(
+      "plan",
       async () => {
         await checkReady(ctx);
         const plan = await readMemberPlan(ctx, input.member, true);
         const [member] = plan.members;
-        if (member === undefined || !member.change) return false;
-        const held = { userId: member.userId, roleIds: member.badgeRoleIds };
-        await reconcileBadge(ctx, { ...held, isBot: false }, member.total);
-        await settleBadges(ctx, [member.userId], totalsOf(ctx));
-        return true;
+        if (member === undefined || !member.change) return null;
+        return { total: member.total, roleIds: [...member.badgeRoleIds] };
       },
-      { label: "Badge role", result: z.boolean() },
+      {
+        label: "Plan",
+        result: plannedItem.omit({ key: true, label: true }).nullable(),
+      },
     );
-    return memberReconciled(input.member, changed);
+    if (planned === null) return memberReconciled(input.member, false);
+    await ctx.step(
+      "badge",
+      async () => {
+        const member = { userId: input.member, roleIds: planned.roleIds };
+        await reconcileBadge(ctx, { ...member, isBot: false }, planned.total);
+        await settleBadges(ctx, [input.member], totalsOf(ctx));
+      },
+      { label: "Badge role" },
+    );
+    return memberReconciled(input.member, true);
   },
 });
 
