@@ -1,0 +1,223 @@
+import { randomUUID } from "node:crypto";
+import type { RecordAction } from "../discord/router.ts";
+import { execute } from "./execute.ts";
+import type { ActionDefinition, Services } from "./steps.ts";
+import {
+  claimActions,
+  insertAction,
+  type ActionRow,
+  type NewAction,
+} from "./store.ts";
+
+export const SLOTS = 4;
+export const BULK_SLOTS = 1;
+export const FAST_POLL_MS = 5_000;
+export const STARTUP_WINDOW_MS = 5 * 60_000;
+export const FALLBACK_POLL_MS = 15 * 60_000;
+export const REPLY_TTL_MS = 15 * 60_000;
+
+export interface Actions {
+  readonly workerId: string;
+  readonly record: RecordAction;
+  submit(
+    kind: string,
+    input: unknown,
+    options: Omit<NewAction, "kind" | "payload">,
+  ): Promise<ActionRow | undefined>;
+  start(): void;
+  stop(): Promise<void>;
+  drain(): Promise<void>;
+}
+
+const inputOf: (ix: Parameters<RecordAction>[0]) => unknown = (ix) => {
+  if (ix.type === "command") return ix.options;
+  if (ix.type === "button") return { args: ix.args, messageId: ix.messageId };
+  return { args: ix.args, fields: ix.fields };
+};
+
+export function createActions(
+  services: Services,
+  definitions: readonly ActionDefinition[],
+): Actions {
+  const { db, clock, log } = services;
+  const workerId = `worker-${randomUUID().slice(0, 8)}`;
+  const byKind = new Map<string, ActionDefinition>();
+  for (const definition of definitions) {
+    if (byKind.has(definition.kind)) {
+      throw new Error(`Two actions are defined for ${definition.kind}`);
+    }
+    byKind.set(definition.kind, definition);
+  }
+  const kinds = definitions.filter((d) => !d.bulk).map((d) => d.kind);
+  const bulkKinds = definitions.filter((d) => d.bulk).map((d) => d.kind);
+
+  const running = new Map<number, Promise<void>>();
+  const busy = { all: 0, bulk: 0 };
+  let started = false;
+  let stopping = false;
+  let maybeQueued = false;
+  let claiming: Promise<void> | undefined;
+  let again = false;
+  const timers = new Set<NodeJS.Timeout>();
+  let startedAt = clock.now().getTime();
+
+  const now = () => clock.now();
+  const hasSlot = (bulk: boolean) =>
+    !stopping && busy.all < SLOTS && (!bulk || busy.bulk < BULK_SLOTS);
+  const take = (bulk: boolean, sign: 1 | -1) => {
+    busy.all += sign;
+    if (bulk) busy.bulk += sign;
+  };
+
+  function definitionOf(kind: string): ActionDefinition {
+    const definition = byKind.get(kind);
+    if (definition === undefined) throw new Error(`No action ${kind}`);
+    return definition;
+  }
+
+  function launch(row: ActionRow): void {
+    const definition = definitionOf(row.kind);
+    const execution = {
+      services,
+      definition,
+      workerId,
+      stopping: () => stopping,
+    };
+    const done = execute(execution, row)
+      .then((runAt) => {
+        if (runAt !== undefined) later(runAt.getTime() - now().getTime());
+      })
+      .catch((error: unknown) => {
+        log.error(
+          { err: error, ref: `A-${row.id}` },
+          "Could not record the action's outcome; it resumes when its lease expires",
+        );
+      })
+      .finally(() => {
+        running.delete(row.id);
+        take(definition.bulk, -1);
+        if (maybeQueued) wake();
+      });
+    running.set(row.id, done);
+  }
+
+  async function claimOnce(): Promise<number> {
+    const free = stopping ? 0 : SLOTS - busy.all;
+    if (free <= 0) return 0;
+    const rows = await claimActions(db, {
+      workerId,
+      now: now(),
+      kinds,
+      bulkKinds,
+      free,
+      bulkFree: BULK_SLOTS - busy.bulk,
+    });
+    maybeQueued = rows.length === free;
+    for (const row of rows) {
+      take(definitionOf(row.kind).bulk, 1);
+      launch(row);
+    }
+    return rows.length;
+  }
+
+  function wake(): void {
+    if (!started || stopping) return;
+    if (claiming !== undefined) {
+      again = true;
+      return;
+    }
+    claiming = (async () => {
+      do {
+        again = false;
+        await claimOnce();
+      } while (again);
+    })()
+      .catch((error: unknown) => {
+        log.error(
+          { err: error },
+          "Claiming actions failed; the next poll retries",
+        );
+      })
+      .finally(() => {
+        claiming = undefined;
+      });
+  }
+
+  function later(delayMs: number, then?: () => void): void {
+    if (!started || stopping) return;
+    const handle = setTimeout(
+      () => {
+        timers.delete(handle);
+        wake();
+        then?.();
+      },
+      Math.max(0, delayMs),
+    );
+    handle.unref();
+    timers.add(handle);
+  }
+
+  function poll(): void {
+    const age = now().getTime() - startedAt;
+    later(age < STARTUP_WINDOW_MS ? FAST_POLL_MS : FALLBACK_POLL_MS, poll);
+  }
+
+  async function submit(
+    kind: string,
+    input: unknown,
+    options: Omit<NewAction, "kind" | "payload">,
+  ): Promise<ActionRow | undefined> {
+    const { bulk } = definitionOf(kind);
+    const reserved = hasSlot(bulk);
+    if (reserved) take(bulk, 1);
+    let row: ActionRow | undefined;
+    try {
+      row = await insertAction(
+        db,
+        { ...options, kind, payload: input },
+        { now: now(), runningOn: reserved ? workerId : null },
+      );
+    } finally {
+      if (reserved && row === undefined) take(bulk, -1);
+    }
+    if (row?.status === "RUNNING") launch(row);
+    if (row?.status === "QUEUED") {
+      maybeQueued = true;
+      wake();
+    }
+    return row;
+  }
+
+  return {
+    workerId,
+    submit,
+    async record(ix, ref) {
+      const input = definitionOf(ref.kind).validate(inputOf(ix));
+      await submit(ref.kind, input, {
+        source: ix.type,
+        actorDiscordUserId: ix.actor.userId,
+        dedupeKey: ix.id,
+        replyToken: ix.token,
+        replyExpiresAt: new Date(now().getTime() + REPLY_TTL_MS),
+      });
+    },
+    start() {
+      started = true;
+      startedAt = now().getTime();
+      wake();
+      poll();
+    },
+    async stop() {
+      stopping = true;
+      for (const handle of timers) clearTimeout(handle);
+      await claiming;
+      await Promise.all(running.values());
+    },
+    async drain() {
+      for (;;) {
+        await Promise.all(running.values());
+        if ((await claimOnce()) === 0 && running.size === 0) return;
+      }
+    },
+  };
+}

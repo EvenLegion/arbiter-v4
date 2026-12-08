@@ -1,0 +1,180 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
+import { createDb } from "../db/client.ts";
+import { action } from "../db/schema/index.ts";
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from "../db/testing/test-database.ts";
+import { createLog } from "../log.ts";
+import { createTestApp, TEST_START, type TestApp } from "../testing/app.ts";
+import { commandInteraction } from "../testing/interaction.ts";
+import { defineAction } from "./steps.ts";
+import { claimActions, insertAction, LEASE_MS } from "./store.ts";
+
+let database: TestDatabase;
+let bot: TestApp;
+let release = Promise.withResolvers<void>();
+let ran = 0;
+
+const simple = defineAction({
+  kind: "test.simple",
+  input: z.object({ who: z.string().optional() }),
+  async run(ctx) {
+    ran += 1;
+    await ctx.step("reply", () => Promise.resolve("ok"));
+  },
+});
+
+const committing = defineAction({
+  kind: "test.committing",
+  input: z.object({}),
+  async run(ctx) {
+    await ctx.commit("save", () => Promise.resolve());
+  },
+});
+
+const held = defineAction({
+  kind: "test.held",
+  input: z.object({}),
+  async run(ctx) {
+    await ctx.step("first", () => release.promise);
+    await ctx.step("second", () => Promise.resolve());
+  },
+});
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  bot = await createTestApp({
+    db: database.db,
+    actions: [simple, committing, held],
+  });
+});
+
+afterAll(async () => {
+  bot.stop();
+  await database.drop();
+});
+
+const load = async (id: number) => {
+  const [row] = await bot.app.db.select().from(action).where(eq(action.id, id));
+  return row;
+};
+
+const queued = (kind: string) =>
+  insertAction(
+    bot.app.db,
+    { kind, payload: {}, source: "system" },
+    { now: TEST_START, runningOn: null },
+  );
+
+test("recording the same interaction twice stores one action", async () => {
+  const { ix } = commandInteraction("simple");
+  ran = 0;
+  await bot.app.actions.record(ix, simple);
+  await bot.app.actions.record(ix, simple);
+  await bot.app.actions.drain();
+
+  const rows = await bot.app.db
+    .select()
+    .from(action)
+    .where(eq(action.dedupeKey, ix.id));
+  expect(rows.map((row) => row.status)).toEqual(["SUCCEEDED"]);
+  expect(ran).toBe(1);
+});
+
+test("a simple action's bookkeeping is 2 statements, 3 with a commit step", async () => {
+  const { db, actions } = bot.app;
+  const claimInDrain = 1;
+  for (const [definition, expected] of [
+    [simple, 2],
+    [committing, 3],
+  ] as const) {
+    const before = db.statements();
+    await actions.record(commandInteraction("x").ix, definition);
+    await actions.drain();
+    expect(db.statements() - before).toBe(expected + claimInDrain);
+  }
+});
+
+test("two claimers on one database never claim the same action", async () => {
+  const ids = new Set<number>();
+  for (let n = 0; n < 12; n += 1) ids.add((await queued(simple.kind))!.id);
+  const log = createLog("silent");
+  const pools = [
+    createDb(database.url, { log }),
+    createDb(database.url, { log }),
+  ];
+  const claimed: Record<string, number[]> = { a: [], b: [] };
+  for (let round = 0; round < 4; round += 1) {
+    await Promise.all(
+      pools.map(async (pool, index) => {
+        const workerId = index === 0 ? "a" : "b";
+        const rows = await claimActions(pool, {
+          workerId,
+          now: TEST_START,
+          kinds: [simple.kind],
+          bulkKinds: [],
+          free: 4,
+          bulkFree: 0,
+        });
+        claimed[workerId]!.push(...rows.map((row) => row.id));
+      }),
+    );
+  }
+  await Promise.all(pools.map((pool) => pool.close()));
+
+  const all = [...claimed.a!, ...claimed.b!];
+  expect(new Set(all).size).toBe(all.length);
+  expect(new Set(all)).toEqual(ids);
+});
+
+test("an expired lease is reclaimed with attempts + 1, and an unknown kind is never claimed", async () => {
+  const { db } = bot.app;
+  const [crashed] = await Promise.all([
+    insertAction(
+      db,
+      { kind: committing.kind, payload: {}, source: "system" },
+      { now: TEST_START, runningOn: "gone" },
+    ),
+    queued("test.unknown"),
+  ]);
+  const claim = (now: Date) =>
+    claimActions(db, {
+      workerId: "next",
+      now,
+      kinds: [committing.kind],
+      bulkKinds: [],
+      free: 4,
+      bulkFree: 1,
+    });
+
+  expect(await claim(new Date(TEST_START.getTime() + LEASE_MS - 1))).toEqual(
+    [],
+  );
+  const later = new Date(TEST_START.getTime() + LEASE_MS + 1);
+  const rows = await claim(later);
+  expect(rows.map((row) => [row.id, row.attempts, row.workerId])).toEqual([
+    [crashed!.id, 1, "next"],
+  ]);
+  expect(await claim(later)).toEqual([]);
+});
+
+test("stop() returns running actions to QUEUED with no attempt counted", async () => {
+  release = Promise.withResolvers<void>();
+  const row = await bot.app.actions.submit(held.kind, {}, { source: "system" });
+  expect(row?.status).toBe("RUNNING");
+
+  const stopped = bot.app.actions.stop();
+  release.resolve();
+  await stopped;
+
+  expect(await load(row!.id)).toMatchObject({
+    status: "QUEUED",
+    attempts: 0,
+    workerId: null,
+    leaseUntil: null,
+    steps: { first: { status: "done", label: "first" } },
+  });
+});

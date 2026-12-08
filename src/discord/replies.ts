@@ -30,6 +30,10 @@ export function refusal(requirement: Requirement): string {
   return REFUSALS[requirement];
 }
 
+export function discordReason(kind: DiscordErrorKind): string {
+  return DISCORD_FAILURES[kind];
+}
+
 export function failure(error: unknown, ref: string): string {
   if (error instanceof UserError) return error.message;
   if (error instanceof DiscordError) {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "../actions/errors.ts";
+import { createActions } from "../actions/worker.ts";
 import type { App } from "../app.ts";
 import { settableClock } from "../clock.ts";
 import { loadConfig } from "../config.ts";
@@ -21,7 +22,7 @@ function setup(routes: Route[], authorize: Authorize = () => true) {
   const clock = settableClock(new Date("2026-12-08T00:00:00Z"));
   const log = createLog("silent");
   const db = createDb("postgres://x/y", { log });
-  const app: App = {
+  const services = {
     config: loadConfig({ DATABASE_URL: "postgres://x/y", DISCORD_FAKE: "1" }),
     clock,
     log,
@@ -29,6 +30,7 @@ function setup(routes: Route[], authorize: Authorize = () => true) {
     discord: new FakeDiscord(),
     divisions: createDivisionCache(db, clock),
   };
+  const app: App = { ...services, actions: createActions(services, []) };
   const journals = new Map<string, Response[]>();
   const recordAction: RecordAction = (ix, action) => {
     journals.get(ix.id)?.push({ method: "recordAction", args: [action.kind] });

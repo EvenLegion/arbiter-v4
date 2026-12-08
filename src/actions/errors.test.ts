@@ -1,0 +1,68 @@
+import { expect, test } from "vitest";
+import { DiscordError } from "../discord/port.ts";
+import { classify, MAX_ATTEMPTS, retry, UserError } from "./errors.ts";
+
+const connectionLost = Object.assign(new Error("terminating connection"), {
+  code: "57P01",
+});
+
+test.each([
+  [
+    new UserError("Event is not active"),
+    { kind: "user", message: "Event is not active" },
+  ],
+  [
+    new DiscordError("permission"),
+    { kind: "permanent", discord: "permission" },
+  ],
+  [new DiscordError("cannot_dm"), { kind: "permanent", discord: "cannot_dm" }],
+  [
+    new DiscordError("unknown_member"),
+    { kind: "permanent", discord: "unknown_member" },
+  ],
+  [new DiscordError("unavailable"), { kind: "transient" }],
+  [
+    new DiscordError("rate_limited", "slow", { retryAfterMs: 42_000 }),
+    { kind: "rate_limited", retryAfterMs: 42_000 },
+  ],
+  [new Error("query failed", { cause: connectionLost }), { kind: "transient" }],
+  [
+    Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
+    { kind: "transient" },
+  ],
+  [new TypeError("x is undefined"), { kind: "bug" }],
+])("classifies %s", (error, expected) => {
+  expect(classify(error)).toEqual(expected);
+});
+
+test("transient errors back off 5 s, 30 s, 2 min, 10 min, then fail", () => {
+  const delays: number[] = [];
+  let attempts = 0;
+  for (;;) {
+    const next = retry({ kind: "transient" }, attempts, MAX_ATTEMPTS);
+    attempts = next.attempts;
+    if (next.status === "FAILED") break;
+    delays.push(next.delayMs);
+  }
+  expect(delays).toEqual([5_000, 30_000, 120_000, 600_000]);
+  expect(attempts).toBe(5);
+  expect(retry({ kind: "bug" }, 4, MAX_ATTEMPTS)).toEqual({
+    status: "FAILED",
+    attempts: 5,
+  });
+});
+
+test("a UserError fails at once and a rate limit reschedules without an attempt", () => {
+  expect(retry(classify(new UserError("No")), 0, MAX_ATTEMPTS)).toEqual({
+    status: "FAILED",
+    attempts: 0,
+  });
+  const limited = new DiscordError("rate_limited", "slow", {
+    retryAfterMs: 42_000,
+  });
+  expect(retry(classify(limited), 3, MAX_ATTEMPTS)).toEqual({
+    status: "QUEUED",
+    attempts: 3,
+    delayMs: 42_000,
+  });
+});

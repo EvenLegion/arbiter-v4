@@ -1,3 +1,85 @@
+import { DiscordError, type DiscordErrorKind } from "../discord/port.ts";
+
 export class UserError extends Error {
   override readonly name = "UserError";
+}
+
+export type Classified =
+  | { readonly kind: "user"; readonly message: string }
+  | { readonly kind: "permanent"; readonly discord: DiscordErrorKind }
+  | { readonly kind: "rate_limited"; readonly retryAfterMs: number }
+  | { readonly kind: "transient" }
+  | { readonly kind: "bug" };
+
+export const MAX_ATTEMPTS = 5;
+
+export const BACKOFF_MS = [5_000, 30_000, 120_000, 600_000] as const;
+
+const TRANSIENT_DISCORD: readonly DiscordErrorKind[] = ["unavailable"];
+
+const TRANSIENT_CODES = new Set(
+  "40001 40P01 53300 57P01 57P02 57P03 ECONNREFUSED ECONNRESET EPIPE ETIMEDOUT EAI_AGAIN".split(
+    " ",
+  ),
+);
+
+const TRANSIENT_MESSAGE =
+  /Connection terminated|timeout exceeded when trying to connect/;
+
+function causes(error: unknown): unknown[] {
+  const chain: unknown[] = [];
+  let current = error;
+  while (current !== undefined && chain.length < 5) {
+    chain.push(current);
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  return chain;
+}
+
+function transientDatabase(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code: unknown = Reflect.get(error, "code");
+  if (typeof code === "string") {
+    if (code.startsWith("08") || TRANSIENT_CODES.has(code)) return true;
+  }
+  return TRANSIENT_MESSAGE.test(error.message);
+}
+
+export function classify(error: unknown): Classified {
+  if (error instanceof UserError) {
+    return { kind: "user", message: error.message };
+  }
+  if (error instanceof DiscordError) {
+    if (error.kind === "rate_limited") {
+      return {
+        kind: "rate_limited",
+        retryAfterMs: error.retryAfterMs ?? BACKOFF_MS[0],
+      };
+    }
+    if (TRANSIENT_DISCORD.includes(error.kind)) return { kind: "transient" };
+    return { kind: "permanent", discord: error.kind };
+  }
+  if (causes(error).some(transientDatabase)) return { kind: "transient" };
+  return { kind: "bug" };
+}
+
+export type Retry =
+  | { readonly status: "QUEUED"; readonly attempts: number; delayMs: number }
+  | { readonly status: "FAILED"; readonly attempts: number };
+
+export function retry(
+  classified: Classified,
+  attempts: number,
+  maxAttempts: number,
+): Retry {
+  if (classified.kind === "rate_limited") {
+    return { status: "QUEUED", attempts, delayMs: classified.retryAfterMs };
+  }
+  if (classified.kind === "user" || classified.kind === "permanent") {
+    return { status: "FAILED", attempts };
+  }
+  const next = attempts + 1;
+  if (next >= maxAttempts) return { status: "FAILED", attempts: next };
+  const delayMs = BACKOFF_MS[Math.min(next, BACKOFF_MS.length) - 1] ?? 0;
+  return { status: "QUEUED", attempts: next, delayMs };
 }

@@ -1,14 +1,12 @@
+import type { ActionDefinition } from "./actions/steps.ts";
+import { createActions, type Actions } from "./actions/worker.ts";
 import type { Clock } from "./clock.ts";
 import type { Config } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import type { MemberEvent } from "./discord/interactions.ts";
 import type { Discord } from "./discord/port.ts";
-import {
-  createRouter,
-  type RecordAction,
-  type Router,
-} from "./discord/router.ts";
-import { routes } from "./features/index.ts";
+import { createRouter, type Router } from "./discord/router.ts";
+import { actions as definitions, routes } from "./features/index.ts";
 import {
   createDivisionCache,
   DIVISION_REFRESH_MS,
@@ -24,6 +22,7 @@ export interface App {
   readonly db: Db;
   readonly discord: Discord;
   readonly divisions: DivisionCache;
+  readonly actions: Actions;
 }
 
 export interface Bot {
@@ -33,14 +32,15 @@ export interface Bot {
   stop(): void;
 }
 
-const recordAction: RecordAction = async (_ix, action) => {
-  throw new Error(`No action engine yet to record ${action.kind} (AV4-07)`);
-};
-
-export async function createApp(parts: Omit<App, "divisions">): Promise<Bot> {
+export async function createApp(
+  parts: Omit<App, "divisions" | "actions">,
+  options: { readonly actions?: readonly ActionDefinition[] } = {},
+): Promise<Bot> {
   const divisions = createDivisionCache(parts.db, parts.clock);
   await divisions.load();
-  const app: App = { ...parts, divisions };
+  const services = { ...parts, divisions };
+  const actions = createActions(services, options.actions ?? definitions);
+  const app: App = { ...services, actions };
   const refresh = setInterval(() => {
     divisions.load().catch((error: unknown) => {
       app.log.error(
@@ -54,7 +54,7 @@ export async function createApp(parts: Omit<App, "divisions">): Promise<Bot> {
     routes,
     authorize: (actor, requirement) =>
       allows(divisions.capabilities(actor.roleIds), requirement),
-    recordAction,
+    recordAction: actions.record,
   });
   const memberEvent = async (event: MemberEvent) => {
     app.log.debug(
