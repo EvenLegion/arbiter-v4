@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { progressFor, rankCounts, TIERS, tierFor } from "./policy.ts";
+import {
+  progressFor,
+  promotion,
+  rankCounts,
+  TIERS,
+  tierFor,
+} from "./policy.ts";
 
 describe("tierFor", () => {
   test("has v3's 36 floors", () => {
@@ -72,5 +78,23 @@ describe("rankCounts", () => {
     expect(counts.byTier[2]).toBe(1);
     expect(counts.byTier[35]).toBe(1);
     expect(counts.byTier.reduce((sum, n) => sum + n, 0)).toBe(2);
+  });
+});
+
+describe("promotion", () => {
+  test.each([
+    ["first rank", 0, 1, { previous: null, current: TIERS[0], levelUp: true }],
+    ["same tier", 9, 10, null],
+    ["demotion", 14, 8, null],
+    ["still unranked", -1, 0, null],
+    [
+      "section",
+      1,
+      2,
+      { previous: TIERS[0], current: TIERS[1], levelUp: false },
+    ],
+    ["level", 6, 8, { previous: TIERS[5], current: TIERS[6], levelUp: true }],
+  ] as const)("%s", (_name, before, after, expected) => {
+    expect(promotion(before, after)).toEqual(expected);
   });
 });
