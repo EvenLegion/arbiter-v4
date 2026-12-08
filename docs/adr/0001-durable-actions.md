@@ -55,9 +55,10 @@ QUEUED / RUNNING ─► CANCELLED
 | `RUNNING`          | `PARTIAL`   | worker: the required work is done, and some optional step or some items failed               |
 | `RUNNING`          | `FAILED`    | worker: a required step failed for good, or `attempts` reached `maxAttempts`                 |
 | `RUNNING`          | `QUEUED`    | worker: retryable error (sets `runAt`), graceful shutdown, or recovery of an expired lease   |
+| `FAILED`           | `QUEUED`    | a staff member's retry (ADR 0018, D510): an action that failed for a reason other than a refusal, keeping its finished steps |
 | `QUEUED`/`RUNNING` | `CANCELLED` | `/staff actions cancel` sets `cancelRequestedAt`; the worker ends the action at its next step or item boundary after a write returns the request, or when it next claims a queued one |
 
-`SUCCEEDED`, `PARTIAL`, `FAILED` and `CANCELLED` are terminal. Transitions live in one pure table (`src/actions/machine.ts`) and one store function that applies them with compare-and-set (`WHERE id = ? AND status = ?`), so an illegal or raced transition changes no row.
+`SUCCEEDED`, `PARTIAL` and `CANCELLED` are terminal. `FAILED` is too, except for a staff member's retry. Transitions live in one pure table (`src/actions/machine.ts`) and one store function that applies them with compare-and-set (`WHERE id = ? AND status = ?`), so an illegal or raced transition changes no row.
 
 ### Steps: what is retried and what stops
 

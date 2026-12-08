@@ -63,6 +63,7 @@ stateDiagram-v2
     RUNNING --> CANCELLED: /staff actions cancel, at the next boundary
     SUCCEEDED --> [*]
     PARTIAL --> [*]
+    FAILED --> QUEUED: staff retry (D510), not after a refusal
     FAILED --> [*]
     CANCELLED --> [*]
 ```
