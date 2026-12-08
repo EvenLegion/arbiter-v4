@@ -63,7 +63,7 @@ stateDiagram-v2
     RUNNING --> CANCELLED: /staff actions cancel, at the next boundary
     SUCCEEDED --> [*]
     PARTIAL --> [*]
-    FAILED --> QUEUED: staff retry (D510), not after a refusal
+    FAILED --> QUEUED: /staff actions retry (D510, D540), not after a refusal
     FAILED --> [*]
     CANCELLED --> [*]
 ```
@@ -295,6 +295,7 @@ Legend: **C** commit (saved with the step record), **R** retry step, **O** once 
 | `rank.reconcile` (bulk) | `/staff rank sync apply:` | R plan* · F members* · F confirm | progress, then "Rank sync finished. N members needed a badge role change." | rerun is safe |
 | `rank.reconcile-member` | `/staff rank sync member: apply:` | R plan* · R badge* | "Updated @member's badge role." | rerun is safe |
 | `admin.cancel` | `/staff actions cancel` | C cancel* | "A-n will stop at its next checkpoint…" | rerun is safe |
+| `admin.retry` | `/staff actions retry` | C retry* | "A-n is queued again. Already done and kept: …"; the retried action's report goes by DM to its original caller | a second retry is refused, since the action is no longer FAILED |
 | `admin.prune` | daily timer | C prune* | nothing | **nobody is told**; tomorrow's run prunes |
 | `dev.members-sync` (bulk) | `/dev members sync apply:` | C members* · R plan* · F nicknames* · R confirm · badges (as rank.reconcile) | progress, then a summary | rerun is safe |
 | `dev.nickname-transform` (bulk) | `/dev nickname transform apply:` | R plan* · F nicknames* | progress, then a summary | rerun is safe |

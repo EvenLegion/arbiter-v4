@@ -8,6 +8,7 @@ import {
   reportSchema,
   type Cause,
 } from "../../actions/report.ts";
+import { retryRefusal } from "../../actions/retry.ts";
 import { readSteps, type Steps } from "../../actions/steps.ts";
 import type { Message } from "../../discord/port.ts";
 import type { ItemCounts, Listed, Shown } from "./store.ts";
@@ -126,6 +127,11 @@ export function showView(row: Shown, items: ItemCounts): Message {
     ...stateLines(row),
     ...(ended && cause !== undefined && row.status !== "SUCCEEDED"
       ? [`How it ended: ${ENDED_BY[cause]}`]
+      : []),
+    ...(retryRefusal(row, () => true) === undefined
+      ? [
+          `Staff can restart it with \`/staff actions retry action:${row.id}\`, keeping what it finished.`,
+        ]
       : []),
     ...(ended
       ? [

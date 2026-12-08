@@ -2,7 +2,7 @@ import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError } from "../../actions/errors.ts";
 import { actionStatus } from "../../db/schema/index.ts";
 import { command, group, type Route } from "../../discord/routes.ts";
-import { cancelAction } from "./actions.ts";
+import { cancelAction, retryFailedAction } from "./actions.ts";
 import { actionDetail, recentActions } from "./store.ts";
 import { listView, showView } from "./view.ts";
 
@@ -67,4 +67,20 @@ const cancel = command({
   reply: "ephemeral",
 });
 
-export const adminRoutes: readonly Route[] = [staffActions, list, show, cancel];
+const retry = command({
+  name: "staff actions retry",
+  description: "Restart a failed action, keeping the steps it already finished",
+  options: [actionOption],
+  requires: "staff",
+  kind: "action",
+  action: retryFailedAction,
+  reply: "ephemeral",
+});
+
+export const adminRoutes: readonly Route[] = [
+  staffActions,
+  list,
+  show,
+  cancel,
+  retry,
+];
