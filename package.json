@@ -21,7 +21,8 @@
     "check:pr-title": "node scripts/check-pr-title.ts",
     "check:migrations": "node scripts/check-migrations.ts",
     "db:setup": "node --env-file-if-exists=.env scripts/db-setup.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:benchmark": "node --env-file-if-exists=.env scripts/benchmark.ts"
   },
   "dependencies": {
     "discord-api-types": "catalog:",
