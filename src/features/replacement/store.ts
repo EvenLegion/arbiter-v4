@@ -156,27 +156,30 @@ async function assess(db: Tx, rows: readonly Account[], pair: ReplacementPair) {
   if (pair.oldDiscordUserId === pair.newDiscordUserId) {
     return result([{ kind: "same_user" }]);
   }
-  if (old === undefined || next === undefined) {
-    return result([
-      ...(old === undefined ? [{ kind: "old_missing" } as const] : []),
-      ...(next === undefined ? [{ kind: "new_missing" } as const] : []),
-    ]);
-  }
-  if (old.mergedIntoUserId === next.id) return result([], true);
   const blockers: Blocker[] = [];
+  if (old === undefined) blockers.push({ kind: "old_missing" });
+  if (next === undefined) blockers.push({ kind: "new_missing" });
+  if (old === undefined) return result(blockers);
+  if (next !== undefined && old.mergedIntoUserId === next.id) {
+    return result([], true);
+  }
   if (old.mergedIntoUserId !== null) {
     blockers.push({ kind: "old_merged_elsewhere" });
   }
-  if (next.mergedIntoUserId !== null) blockers.push({ kind: "new_merged" });
-  const open = await inOpenEvents(db, [old.id, next.id]);
+  if (next !== undefined && next.mergedIntoUserId !== null) {
+    blockers.push({ kind: "new_merged" });
+  }
+  const open = await inOpenEvents(db, [old.id, ...(next ? [next.id] : [])]);
   if (open.has(old.id)) blockers.push({ kind: "in_event", account: "old" });
-  if (open.has(next.id)) blockers.push({ kind: "in_event", account: "new" });
+  if (next && open.has(next.id)) {
+    blockers.push({ kind: "in_event", account: "new" });
+  }
   return result(blockers);
 }
 
-function copiedNickname(old: Account, next: Account): string | null {
+function copiedNickname(old: Account, next?: Account): string | null {
   return old.discordNickname.trim() !== "" &&
-    old.discordNickname !== next.discordNickname
+    old.discordNickname !== next?.discordNickname
     ? old.discordNickname
     : null;
 }
@@ -193,7 +196,7 @@ export async function previewReplacement(
     new: next,
     ...assessment
   } = await assess(db, await accounts(db, pair), pair);
-  if (old === undefined || next === undefined || old.id === next.id) {
+  if (old === undefined || old.id === next?.id) {
     return {
       ...assessment,
       counts: NO_COUNTS,
@@ -201,17 +204,22 @@ export async function previewReplacement(
       copiedNickname: null,
     };
   }
-  const [from, to] = [old.id, next.id];
+  const [from, to] = [old.id, next?.id];
   const count = (columns: readonly [AnyPgColumn, ...AnyPgColumn[]]) =>
     db.$count(columns[0].table, referencing(columns, from));
   const shared = ([owner, key]: readonly [AnyPgColumn, AnyPgColumn]) =>
-    db.$count(
-      owner.table,
-      and(
-        eq(owner, from),
-        inArray(key, db.select({ key }).from(owner.table).where(eq(owner, to))),
-      ),
-    );
+    to === undefined
+      ? sql<number>`0`
+      : db.$count(
+          owner.table,
+          and(
+            eq(owner, from),
+            inArray(
+              key,
+              db.select({ key }).from(owner.table).where(eq(owner, to)),
+            ),
+          ),
+        );
   const [row] = await db
     .select({
       counts: {
@@ -232,16 +240,19 @@ export async function previewReplacement(
     .from(user)
     .where(eq(user.id, from));
   if (row === undefined) throw new Error(`User ${from} was not found`);
-  const awardEvents = await db
-    .select({ id: event.id, name: event.name })
-    .from(event)
-    .where(
-      and(
-        inArray(event.id, awardEventIds(db, from)),
-        inArray(event.id, awardEventIds(db, to)),
-      ),
-    )
-    .orderBy(event.id);
+  const awardEvents =
+    to === undefined
+      ? []
+      : await db
+          .select({ id: event.id, name: event.name })
+          .from(event)
+          .where(
+            and(
+              inArray(event.id, awardEventIds(db, from)),
+              inArray(event.id, awardEventIds(db, to)),
+            ),
+          )
+          .orderBy(event.id);
   return {
     ...assessment,
     counts: assessment.alreadyReplaced

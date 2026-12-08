@@ -13,7 +13,7 @@ import { reconcilesFor } from "./policy.ts";
 import { ensureUsers, isMergedAccount } from "./store.ts";
 import { welcomeMessage } from "./view.ts";
 
-const profile = z.object({
+export const profile = z.object({
   userId: z.string(),
   username: z.string(),
   globalName: z.string().nullable(),
