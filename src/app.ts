@@ -20,6 +20,7 @@ import { createEchoFilter } from "./features/members/echo.ts";
 import { allows } from "./features/members/policy.ts";
 import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
+import { createIncidents, type Incidents } from "./incidents/reporter.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;
@@ -31,6 +32,7 @@ export interface App {
   readonly db: Db;
   readonly discord: Discord;
   readonly divisions: DivisionCache;
+  readonly incidents: Incidents;
   readonly actions: Actions;
 }
 
@@ -44,7 +46,7 @@ export interface Bot {
 }
 
 export async function createApp(
-  parts: Omit<App, "divisions" | "actions">,
+  parts: Omit<App, "divisions" | "incidents" | "actions">,
   options: { readonly actions?: readonly ActionDefinition[] } = {},
 ): Promise<Bot> {
   const divisions = createDivisionCache(parts.db, parts.clock);
@@ -61,7 +63,13 @@ export async function createApp(
   }
   const echoes = createEchoFilter(parts.clock);
   const discord = echoes.watch(parts.discord);
-  const services = { ...parts, discord, divisions };
+  const incidents = createIncidents({
+    discord: parts.discord.as("interactive"),
+    clock: parts.clock,
+    log: parts.log,
+    channelId: parts.config.channels.error,
+  });
+  const services = { ...parts, discord, divisions, incidents };
   const tracker = createTracker(services);
   const actions = createActions(services, options.actions ?? definitions, {
     settled: (kind) => {
@@ -110,6 +118,9 @@ export async function createApp(
       }
     }
   };
-  const stop = () => clearInterval(refresh);
+  const stop = () => {
+    clearInterval(refresh);
+    incidents.stop();
+  };
   return { app, router, tracker, memberEvent, readyReviews, stop };
 }
