@@ -204,9 +204,20 @@ export function commandJson(routes: readonly Route[]): CommandJson[] {
   ];
 }
 
-const isDev = (route: Route) =>
-  (route.type === "command" || route.type === "group") &&
-  route.name.split(" ")[0] === "dev";
+function isDev(route: Route): boolean {
+  if (route.type === "button" || route.type === "modal") return false;
+  const name = route.type === "autocomplete" ? route.command : route.name;
+  return name.split(" ")[0] === "dev";
+}
+
+export const devAllowed = (
+  route: Route,
+  interactionGuildId: string | null,
+  guilds: { readonly guildId: string; readonly devGuildId: string | undefined },
+): boolean =>
+  !isDev(route) ||
+  (guilds.devGuildId === guilds.guildId &&
+    interactionGuildId === guilds.devGuildId);
 
 export function guildCommands(
   routes: readonly Route[],

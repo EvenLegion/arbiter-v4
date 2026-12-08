@@ -13,17 +13,26 @@ import {
   type Response,
 } from "../testing/interaction.ts";
 import { FakeDiscord } from "./fake.ts";
-import type { Interaction } from "./interactions.ts";
+import type { CommandInteraction, Interaction } from "./interactions.ts";
 import { DiscordError } from "./port.ts";
+import { DEV_ONLY } from "./replies.ts";
 import { type Authorize, createRouter, type RecordAction } from "./router.ts";
 import { button, command, type Route } from "./routes.ts";
 
-function setup(routes: Route[], authorize: Authorize = () => true) {
+function setup(
+  routes: Route[],
+  authorize: Authorize = () => true,
+  env: Record<string, string> = {},
+) {
   const clock = settableClock(new Date("2026-12-08T00:00:00Z"));
   const log = createLog("silent");
   const db = createDb("postgres://x/y", { log });
   const services = {
-    config: loadConfig({ DATABASE_URL: "postgres://x/y", DISCORD_FAKE: "1" }),
+    config: loadConfig({
+      DATABASE_URL: "postgres://x/y",
+      DISCORD_FAKE: "1",
+      ...env,
+    }),
     clock,
     log,
     db,
@@ -105,6 +114,34 @@ describe("ingress", () => {
       ]);
     }
     expect(run).not.toHaveBeenCalled();
+  });
+
+  const guild = "200000000000000001";
+  const other = "200000000000000002";
+  it.each([
+    [{}, false],
+    [{ DISCORD_GUILD_ID: guild, DEV_GUILD_ID: other }, false],
+    [{ DEV_GUILD_ID: guild }, false],
+    [{ DISCORD_GUILD_ID: other, DEV_GUILD_ID: guild }, false],
+    [{ DISCORD_GUILD_ID: other, DEV_GUILD_ID: other }, false],
+    [{ DISCORD_GUILD_ID: guild, DEV_GUILD_ID: guild }, true],
+  ])("runs /dev only in the dev guild (%j)", async (env, runs) => {
+    const ran = { content: "ran" };
+    const run = vi.fn<(ix: CommandInteraction) => Promise<void>>((ix) =>
+      ix.reply(ran),
+    );
+    const dev = command({
+      name: "dev members sync",
+      description: "Sync",
+      kind: "read",
+      requires: "staff",
+      run,
+    });
+    const built = commandInteraction("dev members sync");
+    await setup([dev], () => true, env).ingress(built);
+    const refused = { content: DEV_ONLY, ephemeral: true };
+    const reply = runs ? ran : refused;
+    expect(built.responses).toEqual([{ method: "reply", args: [reply] }]);
   });
 
   it("turns a thrown error into a specific ephemeral reply", async () => {

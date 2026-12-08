@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import { defineAction, type Services } from "../../actions/steps.ts";
+import {
+  defineAction,
+  type ActionContext,
+  type Services,
+} from "../../actions/steps.ts";
 import {
   checkBadgeRoles,
   planBadges,
@@ -74,51 +78,68 @@ const plannedItem = z.object({
   roleIds: z.array(z.string()),
 });
 
+export async function reconcileBadges(
+  ctx: ActionContext,
+  names = {
+    plan: "plan",
+    items: "members",
+    confirm: "confirm",
+    planLabel: "Plan",
+    confirmLabel: "Confirm",
+  },
+): Promise<number> {
+  const items = await ctx.step(
+    names.plan,
+    async () => {
+      await checkReady(ctx);
+      const plan = await readPlan(ctx);
+      return plan.members
+        .filter((member) => member.change)
+        .map((member) => ({
+          key: member.userId,
+          label: `<@${member.userId}>`,
+          total: member.total,
+          roleIds: [...member.badgeRoleIds],
+        }));
+    },
+    { label: names.planLabel, result: z.array(plannedItem) },
+  );
+  if (items.length === 0) return 0;
+  const summary = await ctx.forEachItem(
+    names.items,
+    items,
+    async (item) => {
+      const member = { userId: item.key, roleIds: item.roleIds };
+      await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
+    },
+    { label: "Badge roles" },
+  );
+  const problems = new Set(summary.problems.map((problem) => problem.key));
+  const changed = items.flatMap((item) =>
+    problems.has(item.key) ? [] : [item.key],
+  );
+  if (changed.length > 0) {
+    await ctx.forEachItem(
+      names.confirm,
+      confirmBatches(changed),
+      (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
+      {
+        label: `${names.confirmLabel} (batches of ${CONFIRM_BATCH})`,
+        required: false,
+      },
+    );
+  }
+  return items.length;
+}
+
 export const reconcileAllBadges = defineAction({
   kind: "rank.reconcile",
   input: z.object({}),
   bulk: true,
   singletonKey: () => "rank-sync",
   async run(ctx) {
-    const items = await ctx.step(
-      "plan",
-      async () => {
-        await checkReady(ctx);
-        const plan = await readPlan(ctx);
-        return plan.members
-          .filter((member) => member.change)
-          .map((member) => ({
-            key: member.userId,
-            label: `<@${member.userId}>`,
-            total: member.total,
-            roleIds: [...member.badgeRoleIds],
-          }));
-      },
-      { label: "Plan", result: z.array(plannedItem) },
-    );
-    if (items.length === 0) return NOTHING_TO_DO;
-    const summary = await ctx.forEachItem(
-      "members",
-      items,
-      async (item) => {
-        const member = { userId: item.key, roleIds: item.roleIds };
-        await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
-      },
-      { label: "Badge roles" },
-    );
-    const problems = new Set(summary.problems.map((problem) => problem.key));
-    const changed = items.flatMap((item) =>
-      problems.has(item.key) ? [] : [item.key],
-    );
-    if (changed.length > 0) {
-      await ctx.forEachItem(
-        "confirm",
-        confirmBatches(changed),
-        (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
-        { label: `Confirm (batches of ${CONFIRM_BATCH})`, required: false },
-      );
-    }
-    return reconciled(items.length);
+    const count = await reconcileBadges(ctx);
+    return count === 0 ? NOTHING_TO_DO : reconciled(count);
   },
 });
 

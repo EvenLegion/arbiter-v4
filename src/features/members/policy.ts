@@ -1,7 +1,12 @@
 import type { divisionKind } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
 import type { Requirement } from "../../discord/routes.ts";
-import { buildNickname, type PrefixDivision } from "../nicknames/policy.ts";
+import {
+  buildNickname,
+  stripLegacyRankSymbol,
+  stripPrefixSegments,
+  type PrefixDivision,
+} from "../nicknames/policy.ts";
 
 export type DivisionKind = (typeof divisionKind.enumValues)[number];
 
@@ -55,6 +60,16 @@ export function baseNicknameFor(
   member: Pick<Member, "nickname" | "globalName" | "username">,
 ): string {
   return member.nickname ?? member.globalName ?? member.username;
+}
+
+export function newBaseNickname(
+  member: Pick<Member, "nickname" | "globalName" | "username">,
+): string {
+  const bare =
+    member.nickname === null
+      ? ""
+      : stripPrefixSegments(stripLegacyRankSymbol(member.nickname));
+  return bare.length > 0 ? bare : (member.globalName ?? member.username);
 }
 
 export type Reconciles = "badge" | "full";

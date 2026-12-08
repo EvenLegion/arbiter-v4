@@ -2,7 +2,7 @@ import { eq, isNotNull, and, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { user } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
-import { baseNicknameFor } from "./policy.ts";
+import { newBaseNickname } from "./policy.ts";
 
 export interface EnsuredUser {
   readonly id: string;
@@ -27,7 +27,7 @@ export async function ensureUsers(
       unique.map((member) => ({
         discordUserId: member.userId,
         discordUsername: member.username,
-        discordNickname: baseNicknameFor(member),
+        discordNickname: newBaseNickname(member),
         discordAvatarUrl: member.avatarUrl,
       })),
     )

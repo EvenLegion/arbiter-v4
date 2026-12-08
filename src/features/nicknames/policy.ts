@@ -47,6 +47,13 @@ export class NicknameTooLong extends UserError {
   }
 }
 
+export function stripPrefixSegments(value: string): string {
+  return value
+    .trim()
+    .replace(/^(?:[^|]+\|\s*)+/u, "")
+    .trim();
+}
+
 export function stripLegacyRankSymbol(value: string): string {
   const trimmed = value.trimEnd();
   const symbol = LEGACY_RANK_SYMBOLS.find((s) => trimmed.endsWith(` ${s}`));

@@ -9,7 +9,13 @@ import type {
   ModalInteraction,
 } from "./interactions.ts";
 import { DiscordError } from "./port.ts";
-import { failure, NO_LONGER_ACTIVE, NOT_RECORDED, refusal } from "./replies.ts";
+import {
+  DEV_ONLY,
+  failure,
+  NO_LONGER_ACTIVE,
+  NOT_RECORDED,
+  refusal,
+} from "./replies.ts";
 import type {
   ActionRef,
   AutocompleteRoute,
@@ -21,6 +27,7 @@ import type {
   Routed,
   Visibility,
 } from "./routes.ts";
+import { devAllowed } from "./routes.ts";
 
 export const UNKNOWN_ROUTE_DELAY_MS = 1500;
 
@@ -156,12 +163,16 @@ export function createRouter(options: {
           `${ix.command} ${ix.focused.name}`,
         );
         if (route === undefined) return answerUnknown(ix);
+        if (!devAllowed(route, ix.guildId, app.config)) return ix.respond([]);
         if (!authorize(ix.actor, route.requires)) return ix.respond([]);
         return ix.respond(await route.run(ix, app));
       }
       case "command": {
         const route = table.commands.get(ix.command);
         if (route === undefined) return answerUnknown(ix);
+        if (!devAllowed(route, ix.guildId, app.config)) {
+          return ix.reply({ content: DEV_ONLY, ephemeral: true });
+        }
         if (!(await allowed(ix, route.requires))) return;
         if (route.kind === "choose") {
           const chosen = route.choose(ix.options);
