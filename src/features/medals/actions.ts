@@ -75,19 +75,24 @@ export const giveMedal = defineAction({
     event: z.number().int().positive().optional(),
   }),
   async run(ctx, input) {
-    const check = await ctx.step(
+    const [roles, member] = await Promise.all([
+      ctx.discord.listRoles(),
+      ctx.discord.fetchMember(input.member),
+    ]);
+    const check = await ctx.commit(
       "check",
-      async () => {
+      async (tx) => {
+        const role = medalRole(roles, input.medal);
+        if (!role.ok) throw new UserError(role.refusal);
         const eventId = input.event ?? null;
-        const [role, found, eligible, member] = await Promise.all([
-          readRole(ctx, input.medal),
-          eventId === null
-            ? null
-            : medalEvent(ctx.db, eventId, medalEventSince(ctx.clock.now())),
-          singleEligibility(ctx.db, { discordUserId: input.member, eventId }),
-          ctx.discord.fetchMember(input.member),
-        ]);
+        const since = medalEventSince(ctx.clock.now());
+        const found =
+          eventId === null ? null : await medalEvent(tx, eventId, since);
         if (found === undefined) throw new UserError(MEDAL_REFUSALS.event);
+        const eligible = await singleEligibility(tx, {
+          discordUserId: input.member,
+          eventId,
+        });
         const result = checkSingle({
           memberId: input.member,
           roleId: role.id,
@@ -208,12 +213,14 @@ export const giveEventMedal = defineAction({
       await ctx.forEachItem(
         "dms",
         notify,
-        (member) =>
-          ctx.discord
-            .sendDm(member.key, medalDm(roleName, eventName), {
-              nonce: `${ctx.action.id}:dm`,
-            })
-            .then(() => undefined),
+        async (member) => {
+          if ((await ctx.discord.getMember(member.key)) === null) {
+            throw new DiscordError("unknown_member");
+          }
+          await ctx.discord.sendDm(member.key, medalDm(roleName, eventName), {
+            nonce: `${ctx.action.id}:dm`,
+          });
+        },
         { label: "DMs", mode: "once", required: false },
       );
     }

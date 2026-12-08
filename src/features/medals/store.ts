@@ -9,6 +9,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import type { Tx } from "../../actions/store.ts";
 import type { Db } from "../../db/client.ts";
 import {
   division,
@@ -47,7 +48,7 @@ export function medalEvents(db: Db, since: Date, text: string) {
     .limit(CHOICES);
 }
 
-export async function medalEvent(db: Db, eventId: number, since: Date) {
+export async function medalEvent(db: Db | Tx, eventId: number, since: Date) {
   const [row] = await db
     .select({ id: event.id, name: event.name, state: event.state })
     .from(event)
@@ -62,7 +63,7 @@ export async function medalEvent(db: Db, eventId: number, since: Date) {
 }
 
 export async function singleEligibility(
-  db: Db,
+  db: Db | Tx,
   target: { readonly discordUserId: string; readonly eventId: number | null },
 ): Promise<{ attended: boolean; standalone: boolean }> {
   const standalone = exists(
