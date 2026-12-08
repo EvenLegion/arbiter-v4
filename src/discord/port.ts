@@ -22,6 +22,7 @@ export interface Role {
   readonly id: string;
   readonly name: string;
   readonly position: number;
+  readonly manageable: boolean;
 }
 
 export interface VoiceChannel {

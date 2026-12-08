@@ -92,7 +92,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `getMember`              | `/staff merits give`; a new `User` row has the member's avatar URL                    |
 | `listMembers`            | `/staff rank sync`; the count matches the server's member list                        |
-| `listRoles`              | `/staff medals give` autocomplete; `@everyone` is not listed                          |
+| `listRoles`              | `/staff medals give` autocomplete; `@everyone` is not listed; `/staff rank sync` flags a badge role moved above the bot's role as one it cannot manage |
 | `addRole`                | badge swap up, division selector join; the audit log shows the reason                 |
 | `removeRole`             | badge swap down, division selector leave                                             |
 | `setNickname`            | `/staff nickname set`; clearing a nickname                                           |

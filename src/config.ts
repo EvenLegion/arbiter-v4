@@ -29,12 +29,44 @@ const liveOnly = {
   EVENT_PING_ROLE_ID: snowflake,
 };
 
-export const badgeEmojiEnvName = (tier: Tier): string =>
-  `MERIT_BADGE_${tier.levelName.toUpperCase().replace(/\s+/g, "_")}_${tier.section}_EMOJI_ID`;
+const badgeEnvName = (tier: Tier, kind: "ROLE" | "EMOJI"): string =>
+  `MERIT_BADGE_${tier.levelName.toUpperCase().replace(/\s+/g, "_")}_${tier.section}_${kind}_ID`;
 
-const badgeEmojis = Object.fromEntries(
-  TIERS.map((tier) => [badgeEmojiEnvName(tier), snowflake]),
+export const badgeEmojiEnvName = (tier: Tier): string =>
+  badgeEnvName(tier, "EMOJI");
+
+export const badgeRoleEnvName = (tier: Tier): string =>
+  badgeEnvName(tier, "ROLE");
+
+const BADGE_DIVIDER_ENV_NAME = "MERIT_BADGE_DIVIDER_ROLE_ID";
+
+const BADGE_ENV_PATTERN = /^MERIT_BADGE_\w+_(?:ROLE|EMOJI)_ID$/;
+
+const badgeVariables = Object.fromEntries(
+  TIERS.flatMap((tier) => [
+    [badgeRoleEnvName(tier), snowflake],
+    [badgeEmojiEnvName(tier), snowflake],
+  ]),
 );
+
+function badgeRoleIssues(env: Record<string, unknown>): [string, string][] {
+  const owners = new Map<string, string>();
+  for (const [name, value] of Object.entries(env)) {
+    const other = name.endsWith("_ROLE_ID") && !name.startsWith("MERIT_BADGE_");
+    if (other && typeof value === "string" && !owners.has(value)) {
+      owners.set(value, name);
+    }
+  }
+  const issues: [string, string][] = [];
+  for (const name of [...TIERS.map(badgeRoleEnvName), BADGE_DIVIDER_ENV_NAME]) {
+    const roleId: unknown = Reflect.get(env, name);
+    if (typeof roleId !== "string") continue;
+    const owner = owners.get(roleId);
+    if (owner === undefined) owners.set(roleId, name);
+    else issues.push([name, `uses the same role ID as ${owner}`]);
+  }
+  return issues;
+}
 
 export const envSchema = z
   .object({
@@ -49,9 +81,13 @@ export const envSchema = z
     EVENT_TRACKING_INTERVAL_SECONDS: optional(z.coerce.number().int().min(1)),
     EVENT_FEEDBACK_FORM_URL: optional(z.url()),
     LGN_SALUTE_EMOJI_ID: snowflake,
-    ...badgeEmojis,
+    ...badgeVariables,
+    [BADGE_DIVIDER_ENV_NAME]: snowflake,
   })
   .superRefine((env, context) => {
+    for (const [name, message] of badgeRoleIssues(env)) {
+      context.addIssue({ code: "custom", path: [name], message });
+    }
     if (env.DISCORD_FAKE === "1") return;
     for (const name of Object.keys(liveOnly)) {
       if (Reflect.get(env, name) === undefined) {
@@ -91,6 +127,8 @@ export type Config = {
   };
   readonly badges: {
     readonly emojiIds: ReadonlyMap<number, string>;
+    readonly roleIds: ReadonlyMap<number, string>;
+    readonly dividerRoleId: string | null;
   };
 };
 
@@ -102,13 +140,29 @@ export function loadConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Config {
   const parsed = envSchema.safeParse(env);
-  if (!parsed.success) {
-    const lines = parsed.error.issues.map(
+  const unknown = Object.entries(env).flatMap(([name, value]) =>
+    BADGE_ENV_PATTERN.test(name) &&
+    !ENV_NAMES.includes(name) &&
+    blankIsUnset(value) !== undefined
+      ? [`  ${name} names no badge tier`]
+      : [],
+  );
+  if (!parsed.success || unknown.length > 0) {
+    const lines = (parsed.error?.issues ?? []).map(
       (issue) => `  ${issue.path.join(".")} ${issue.message}`,
     );
-    throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
+    throw new ConfigError(
+      `Invalid configuration:\n${[...lines, ...unknown].join("\n")}`,
+    );
   }
   const vars = parsed.data;
+  const tierIds = (envName: (tier: Tier) => string) =>
+    new Map(
+      TIERS.flatMap((tier) => {
+        const value: unknown = Reflect.get(vars, envName(tier));
+        return typeof value === "string" ? [[tier.tier, value] as const] : [];
+      }),
+    );
   return {
     databaseUrl: vars.DATABASE_URL,
     logLevel: vars.LOG_LEVEL ?? "info",
@@ -135,12 +189,9 @@ export function loadConfig(
       saluteEmojiId: vars.LGN_SALUTE_EMOJI_ID,
     },
     badges: {
-      emojiIds: new Map(
-        TIERS.flatMap((tier) => {
-          const emojiId: unknown = Reflect.get(vars, badgeEmojiEnvName(tier));
-          return typeof emojiId === "string" ? [[tier.tier, emojiId]] : [];
-        }),
-      ),
+      emojiIds: tierIds(badgeEmojiEnvName),
+      roleIds: tierIds(badgeRoleEnvName),
+      dividerRoleId: vars.MERIT_BADGE_DIVIDER_ROLE_ID ?? null,
     },
   };
 }
