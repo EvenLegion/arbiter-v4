@@ -15,6 +15,7 @@ import {
   TRACKED_KINDS,
   type EventState,
 } from "./policy.ts";
+import { ensureUsers, type Profile } from "../members/store.ts";
 import {
   liveEvents,
   reserveChannel,
@@ -26,6 +27,7 @@ export interface NewChild {
   readonly eventId: number;
   readonly channelId: string;
   readonly actorDiscordUserId: string;
+  readonly actor: Profile | null;
 }
 
 export type ChildResult =
@@ -62,14 +64,19 @@ export async function addChild(tx: Tx, child: NewChild): Promise<ChildResult> {
       ? { kind: "parent", name }
       : { kind: "tracked", name };
   }
-  if (target.userId === null) return { kind: "unknownActor" };
+  const [ensured] =
+    target.userId === null && child.actor !== null
+      ? await ensureUsers(tx, [child.actor])
+      : [];
+  const addedBy = target.userId ?? ensured?.id;
+  if (addedBy === undefined) return { kind: "unknownActor" };
   await tx
     .insert(eventChannel)
     .values({
       eventSessionId: child.eventId,
       channelId: child.channelId,
       kind: "CHILD_VC",
-      addedByUserId: target.userId,
+      addedByUserId: addedBy,
     })
     .onConflictDoNothing({
       target: [eventChannel.eventSessionId, eventChannel.channelId],
