@@ -95,7 +95,13 @@ export function renderIncident(incident: Incident): Message {
           files: [
             {
               name: PROBLEMS_FILE,
-              content: masked(problemsCsv(incident.problems)),
+              content: problemsCsv(
+                incident.problems.map((problem) => ({
+                  ...problem,
+                  label: masked(problem.label),
+                  note: masked(problem.note),
+                })),
+              ),
             },
           ],
         }),
