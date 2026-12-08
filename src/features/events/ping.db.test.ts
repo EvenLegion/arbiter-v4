@@ -86,6 +86,12 @@ const sentAt = async (eventId: number) => {
   return row!.at;
 };
 
+const limited = () =>
+  discord.failNext(
+    "sendMessage",
+    new DiscordError("rate_limited", "429", { retryAfterMs: 1_000 }),
+  );
+
 test("the ping is claimed once; a second claim, from the same or another action, and a claim on an ended event are refused; releasing works only for the claim that was made", async () => {
   const eventId = await activeEvent();
   const drainClaim = 1;
@@ -140,11 +146,6 @@ test("a send Discord refused releases the claim; an unknown outcome keeps it", a
 
 test("a rate-limited send is retried under the same claim and nonce, and released without sending once the event has ended", async () => {
   const eventId = await activeEvent();
-  const limited = () =>
-    discord.failNext(
-      "sendMessage",
-      new DiscordError("rate_limited", "429", { retryAfterMs: 1_000 }),
-    );
   limited();
   const sentBefore = pings().length;
   expect(await ping(eventId)).toMatchObject({ status: "QUEUED" });
