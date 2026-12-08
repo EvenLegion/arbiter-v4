@@ -40,6 +40,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff rank sync apply:True`, then `/staff actions cancel` before it finishes: the report asks staff to run the sync again.
 - [ ] Startup with a `MERIT_BADGE_*_ROLE_ID` set to a division's role ID: the bot refuses to start and names the role.
 - [ ] `/staff division breakdown`: table renders in Discord's width on desktop and mobile; Prev and Next turn the four pages; only the caller sees it unless `public:True`. As a non-staff member it is refused, and so is a page button pressed by a non-staff member on a public reply.
+- [ ] `/staff division sync`: the preview counts members, new users, division changes and replaced accounts and changes nothing. After removing a division role by hand while the bot is stopped, `apply:True` removes that membership and changes no nickname.
 
 ### Events
 
@@ -105,6 +106,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff member migrate` with `old_id` `<@123…` or `123…>` is refused. With both accounts holding a pending name change request, the preview says both stay pending. The role lines come right after the title. With twenty or more long-named roles to copy and ten long-named events, the preview is cut to fit and still shows the pending-request line and the above-the-bot warning.
 - [ ] `/dev members sync`: the preview counts members, bots, new users, division, nickname and badge changes; with `apply:True` a member with no `User` row gets one, a member whose division roles and memberships differ is reconciled, and nicknames and badge roles match the preview; a new member whose nickname was `LGN | Name` keeps `LGN | Name`, not `LGN | LGN | Name`. Run it again: nothing changes. Confirm in the Discord client that `/dev` commands are present here.
 - [ ] `/dev nickname transform` with each of `strip-prefix`, `strip-suffix` and `reset`, for one member and for all: the preview matches what the apply does, and the audit log shows `Development nickname <action>`.
+- [ ] `/dev nickname transform` with `apply:True`: the result says "N changed", counting a nickname Discord refused as failed; for one `member` with no `User` row it is refused with "Selected user is not present in the User table."
 - [ ] Run any command from a second guild the bot is in: it is refused with "This command can only be used in the Even Legion server." Run a `/dev` command with `DEV_GUILD_ID` changed and the bot restarted before the commands are removed: it is refused with "`/dev` commands run only in the dev guild."
 - [ ] `/rank`, `/merits`, `/staff actions list` and `show`, `/staff member migrate` and `/staff division breakdown` show "thinking…" and then the result, private unless `public:True`; their Prev and Next buttons still edit the same message in place.
 - [ ] `/staff member accept` or `/staff nickname set` with a name of only spaces: refused with "`name` must not be empty. Nothing was changed." (the option's own name).

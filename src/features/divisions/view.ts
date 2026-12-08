@@ -3,12 +3,15 @@ import {
   ComponentType,
   type APIButtonComponent,
 } from "discord-api-types/v10";
+import { QUIET } from "../../actions/report.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { LADDER_PAGES, TIERS, TIERS_PER_PAGE } from "../rank/policy.ts";
 import { COLOR, row } from "../rank/view.ts";
 import type { Division } from "../members/divisions.ts";
 import type { NicknameOutcome } from "../nicknames/reconcile.ts";
+import type { ProjectedMember } from "../dev/policy.ts";
+import type { MembershipSync } from "./sync.ts";
 import {
   BREAKDOWN_COLUMNS,
   BREAKDOWN_GROUPS,
@@ -218,4 +221,48 @@ export function nicknameLine(
     return `Nickname already matched \`${outcome.nickname}\`.`;
   }
   return "Nickname left alone: the server owner's nickname cannot be changed.";
+}
+
+const field = (name: string, value: number) => ({
+  name,
+  value: String(value),
+  inline: true,
+});
+
+export function divisionSyncPreview(
+  members: readonly ProjectedMember[],
+): Message {
+  return {
+    content:
+      "Preview only: nothing was changed. Run it again with `apply` set to True to apply it.",
+    embeds: [
+      {
+        title: "Division Sync Preview",
+        color: COLOR,
+        fields: [
+          field("Members", members.length),
+          field("New users", members.filter((m) => !m.stored).length),
+          field(
+            "Divisions to change",
+            members.filter((m) => m.divisionsChange).length,
+          ),
+          field(
+            "Replaced accounts",
+            members.filter((m) => m.user.replaced).length,
+          ),
+        ],
+      },
+    ],
+    ...QUIET,
+  };
+}
+
+export const unsettledNote = (settled: boolean) =>
+  settled
+    ? ""
+    : " Roles were still changing on the last check; run it again to confirm.";
+
+export function divisionsSynced(result: MembershipSync): string {
+  const unsettled = unsettledNote(result.settled);
+  return `Division sync finished: ${result.members} member(s) checked, ${result.added} division membership(s) added and ${result.removed} removed, ${result.replaced} replaced account(s) left alone.${unsettled} Nicknames were not changed; run \`/staff nickname sync\` with \`apply\` set to True to update their prefixes.`;
 }

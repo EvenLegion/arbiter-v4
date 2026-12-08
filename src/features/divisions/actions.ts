@@ -13,7 +13,8 @@ import {
   type RoleEdit,
 } from "./policy.ts";
 import { setMembership } from "./store.ts";
-import { nicknameLine, selectorView } from "./view.ts";
+import { syncMemberships } from "./sync.ts";
+import { divisionsSynced, nicknameLine, selectorView } from "./view.ts";
 
 const snowflake = z.string().regex(/^\d{17,20}$/);
 
@@ -255,9 +256,18 @@ export const removeDivision = defineAction({
   run: (ctx, input) => changeMembership(ctx, false, input),
 });
 
+export const syncDivisions = defineAction({
+  kind: "division.sync",
+  input: z.object({}),
+  bulk: true,
+  singletonKey: () => "division-sync",
+  run: async (ctx) => divisionsSynced(await syncMemberships(ctx)),
+});
+
 export const divisionActions = [
   postSelector,
   selectDivision,
   addDivision,
   removeDivision,
+  syncDivisions,
 ];

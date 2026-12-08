@@ -3,6 +3,7 @@ import type { Message } from "../../discord/port.ts";
 import type { BadgesPlan } from "../badges/policy.ts";
 import { countSync, type SyncRow } from "../nicknames/policy.ts";
 import { NOT_STORED, previewCsv } from "../nicknames/view.ts";
+import { unsettledNote } from "../divisions/view.ts";
 import { COLOR } from "../rank/view.ts";
 import type { ProjectedMember, Transform } from "./policy.ts";
 
@@ -16,6 +17,7 @@ const field = (name: string, value: number | string) => ({
 });
 
 export function membersSynced(result: {
+  readonly settled: boolean;
   readonly members: number;
   readonly added: number;
   readonly removed: number;
@@ -26,8 +28,8 @@ export function membersSynced(result: {
   const badges =
     result.badges === null
       ? "badge roles are not configured, so badges were skipped"
-      : `${result.badges} badge role change(s)`;
-  return `Member sync finished: ${result.members} member(s) saved, ${result.added} division membership(s) added and ${result.removed} removed, ${result.replaced} replaced account(s) left alone, ${result.nicknames} nickname change(s), ${badges}.`;
+      : `${result.badges} member(s) needed a badge role change`;
+  return `Member sync finished: ${result.members} member(s) saved, ${result.added} division membership(s) added and ${result.removed} removed, ${result.replaced} replaced account(s) left alone, ${result.nicknames} nickname change(s), ${badges}.${unsettledNote(result.settled)}`;
 }
 
 export function transformFinished(
@@ -35,7 +37,7 @@ export function transformFinished(
   counts: Readonly<Record<string, number>>,
 ): string {
   const count = (key: string) => counts[key] ?? 0;
-  return `Nickname ${transform} finished: ${count("change")} to change, ${count("unchanged")} unchanged, ${count("missing")} not in the server, ${count("failed")} failed, ${count("replaced")} replaced and ${count("skipped_owner") + count("skipped_bot")} skipped.`;
+  return `Nickname ${transform} finished: ${count("change")} changed, ${count("unchanged")} unchanged, ${count("missing")} not in the server, ${count("failed")} failed, ${count("replaced")} replaced and ${count("skipped_owner") + count("skipped_bot")} skipped.`;
 }
 
 export function membersPreview(options: {
