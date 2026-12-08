@@ -101,7 +101,7 @@ function counts(summary: ItemSummary): string {
   const parts = [`${summary.done} of ${summary.total} done`];
   if (summary.failed > 0) parts.push(`${summary.failed} failed`);
   if (summary.warned > 0) {
-    parts.push(`${summary.warned} ${MAY_NOT_HAVE_BEEN_DELIVERED}`);
+    parts.push(`${summary.warned} with a warning (see below)`);
   }
   if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`);
   const text = parts.join(", ");

@@ -49,6 +49,7 @@ test.each([
 });
 
 const legionnaire = {
+  id: 1,
   code: "LGN",
   kind: "LEGIONNAIRE",
   displayNamePrefix: "LGN",

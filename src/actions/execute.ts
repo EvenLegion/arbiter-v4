@@ -27,6 +27,9 @@ import {
 } from "./store.ts";
 import { unfinishedFanOuts } from "./unfinished.ts";
 
+const withNote = (headline: string, note: string | undefined) =>
+  note === undefined ? headline : `${headline} ${note}`;
+
 export const CANCELLED = "Cancelled with `/staff actions cancel`.";
 
 export const CANCELLED_BEFORE =
@@ -152,7 +155,10 @@ export async function execute(
   const ref = `A-${row.id}`;
   const { attempts } = row;
   if (attempts >= row.maxAttempts) {
-    const headline = `Interrupted ${attempts} times, so I stopped. (ref ${ref})`;
+    const headline = withNote(
+      `Interrupted ${attempts} times, so I stopped. (ref ${ref})`,
+      definition.interruptedNote,
+    );
     const progress = { report: readSteps(row.steps), write: undefined };
     const end = { status: "FAILED", headline } as const;
     return finish(execution, row, end, progress, {
@@ -219,7 +225,8 @@ export async function execute(
       return undefined;
     }
     if (error instanceof Cancelled) {
-      const end = { status: "CANCELLED", headline: CANCELLED } as const;
+      const headline = withNote(CANCELLED, definition.interruptedNote);
+      const end = { status: "CANCELLED", headline } as const;
       return finish(running, row, end, outcome(), {
         attempts,
         lastError: null,
@@ -235,7 +242,10 @@ export async function execute(
       return requeue(running, row, outcome(), set, 0);
     }
     if (error instanceof StepFailed) {
-      const headline = `Stopped: ${error.label} did not complete.`;
+      const headline = withNote(
+        `Stopped: ${error.label} did not complete.`,
+        definition.interruptedNote,
+      );
       const end = { status: "FAILED", headline } as const;
       return finish(running, row, end, outcome(), {
         attempts,
@@ -256,7 +266,10 @@ export async function execute(
       const set = { attempts: next.attempts, runAt, lastError };
       return requeue(running, row, outcome(), set, next.delayMs);
     }
-    const headline = failureMessage(classified, ref);
+    const headline =
+      classified.kind === "user"
+        ? failureMessage(classified, ref)
+        : withNote(failureMessage(classified, ref), definition.interruptedNote);
     const end = { status: "FAILED", headline } as const;
     const stopped = run.interrupted();
     const report: Steps =

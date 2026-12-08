@@ -54,12 +54,20 @@ export function memberSynced(
   return `<@${userId}> left the server, so nothing was changed.`;
 }
 
+export const CANNOT_RENAME =
+  "The bot may not change this member's nickname: their highest role is above the bot's, or the bot lacks Manage Nicknames.";
+export const BECAME_STAFF =
+  "Became staff after the plan, so their nickname was left alone.";
+
 export function syncFinished(counts: SyncCounts): string {
   const parts = [`${counts.change} nickname change(s) planned`];
   if (counts.failed > 0) parts.push(`${counts.failed} too long`);
   if (counts.missing > 0) parts.push(`${counts.missing} not in the server`);
   if (counts.skipped_staff > 0)
     parts.push(`${counts.skipped_staff} staff skipped`);
+  const unrenamable = counts.skipped_owner + counts.skipped_bot;
+  if (unrenamable > 0) parts.push(`${unrenamable} owner or bot skipped`);
+  if (counts.replaced > 0) parts.push(`${counts.replaced} replaced`);
   if (counts.change + counts.failed === 0) {
     return `Nickname sync finished. Every nickname is already right (${parts.slice(1).join(", ") || "nothing skipped"}). Nothing was changed.`;
   }

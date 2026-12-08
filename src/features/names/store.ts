@@ -63,12 +63,14 @@ const requestColumns = {
 };
 
 const divisionColumns = {
+  divisionId: division.id,
   code: division.code,
   kind: division.kind,
   displayNamePrefix: division.displayNamePrefix,
 };
 
 type DivisionRow = {
+  readonly divisionId: number | null;
   readonly code: string | null;
   readonly kind: PrefixDivision["kind"] | null;
   readonly displayNamePrefix: string | null;
@@ -76,9 +78,9 @@ type DivisionRow = {
 
 function divisionsOf(rows: readonly DivisionRow[]): PrefixDivision[] {
   const byCode = new Map<string, PrefixDivision>();
-  for (const { code, kind, displayNamePrefix } of rows) {
-    if (code !== null && kind !== null) {
-      byCode.set(code, { code, kind, displayNamePrefix });
+  for (const { divisionId: id, code, kind, displayNamePrefix } of rows) {
+    if (id !== null && code !== null && kind !== null) {
+      byCode.set(code, { id, code, kind, displayNamePrefix });
     }
   }
   return [...byCode.values()];

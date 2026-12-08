@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { ItemWarning, UserError } from "../../actions/errors.ts";
 import {
   defineAction,
   type ActionContext,
@@ -21,8 +21,10 @@ import {
   type SyncRow,
 } from "./policy.ts";
 import { settleNickname } from "./reconcile.ts";
-import { syncUsers } from "./store.ts";
+import { nicknameInputs, syncUsers } from "./store.ts";
 import {
+  BECAME_STAFF,
+  CANNOT_RENAME,
   memberSynced,
   NOT_IN_SERVER,
   REPLACED,
@@ -42,6 +44,36 @@ const syncMember = (app: Reader, member: Member): SyncMember => ({
   isStaff: app.divisions.capabilities(member.roleIds).staff,
 });
 
+function heldDivisions(app: Reader, roleIds: readonly string[]) {
+  const held = new Set(roleIds);
+  return app.divisions
+    .list()
+    .filter((d) => d.discordRoleId !== null && held.has(d.discordRoleId));
+}
+
+async function becameStaff(ctx: ActionContext, userId: string) {
+  const member = await ctx.discord.getMember(userId);
+  return member !== null && syncMember(ctx, member).isStaff;
+}
+
+export async function writeNickname(
+  ctx: ActionContext,
+  item: { readonly key: string; readonly nickname: string },
+  options: { readonly reason: string; readonly includeStaff: boolean },
+): Promise<void> {
+  if (!options.includeStaff && (await becameStaff(ctx, item.key))) {
+    throw new ItemWarning(BECAME_STAFF);
+  }
+  try {
+    await ctx.discord.setNickname(item.key, item.nickname, options.reason);
+  } catch (error) {
+    if (error instanceof DiscordError && error.kind === "permission") {
+      throw new ItemWarning(CANNOT_RENAME);
+    }
+    throw error;
+  }
+}
+
 export async function readSyncPlan(
   app: Reader,
   options: { readonly member?: string; readonly includeStaff: boolean },
@@ -57,6 +89,10 @@ export async function readSyncPlan(
   return planSync(users, read, { includeStaff });
 }
 
+const memberRead = profile.extend({
+  roleIds: z.array(z.string()).optional(),
+});
+
 export const setNickname = defineAction({
   kind: "nickname.set",
   input: z.object({
@@ -69,24 +105,26 @@ export const setNickname = defineAction({
       async () => {
         const read = await ctx.discord.fetchMember(userId);
         if (read === null || read.isBot) throw new UserError(NOT_IN_SERVER);
-        const held = new Set(read.roleIds);
-        buildNickname(
-          name,
-          ctx.divisions
-            .list()
-            .filter(
-              (d) => d.discordRoleId !== null && held.has(d.discordRoleId),
-            ),
-        );
-        return read;
+        return { ...read, roleIds: [...read.roleIds] };
       },
-      { label: "Member read", result: profile },
+      { label: "Member read", result: memberRead },
     );
     await ctx.commit(
       "save",
       async (tx) => {
         const saved = await saveBaseNickname(tx, member, name);
         if (saved.merged) throw new UserError(REPLACED);
+        const stored = await nicknameInputs(tx, userId);
+        const roleless = new Set(
+          ctx.divisions
+            .list()
+            .filter((d) => d.discordRoleId === null)
+            .map((d) => d.id),
+        );
+        buildNickname(name, [
+          ...heldDivisions(ctx, member.roleIds ?? []),
+          ...(stored?.divisions ?? []).filter((d) => roleless.has(d.id)),
+        ]);
       },
       { label: "Base nickname saved" },
     );
@@ -158,17 +196,20 @@ export const CONFIRM_ROUNDS = 3;
 export async function confirmNicknames(
   ctx: ActionContext,
   items: readonly { readonly key: string; readonly nickname: string }[],
-  reason: string,
+  options: { readonly reason: string; readonly includeStaff: boolean },
 ): Promise<void> {
+  const { reason, includeStaff } = options;
   let written = new Map(items.map((item) => [item.key, item.nickname]));
   for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
     const users = await syncUsers(ctx.db, [...written.keys()]);
-    const stale = staleNicknames(users, written);
-    if (stale.size === 0) return;
-    for (const [userId, nickname] of stale) {
+    const kept = new Map<string, string>();
+    for (const [userId, nickname] of staleNicknames(users, written)) {
+      if (!includeStaff && (await becameStaff(ctx, userId))) continue;
       await ctx.discord.setNickname(userId, nickname, reason);
+      kept.set(userId, nickname);
     }
-    written = stale;
+    if (kept.size === 0) return;
+    written = kept;
   }
   throw new DiscordError(
     "unavailable",
@@ -204,7 +245,7 @@ export const syncNicknames = defineAction({
         plan.items,
         async (item) => {
           if (item.tooLong) throw new NicknameTooLong(item.nickname);
-          await ctx.discord.setNickname(item.key, item.nickname, SYNC_REASON);
+          await writeNickname(ctx, item, { reason: SYNC_REASON, includeStaff });
         },
         { label: "Nicknames" },
       );
@@ -212,7 +253,8 @@ export const syncNicknames = defineAction({
       const written = plan.items.filter((item) => !failed.has(item.key));
       await ctx.step(
         "confirm",
-        () => confirmNicknames(ctx, written, SYNC_REASON),
+        () =>
+          confirmNicknames(ctx, written, { reason: SYNC_REASON, includeStaff }),
         {
           label: "Confirm (if not done, run the sync again)",
           required: false,
