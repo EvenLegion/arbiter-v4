@@ -12,8 +12,10 @@ import {
   buildReport,
   causeOf,
   failureMessage,
+  MESSAGE_LIMIT,
   renderReport,
   waitingReason,
+  type Report,
   type Cause,
 } from "./report.ts";
 import {
@@ -67,6 +69,7 @@ export interface Execution {
   readonly followUpId?: () => string | undefined;
   readonly notes?: Notes;
   readonly committed?: () => void;
+  readonly knows?: (kind: string) => boolean;
   readonly requeued?: (
     steps: Steps,
     runAt: Date,
@@ -88,6 +91,13 @@ type End = {
 
 const written = (progress: Progress) =>
   progress.write === undefined ? {} : { steps: numbered(progress.write) };
+
+function retriedReport(report: Report, retries: number, ref: string) {
+  if (retries === 0) return renderReport(report);
+  const intro = `${ref}, which you started, was retried.`;
+  const message = renderReport(report, MESSAGE_LIMIT - intro.length - 1);
+  return { ...message, content: `${intro}\n${message.content ?? ""}` };
+}
 
 async function finish(
   execution: Execution,
@@ -112,7 +122,7 @@ async function finish(
   const ref = `A-${row.id}`;
   const { cause } = end;
   const report = buildReport({ status, headline, steps, cause, ref });
-  const message = renderReport(report);
+  const message = retriedReport(report, row.retries, ref);
   const now = services.clock.now();
   const followUpId = execution.followUpId?.() ?? execution.notes?.get(row.id);
   const targets = reportTargets(

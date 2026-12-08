@@ -20,6 +20,7 @@ const row = (expiresInMs: number) => ({
   actorDiscordUserId: "42",
   replyToken: "token",
   replyExpiresAt: new Date(TEST_START.getTime() + expiresInMs),
+  retries: 0,
 });
 
 const counts = { total: 100, done: 10, failed: 0, warned: 0, skipped: 0 };
@@ -64,6 +65,20 @@ test.each([
     {
       method: "sendDm",
       args: ["42", { content: "Done." }, { nonce: "A-7:report" }],
+    },
+  ]);
+});
+
+test("a retried action reports only by DM, with a nonce of its own", async () => {
+  const discord = new FakeDiscord();
+  const target = { ...row(900_000), source: "button" as const, retries: 1 };
+  const targets = reportTargets(target, "SUCCEEDED", TEST_START);
+  expect(targets).toEqual(["dm"]);
+  await deliverReport({ discord, log }, target, targets, { content: "Done." });
+  expect(discord.calls).toEqual([
+    {
+      method: "sendDm",
+      args: ["42", { content: "Done." }, { nonce: "A-7:report:1" }],
     },
   ]);
 });

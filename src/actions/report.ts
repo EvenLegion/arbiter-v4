@@ -72,10 +72,13 @@ export const MAY_NOT_HAVE_BEEN_DONE =
 
 export const GRANT_AND_RERUN = "Give me that permission.";
 
+export const grantAndRetry = (ref: string) =>
+  `Staff: give me that permission, then use \`/staff actions retry action:${ref.slice(2)}\`.`;
+
 const expected = (kind: string | undefined) =>
   EXPECTED_DISCORD.includes(kind ?? "");
 
-function remedyOf(step: StepRecord): string | undefined {
+function remedyOf(step: StepRecord, retry?: string): string | undefined {
   if (step.status === "failed" && step.items === undefined) {
     if (expected(step.kind)) return NOTHING_MORE;
   }
@@ -90,13 +93,12 @@ function remedyOf(step: StepRecord): string | undefined {
     return NOTHING_MORE;
   }
   if (step.remedy !== undefined) return step.remedy;
-  return step.status === "failed" && step.kind === "permission"
-    ? GRANT_AND_RERUN
-    : undefined;
+  if (step.status !== "failed" || step.kind !== "permission") return undefined;
+  return retry === undefined ? GRANT_AND_RERUN : grantAndRetry(retry);
 }
 
-const withRemedy = (line: string, step: StepRecord) => {
-  const remedy = remedyOf(step);
+const withRemedy = (line: string, step: StepRecord, retry?: string) => {
+  const remedy = remedyOf(step, retry);
   return remedy === undefined ? line : `${line} ${remedy}`;
 };
 
@@ -182,13 +184,17 @@ export function buildReport(options: {
 }): Report {
   const { status, steps, ref } = options;
   const cause = options.cause ?? partialCause(status, steps);
+  const retry =
+    status === "FAILED" && cause !== "user" && cause !== "gave_up"
+      ? ref
+      : undefined;
   const lines: string[] = [];
   const problems: ItemProblem[] = [];
   for (const step of Object.values(steps)) {
     if (step.status !== "started" && step.status !== "unknown" && step.items) {
       lines.push(`${step.label}: ${counts(step.items)}`);
       if (step.status === "failed") lines.push(`Stopped: ${step.reason}`);
-      const remedy = remedyOf(step);
+      const remedy = remedyOf(step, retry);
       if (remedy !== undefined) lines.push(remedy);
       problems.push(...step.items.problems);
       continue;
@@ -197,15 +203,25 @@ export function buildReport(options: {
       lines.push(`${step.label}: done.`);
     }
     if (step.status === "failed") {
-      lines.push(withRemedy(`${step.label}: not done. ${step.reason}`, step));
+      lines.push(
+        withRemedy(`${step.label}: not done. ${step.reason}`, step, retry),
+      );
     }
     if (step.status === "unknown" && step.effect === "commit") {
-      lines.push(withRemedy(`${step.label}: ${MAY_HAVE_BEEN_SAVED}`, step));
+      lines.push(
+        withRemedy(`${step.label}: ${MAY_HAVE_BEEN_SAVED}`, step, retry),
+      );
     } else if (step.status === "unknown" && step.effect === "retry") {
-      lines.push(withRemedy(`${step.label}: ${MAY_NOT_HAVE_BEEN_DONE}`, step));
+      lines.push(
+        withRemedy(`${step.label}: ${MAY_NOT_HAVE_BEEN_DONE}`, step, retry),
+      );
     } else if (step.status === "unknown" || step.status === "started") {
       lines.push(
-        withRemedy(`${step.label}: ${MAY_NOT_HAVE_BEEN_DELIVERED}`, step),
+        withRemedy(
+          `${step.label}: ${MAY_NOT_HAVE_BEEN_DELIVERED}`,
+          step,
+          retry,
+        ),
       );
     }
   }

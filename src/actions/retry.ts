@@ -68,6 +68,7 @@ export function keptSteps(steps: unknown): Steps {
 export interface Retried {
   readonly id: number;
   readonly kept: Steps;
+  readonly actor: string | null;
 }
 
 export async function retryAction(
@@ -135,5 +136,5 @@ export async function retryAction(
         ),
       ),
     );
-  return { id: row.id, kept };
+  return { id: row.id, kept, actor: row.actorDiscordUserId };
 }

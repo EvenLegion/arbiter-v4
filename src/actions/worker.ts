@@ -147,6 +147,7 @@ export function createActions(
         if (stopping) handedBack += 1;
       },
       committed: () => hooks.committed?.(row.kind),
+      knows: (kind: string) => byKind.has(kind),
     };
     waiting.delete(row.id);
     const done = execute(execution, row)

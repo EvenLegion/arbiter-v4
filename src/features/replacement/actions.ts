@@ -147,7 +147,7 @@ export const replaceMember = defineAction({
     await ctx.step(
       "preview",
       () => {
-        if (token === null) throw new DiscordError("token_expired");
+        if (token === null) return Promise.resolve();
         return ctx.discord.editReply(token, { content: text, components: [] });
       },
       { label: "Result shown on the preview", required: false },

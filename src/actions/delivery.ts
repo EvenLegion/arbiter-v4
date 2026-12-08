@@ -28,7 +28,12 @@ export interface Notes {
 
 type Delivered = Pick<
   ActionRow,
-  "id" | "source" | "actorDiscordUserId" | "replyToken" | "replyExpiresAt"
+  | "id"
+  | "source"
+  | "actorDiscordUserId"
+  | "replyToken"
+  | "replyExpiresAt"
+  | "retries"
 >;
 
 const live = (row: Delivered, now: Date) =>
@@ -44,6 +49,7 @@ export function reportTargets(
 ): Via[] {
   if (row.actorDiscordUserId === null) return [];
   if (row.source === "event" || row.source === "system") return [];
+  if (row.retries > 0) return ["dm"];
   if (row.source === "button" && status === "SUCCEEDED" && !reportsSuccess) {
     return [];
   }
@@ -70,7 +76,8 @@ export async function deliverReport(
         await discord.followUp(token, message, { ephemeral: true });
       }
       if (via === "dm") {
-        const nonce = `${ref}:report`;
+        const nonce =
+          row.retries === 0 ? `${ref}:report` : `${ref}:report:${row.retries}`;
         await discord.sendDm(row.actorDiscordUserId ?? "", message, { nonce });
       }
       return via;
@@ -142,7 +149,7 @@ export function progressReporter(options: {
   let last: string | undefined;
   let lastAt = Number.NEGATIVE_INFINITY;
   let followUpId = options.notes?.get(row.id);
-  let usable = true;
+  let usable = row.retries === 0;
   const open =
     row.source === "command" ||
     row.source === "modal" ||

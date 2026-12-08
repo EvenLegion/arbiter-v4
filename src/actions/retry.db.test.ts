@@ -157,7 +157,11 @@ test("a refused action is not retried and is left as it was", async () => {
 test("two retries of one action at once start it once", async () => {
   const row = await insertFailed({});
   const results = await Promise.all([retry(row.id), retry(row.id)]);
-  expect(results).toContainEqual({ id: row.id, kept: expect.anything() });
+  expect(results).toContainEqual({
+    id: row.id,
+    kept: expect.anything(),
+    actor: null,
+  });
   expect(results).toContainEqual({ reason: "not_failed", status: "QUEUED" });
   expect(await load(row.id)).toMatchObject({ status: "QUEUED", retries: 1 });
 });

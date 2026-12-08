@@ -138,6 +138,7 @@ export interface ActionContext extends Services {
   readonly commit: Commit;
   readonly step: Step;
   readonly forEachItem: ForEachItem;
+  readonly knows: (kind: string) => boolean;
 }
 
 export interface ActionDefinition {
@@ -213,6 +214,7 @@ export function startRun(options: {
   readonly stopping: () => boolean;
   readonly progress?: (progress: Progress) => Promise<void>;
   readonly committed?: () => void;
+  readonly knows?: (kind: string) => boolean;
 }): Run {
   const { services, row, workerId } = options;
   const { db, clock } = services;
@@ -434,6 +436,7 @@ export function startRun(options: {
     commit,
     step,
     forEachItem,
+    knows: options.knows ?? (() => false),
   };
   return {
     ctx,

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
+import type { ActionStatus } from "../../actions/machine.ts";
 import { defineAction } from "../../actions/steps.ts";
+import { retryAction, type RetryRefusal } from "../../actions/retry.ts";
 import { pruneActions, requestCancel } from "../../actions/store.ts";
 import type { App } from "../../app.ts";
 
@@ -35,6 +37,112 @@ export const cancelAction = defineAction({
         ? "It ends without running further"
         : "It stops at its next checkpoint";
     return `${ref}: cancel requested. ${next}; anything already done stays done. Staff can see details with \`/staff actions show action:${input.action}\`.`;
+  },
+});
+
+const SHOW = (id: number) =>
+  `Check it with \`/staff actions show action:${id}\`.`;
+
+const NOT_FAILED: Record<ActionStatus, string> = {
+  FAILED: "changed while I was retrying it.",
+  SUCCEEDED: "finished, so there is nothing to retry.",
+  PARTIAL:
+    "finished with some parts not done, so it cannot be retried. Its report names how to repair each part.",
+  CANCELLED:
+    "was cancelled, and anything it already did stays done. Read its report before you run the original command again.",
+  QUEUED: "is already queued.",
+  RUNNING: "is running now.",
+};
+
+function refusalParts(id: number, refusal: RetryRefusal): [string, string?] {
+  const ref = `A-${id}`;
+  switch (refusal.reason) {
+    case "missing":
+      return [`There is no action ${ref}.`];
+    case "not_failed":
+      return [`${ref} ${NOT_FAILED[refusal.status]}`, SHOW(id)];
+    case "refused":
+      return [
+        `${ref} failed for a reason a retry cannot fix.`,
+        `${SHOW(id)} Read its report and fix what it says before you run the original command again.`,
+      ];
+    case "no_cause":
+    case "unreadable":
+      return [
+        `${ref} was recorded in a form I cannot resume from.`,
+        `${SHOW(id)} Run the original command again only for what it did not do.`,
+      ];
+    case "unknown_delivery":
+      return [
+        `${ref} stopped at "${refusal.label}", which may have been sent.`,
+        `Check the channel and \`/staff actions show action:${id}\`, then run the original command again only for what it did not do.`,
+      ];
+    case "unknown_kind":
+      return [
+        `${ref} is a ${refusal.kind} action, which this version of the bot no longer runs.`,
+        "Run the current command for it instead.",
+      ];
+    case "held":
+      return [
+        `${ref} cannot restart while A-${refusal.holder} does the same work.`,
+        `Wait for A-${refusal.holder} to end. ${SHOW(refusal.holder)}`,
+      ];
+    default:
+      return refusal satisfies never;
+  }
+}
+
+export const refusalText = (id: number, refusal: RetryRefusal): UserError =>
+  new UserError(...refusalParts(id, refusal));
+
+export const retryFailedAction = defineAction({
+  kind: "admin.retry",
+  input: z.object({ action: z.number().int().positive() }),
+  async run(ctx, input) {
+    const ref = `A-${input.action}`;
+    const outcome = await ctx.commit(
+      "retry",
+      async (tx) => {
+        const result = await retryAction(tx, {
+          id: input.action,
+          by: ctx.action.actorDiscordUserId ?? "",
+          now: ctx.clock.now(),
+          knows: ctx.knows,
+        });
+        if ("reason" in result) throw refusalText(input.action, result);
+        const records = Object.values(result.kept);
+        return {
+          kept: records
+            .filter((record) => record.status === "done")
+            .map((record) => record.label),
+          skipped: records
+            .filter((record) => record.status !== "done")
+            .map((record) => record.label),
+          actor: result.actor,
+        };
+      },
+      {
+        label: "Queued again",
+        result: z.object({
+          kept: z.array(z.string()),
+          skipped: z.array(z.string()),
+          actor: z.string().nullable(),
+        }),
+      },
+    );
+    const kept =
+      outcome.kept.length === 0
+        ? "It starts from the beginning."
+        : `Already done and kept: ${outcome.kept.join(", ")}.`;
+    const skipped =
+      outcome.skipped.length === 0
+        ? ""
+        : ` May already have been sent, so not sent again: ${outcome.skipped.join(", ")}.`;
+    const result =
+      outcome.actor === null
+        ? `Follow it with \`/staff actions show action:${input.action}\`.`
+        : `<@${outcome.actor}> gets the result by DM; staff can follow it with \`/staff actions show action:${input.action}\`.`;
+    return `${ref} is queued again. ${kept}${skipped} ${result}`;
   },
 });
 

@@ -6,6 +6,7 @@ import {
   CAUSES,
   failureMessage,
   GRANT_AND_RERUN,
+  grantAndRetry,
   INLINE_PROBLEMS,
   MESSAGE_LIMIT,
   PROBLEMS_FILE,
@@ -230,6 +231,21 @@ test("a not done line ends with its remedy, or a default by the Discord error", 
     `Badge role: not done. No. ${NOTHING_MORE}`,
     "Badge role: not done. No.",
   ]);
+  const failed = (cause: Cause) =>
+    buildReport({
+      status: "FAILED",
+      headline: "H.",
+      ref: "A-7",
+      cause,
+      steps: { role: failedStep("permission") },
+    }).lines;
+  expect(failed("permission")[0]).toBe(
+    `Badge role: not done. No. ${grantAndRetry("A-7")}`,
+  );
+  expect(grantAndRetry("A-7")).toContain("`/staff actions retry action:7`");
+  expect(failed("user")[0]).toBe(
+    `Badge role: not done. No. ${GRANT_AND_RERUN}`,
+  );
   const left = buildReport({
     status: "PARTIAL",
     headline: "H.",
