@@ -127,9 +127,8 @@ export async function liveEventChoices(
         ilike(event.name, containing(typed)),
       ),
     )
-    .orderBy(desc(event.updatedAt), desc(event.id))
-    .limit(CHOICE_LIMIT);
-  return liveEvents(db, rows);
+    .orderBy(desc(event.updatedAt), desc(event.id));
+  return (await liveEvents(db, rows)).slice(0, CHOICE_LIMIT);
 }
 
 export async function reservedChannels(db: Db): Promise<Set<string>> {

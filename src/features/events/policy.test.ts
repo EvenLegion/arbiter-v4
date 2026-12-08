@@ -3,6 +3,7 @@ import { eventSessionState } from "../../db/schema/index.ts";
 import {
   canTransition,
   channelChoices,
+  childName,
   holdsChannel,
   isExpectedDuration,
   pendingMessageId,
@@ -103,4 +104,11 @@ test("channel choices leave out reserved channels, match the typed text in any c
   const limited = channelChoices(many, new Set(), "");
   expect(limited).toHaveLength(25);
   expect(limited[0]).toEqual({ name: "x".repeat(100), value: "1029" });
+});
+
+test("a rename that is absent or blank renames nothing; a given name is trimmed and cut to 100 characters", () => {
+  expect(childName(undefined)).toBeNull();
+  expect(childName("   ")).toBeNull();
+  expect(childName("  Overflow  ")).toBe("Overflow");
+  expect(childName(` ${"y".repeat(120)}`)).toBe("y".repeat(100));
 });
