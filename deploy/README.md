@@ -8,6 +8,7 @@ upgrade avoids downtime ([ADR 0015](../docs/adr/0015-zero-downtime-upgrades.md))
 | `compose.prod.yaml` | The bot's service. It lives on the VPS as `/opt/arbiter-v4/compose.yaml`.        |
 | `deploy.sh`         | The upgrade by overlap. It lives on the VPS as `/opt/arbiter-v4/deploy.sh`.      |
 | `rehearse.sh`       | Runs `deploy.sh` on your local Docker against a throwaway Postgres, in fake mode. |
+| `failure-summary.sh` | Turns a failed `deploy.sh` run's output into the deploy job's summary.          |
 
 ## The pipeline is inert
 
@@ -93,6 +94,15 @@ Settings, from the environment, for the rehearsal: `ARBITER_IMAGE` (default
 `ARBITER_HEALTH_TIMEOUT` (default 120 s, the limit ADR 0015's startup window is built on). Compose
 also reads a `compose.override.yaml` beside `compose.yaml`; production has none.
 
+## When a deploy fails
+
+The deploy job fails, so GitHub sends the owner its failure notification, and the job's summary
+says what failed with `deploy.sh`'s last lines (`failure-summary.sh`). When the new slot is serving
+but the old one did not stop, the summary leads with that and with the command that stops the old
+slot. Run it on the VPS at once: the two instances overlap until then, and after five minutes the
+new one no longer watches for events the old one starts (ADR 0015). The next deploy refuses to run
+until one slot is stopped.
+
 ## Rollback
 
 Run the **Deploy** workflow by hand (Actions, Deploy, Run workflow) with the earlier version. It
@@ -107,7 +117,8 @@ deploy/rehearse.sh
 
 Needs only Docker. It builds the image from this checkout and two variants (an upgrade and one that
 never becomes healthy), starts Postgres in a container, and runs `deploy.sh` through a first start,
-a dry run, an upgrade, a failed upgrade and a rollback, checking after each which container serves
+a dry run, an upgrade, a failed upgrade, a rollback and an upgrade whose old slot refuses to stop
+(a `docker` wrapper fails its `down`), checking after each which container serves
 and whose command set was registered last (in fake mode the registration logs the commands and
 sends nothing).
 Everything it creates is named `arbiter-rehearsal-<run id>`, so two runs on one host do not meet, and each run removes only what it created.
