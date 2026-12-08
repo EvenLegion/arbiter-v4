@@ -310,3 +310,18 @@ test("a tick racing an account replacement credits the account it was merged int
   expect(await tick).toMatchObject({ applied: true });
   expect(await attendance(eventId)).toEqual({ [next.userId]: 60 });
 });
+
+test("End pressed just after an interval boundary still credits that interval", async () => {
+  const alice = buildMember();
+  await known(alice);
+  const eventId = await activeEvent([alice]);
+  clock.advance(MINUTE + 2_000);
+  await first.app.actions.submit(
+    "event.end",
+    { args: [String(eventId)], messageId: "1" },
+    { source: "button", actorDiscordUserId: alice.userId },
+  );
+  await first.app.actions.drain();
+  expect(await attendance(eventId)).toEqual({ [alice.userId]: 60 });
+  expect(await tracked(eventId)).toMatchObject({ seconds: 60 });
+});

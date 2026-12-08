@@ -28,6 +28,15 @@ export function meritDenominator(durations: Durations): number {
     : Math.min(actualSeconds, expectedMinutes * 60);
 }
 
+export function attendancePercent(
+  attended: number,
+  durations: Durations,
+): number {
+  const denominator = meritDenominator(durations);
+  if (denominator <= 0) return 0;
+  return Math.min(100, Math.floor((Math.max(0, attended) * 100) / denominator));
+}
+
 export function meritThreshold(durations: Durations): number | null {
   const denominator = meritDenominator(durations);
   return denominator > 0 ? Math.ceil(denominator / 2) : null;

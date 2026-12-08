@@ -127,11 +127,11 @@ async function end(eventId: number) {
 test("the end transaction caps stats at the duration, gives every stat a decision, keeps existing ones, and running it twice changes nothing", async () => {
   const startedAt = new Date(bot.clock.now().getTime() - 30 * MINUTE);
   const eventId = await eventWith(
-    { state: "ACTIVE", startedAt, trackingLastTickAt: startedAt },
+    { state: "ACTIVE", startedAt, trackingLastTickAt: bot.clock.now() },
     [[2400], [900], [899], [1800, "NO_MERIT"]],
   );
   const sent = bot.discord.calls.length;
-  const first = { status: "SUCCEEDED", statements: 19 };
+  const first = { status: "SUCCEEDED", statements: 20 };
   expect(await end(eventId)).toMatchObject(first);
   const feedback = calls("sendMessage", sent).filter((call) =>
     JSON.stringify(call.args).includes("forms.example"),

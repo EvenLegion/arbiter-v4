@@ -58,8 +58,8 @@ export async function tickEvent(
       from voices v
     ), credited as (
       insert into "EventParticipantStat" as s
-        ("eventSessionId", "userId", "attendedSeconds", "updatedAt")
-      select t."id", p."userId", ${seconds}::int, ${now}
+        ("eventSessionId", "userId", "attendedSeconds", "createdAt", "updatedAt")
+      select t."id", p."userId", ${seconds}::int, ${now}, ${now}
       from ticked t cross join present p
       on conflict ("eventSessionId", "userId") do update
       set "attendedSeconds" = s."attendedSeconds" + excluded."attendedSeconds",

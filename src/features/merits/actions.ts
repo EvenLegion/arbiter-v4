@@ -40,10 +40,7 @@ export const giveMerit = defineAction({
       "save",
       async (tx) => {
         const members = [actor, target].filter((m) => m !== null);
-        const users = await ensureUsers(
-          tx,
-          members.toSorted((a, b) => a.userId.localeCompare(b.userId)),
-        );
+        const users = await ensureUsers(tx, members);
         const found = await giveLookup(tx, {
           code: input.type,
           eventId: input.event,

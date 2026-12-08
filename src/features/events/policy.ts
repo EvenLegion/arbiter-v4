@@ -4,6 +4,7 @@ import type {
   eventSessionMessageKind,
   eventSessionState,
 } from "../../db/schema/index.ts";
+import { EVENT_TIERS, MERIT_TYPES } from "../../../db/seed/reference.ts";
 import { classify } from "../../actions/errors.ts";
 import type { DiscordErrorKind, Member } from "../../discord/port.ts";
 
@@ -171,6 +172,16 @@ export function childName(rename: string | undefined): string | null {
   return name.length === 0 ? null : name.slice(0, 100);
 }
 
+export function runsTooLong(
+  startedAt: Date | null,
+  expectedMinutes: number | null,
+  now: Date,
+): boolean {
+  if (startedAt === null) return false;
+  const limitMinutes = 2 * (expectedMinutes ?? 0) + 60;
+  return now.getTime() - startedAt.getTime() > limitMinutes * 60_000;
+}
+
 export const isDue = (lastTickAt: Date, now: Date, intervalSeconds: number) =>
   now.getTime() - lastTickAt.getTime() >= intervalSeconds * 1000;
 
@@ -199,3 +210,26 @@ export const feedbackUrl = (template: string, eventName: string) =>
       (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
     ),
   );
+
+export interface TierAmount {
+  readonly code: string;
+  readonly meritAmount: number;
+}
+
+export const OFFERED_TIERS: readonly TierAmount[] = EVENT_TIERS.map((tier) => ({
+  code: tier.code,
+  meritAmount:
+    MERIT_TYPES.find((t) => t.code === tier.meritTypeCode)?.meritAmount ?? 0,
+}));
+
+export function tierDrift(
+  offered: readonly TierAmount[],
+  stored: readonly TierAmount[],
+): string[] {
+  const amounts = new Map(stored.map((t) => [t.code, t.meritAmount]));
+  const codes = new Set(offered.map((t) => t.code));
+  return [
+    ...offered.filter((t) => amounts.get(t.code) !== t.meritAmount),
+    ...stored.filter((t) => !codes.has(t.code)),
+  ].map((t) => t.code);
+}
