@@ -12,6 +12,8 @@ import { meritRoutes } from "./merits/routes.ts";
 import { nameActions } from "./names/actions.ts";
 import { nameRoutes } from "./names/routes.ts";
 import { rankRoutes } from "./rank/routes.ts";
+import { replaceMember } from "./replacement/actions.ts";
+import { replacementRoutes } from "./replacement/routes.ts";
 
 const staff = group({ name: "staff", description: "Staff commands" });
 
@@ -24,6 +26,7 @@ export const routes: readonly Route[] = [
   ...memberRoutes,
   ...eventRoutes,
   ...adminRoutes,
+  ...replacementRoutes,
 ];
 
 export const actions: readonly ActionDefinition[] = [
@@ -34,4 +37,5 @@ export const actions: readonly ActionDefinition[] = [
   ...eventActions,
   cancelAction,
   pruneAction,
+  replaceMember,
 ];

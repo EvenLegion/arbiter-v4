@@ -84,6 +84,7 @@ export interface ActionContext extends Services {
     readonly ref: string;
     readonly kind: string;
     readonly actorDiscordUserId: string | null;
+    readonly replyToken: string | null;
   };
   readonly commit: Commit;
   readonly step: Step;
@@ -317,6 +318,10 @@ export function startRun(options: {
       ref,
       kind: row.kind,
       actorDiscordUserId: row.actorDiscordUserId,
+      replyToken:
+        row.replyExpiresAt !== null && row.replyExpiresAt > clock.now()
+          ? row.replyToken
+          : null,
     },
     commit,
     step,

@@ -68,6 +68,7 @@ const guildRole = (id: string, manageable = true) => ({
   name: id,
   position: 1,
   manageable,
+  managed: false,
 });
 
 test("the role check reports missing and unmanageable roles, divider included", () => {

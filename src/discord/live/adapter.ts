@@ -184,11 +184,12 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     listRoles: async () =>
       guild.roles.cache
         .filter((role) => role.id !== guildId)
-        .map(({ id, name, position, editable }) => ({
+        .map(({ id, name, position, editable, managed }) => ({
           id,
           name,
           position,
           manageable: editable,
+          managed,
         })),
     listVoiceChannels: async () =>
       guild.channels.cache
