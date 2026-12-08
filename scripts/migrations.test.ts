@@ -51,6 +51,22 @@ test("a comment marker inside a string does not hide the statements after it", (
   expect(forbiddenStatements(sql, enums)).toEqual(["drops a column"]);
 });
 
+test("an escaped quote in an E string or a quote in a dollar-quoted body hides nothing after it", () => {
+  const escaped = [
+    `UPDATE "Merit" SET "reason" = E'can\\'t';`,
+    `ALTER TABLE "Merit" DROP COLUMN "reason";`,
+    `UPDATE "User" SET "discordNickname" = 'member';`,
+  ].join("\n");
+  expect(forbiddenStatements(escaped, enums)).toEqual(["drops a column"]);
+  const dollar = [
+    `DO $$ BEGIN RAISE NOTICE 'don''t'; END $$;`,
+    `DO $body$ BEGIN PERFORM 1; -- it's fine\n END $body$;`,
+    `ALTER TABLE "Merit" DROP COLUMN "reason";`,
+    `UPDATE "User" SET "discordNickname" = 'member';`,
+  ].join("\n");
+  expect(forbiddenStatements(dollar, enums)).toEqual(["drops a column"]);
+});
+
 test("additive statements, loosening, comments and strings pass", () => {
   const sql = [
     `-- We never DROP COLUMN here.`,

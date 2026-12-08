@@ -39,11 +39,16 @@ export function hasContractHeader(sql: string): boolean {
   return CONTRACT_HEADER.test(sql.trimStart());
 }
 
-const TOKEN = /"(?:[^"]|"")*"|'(?:[^']|'')*'|\/\*[\s\S]*?\*\/|--[^\n]*/g;
+const TOKEN =
+  /"(?:[^"]|"")*"|(?<![\w$])[Ee]'(?:[^'\\]|\\[\s\S]|'')*'|'(?:[^']|'')*'|(\$\w*\$)([\s\S]*?)\1|\/\*[\s\S]*?\*\/|--[^\n]*/g;
 
 export function withoutCommentsAndStrings(sql: string): string {
-  return sql.replaceAll(TOKEN, (token) => {
+  return sql.replaceAll(TOKEN, (token, dollar?: string, body?: string) => {
+    if (dollar !== undefined && body !== undefined) {
+      return `${dollar}${withoutCommentsAndStrings(body)}${dollar}`;
+    }
     if (token.startsWith('"')) return token;
+    if (/^[Ee]'/.test(token)) return "''";
     if (token.startsWith("'")) return "''";
     return " ";
   });
