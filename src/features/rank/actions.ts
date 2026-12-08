@@ -67,6 +67,18 @@ const plannedItem = z.object({
   roleIds: z.array(z.string()),
 });
 
+export const CONFIRM_BATCH = 20;
+
+function confirmBatches(userIds: readonly string[]) {
+  const count = Math.ceil(userIds.length / CONFIRM_BATCH);
+  return Array.from({ length: count }, (_, n) => {
+    const start = n * CONFIRM_BATCH;
+    const batch = userIds.slice(start, start + CONFIRM_BATCH);
+    const label = `Members ${start + 1} to ${start + batch.length} of ${userIds.length}`;
+    return { key: String(n + 1), label, userIds: batch };
+  });
+}
+
 export const reconcileAllBadges = defineAction({
   kind: "rank.reconcile",
   input: z.object({}),
@@ -103,10 +115,12 @@ export const reconcileAllBadges = defineAction({
     const changed = items.flatMap((item) =>
       problems.has(item.key) ? [] : [item.key],
     );
-    await ctx.step("confirm", () => settleBadges(ctx, changed, totalsOf(ctx)), {
-      label: "Confirm",
-      required: false,
-    });
+    await ctx.forEachItem(
+      "confirm",
+      confirmBatches(changed),
+      (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
+      { label: "Confirm", required: false },
+    );
     return reconciled(items.length);
   },
 });
