@@ -12,6 +12,7 @@ import {
   parentChannelName,
   reservesChannel,
   reusableThread,
+  SETUP_KIND,
   threadName,
 } from "./policy.ts";
 import {
@@ -20,6 +21,7 @@ import {
   storeThread,
   threadClaims,
   transitionEvent,
+  type EventView,
   type Host,
 } from "./store.ts";
 import {
@@ -110,7 +112,7 @@ async function orCancel<T>(
 }
 
 export const eventSetup = defineAction({
-  kind: "event.setup",
+  kind: SETUP_KIND,
   input: z.object({
     tier: z.string(),
     name: z.string(),
@@ -171,19 +173,23 @@ export const eventSetup = defineAction({
         }),
       { label: "Event thread saved" },
     );
+    let view: EventView | undefined;
     await orCancel(ctx, reserved, () =>
       ctx.step(
         "summary",
-        () => syncEventMessages(ctx, eventId, { only: ["TRACKING_SUMMARY"] }),
+        async () => {
+          const only = ["TRACKING_SUMMARY"] as const;
+          view = await syncEventMessages(ctx, eventId, { only });
+        },
         { label: "Summary posted in the thread" },
       ),
     );
     await ctx.step(
       "voice-summary",
-      () =>
-        syncEventMessages(ctx, eventId, {
-          only: ["TRACKING_SUMMARY_PARENT_VC"],
-        }),
+      async () => {
+        const only = ["TRACKING_SUMMARY_PARENT_VC"] as const;
+        await syncEventMessages(ctx, eventId, { only, view });
+      },
       { label: "Summary posted in the voice channel's chat", required: false },
     );
     await ctx.step(
@@ -243,13 +249,17 @@ export const eventCancel = defineAction({
       },
       { label: "Draft cancelled", result: z.string() },
     );
-    await ctx.step("summary", () => syncEventMessages(ctx, eventId), {
-      label: "Summary updated",
-      required: false,
-    });
+    let view: EventView | undefined;
+    await ctx.step(
+      "summary",
+      async () => {
+        view = await syncEventMessages(ctx, eventId);
+      },
+      { label: "Summary updated", required: false },
+    );
     await ctx.step(
       "timeline",
-      () => postTimeline(ctx, eventId, cancelLine(name, actorId)),
+      () => postTimeline(ctx, eventId, cancelLine(name, actorId), view),
       { label: "Timeline line posted", mode: "once", required: false },
     );
   },

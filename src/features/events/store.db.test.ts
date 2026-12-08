@@ -128,17 +128,22 @@ test("two setups on one voice channel at once: one commits, the other is refused
 test("cancel frees the channel", async () => {
   const voice = channel(2);
   inVoice(voice, host.userId);
+  const drainClaim = 1;
+  let before = database.db.statements();
   const first = await setup(host.userId, "Mining Op");
   await bot.app.actions.drain();
+  expect(database.db.statements() - before - drainClaim).toBe(17);
   expect(await load(first.id)).toMatchObject({ status: "SUCCEEDED" });
   const [draft] = await eventsOn(voice);
 
+  before = database.db.statements();
   const cancel = await bot.app.actions.submit(
     "event.cancel",
     { args: [String(draft!.id)], messageId: "1" },
     { source: "button", actorDiscordUserId: host.userId },
   );
   await bot.app.actions.drain();
+  expect(database.db.statements() - before - drainClaim).toBe(7);
   expect(await load(cancel!.id)).toMatchObject({ status: "SUCCEEDED" });
 
   const again = await setup(host.userId, "Mining Op 2");

@@ -77,11 +77,20 @@ export function settingUp(holder: Reservation): number | null {
   return pendingMessageOwner(holder.summaryMessageId);
 }
 
+export const SETUP_KIND = "event.setup";
+
+export interface SetupRun {
+  readonly kind: string;
+  readonly status: ActionStatus;
+}
+
 export function holdsChannel(
   holder: Reservation,
-  setupStatus: ActionStatus | undefined,
+  setup: SetupRun | undefined,
 ): boolean {
-  return settingUp(holder) === null || stillRunning(setupStatus);
+  if (settingUp(holder) === null) return true;
+  if (setup === undefined) return false;
+  return setup.kind !== SETUP_KIND || stillRunning(setup.status);
 }
 
 const PENDING_MESSAGE = "pending:";

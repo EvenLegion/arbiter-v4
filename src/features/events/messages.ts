@@ -107,9 +107,12 @@ async function syncSummary(
 export async function syncEventMessages(
   ctx: Context,
   eventId: number,
-  options: { readonly only?: readonly SummaryKind[] } = {},
-): Promise<void> {
-  let view = await load(ctx, eventId);
+  options: {
+    readonly only?: readonly SummaryKind[];
+    readonly view?: EventView | undefined;
+  } = {},
+): Promise<EventView> {
+  let view = options.view ?? (await load(ctx, eventId));
   for (let round = 0; round < ROUNDS; round += 1) {
     const message = summaryView(view);
     for (const target of summaryTargets(view, options.only)) {
@@ -117,7 +120,9 @@ export async function syncEventMessages(
       await syncSummary(ctx, target, stored, message);
     }
     const after = await load(ctx, eventId);
-    if (JSON.stringify(summaryView(after)) === JSON.stringify(message)) return;
+    if (JSON.stringify(summaryView(after)) === JSON.stringify(message)) {
+      return after;
+    }
     view = after;
   }
   throw new Error(
@@ -129,8 +134,9 @@ export async function postTimeline(
   ctx: Context,
   eventId: number,
   message: Message,
+  known?: EventView,
 ): Promise<void> {
-  const view = await load(ctx, eventId);
+  const view = known ?? (await load(ctx, eventId));
   const tracked = view.channels
     .filter((c) => c.kind === "PARENT_VC" || c.kind === "CHILD_VC")
     .map((c) => c.channelId);

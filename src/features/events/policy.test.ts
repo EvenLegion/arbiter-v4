@@ -7,6 +7,7 @@ import {
   pendingMessageId,
   pendingThreadId,
   reusableThread,
+  SETUP_KIND,
 } from "./policy.ts";
 
 const ALLOWED = new Set([
@@ -25,25 +26,35 @@ test("only the event transitions v3 allows are allowed", () => {
   expect(new Set(allowed)).toEqual(ALLOWED);
 });
 
+const setup = (status: "RUNNING" | "QUEUED" | "FAILED") => ({
+  kind: SETUP_KIND,
+  status,
+});
+
 test("a draft stops holding its channel once its setup ended without posting the thread summary", () => {
   const pending = {
     state: "DRAFT" as const,
     threadId: pendingThreadId(7),
     summaryMessageId: null,
   };
-  expect(holdsChannel(pending, "RUNNING")).toBe(true);
-  expect(holdsChannel(pending, "QUEUED")).toBe(true);
-  expect(holdsChannel(pending, "FAILED")).toBe(false);
+  expect(holdsChannel(pending, setup("RUNNING"))).toBe(true);
+  expect(holdsChannel(pending, setup("QUEUED"))).toBe(true);
+  expect(holdsChannel(pending, setup("FAILED"))).toBe(false);
   expect(holdsChannel(pending, undefined)).toBe(false);
   const threaded = { ...pending, threadId: "123" };
   expect(holdsChannel(threaded, undefined)).toBe(true);
   const unposted = { ...threaded, summaryMessageId: pendingMessageId(7) };
-  expect(holdsChannel(unposted, "RUNNING")).toBe(true);
-  expect(holdsChannel(unposted, "FAILED")).toBe(false);
-  expect(holdsChannel({ ...threaded, summaryMessageId: "456" }, "FAILED")).toBe(
+  expect(holdsChannel(unposted, setup("RUNNING"))).toBe(true);
+  expect(holdsChannel(unposted, setup("FAILED"))).toBe(false);
+  expect(
+    holdsChannel(unposted, { kind: "event.start", status: "FAILED" }),
+  ).toBe(true);
+  expect(
+    holdsChannel({ ...threaded, summaryMessageId: "456" }, setup("FAILED")),
+  ).toBe(true);
+  expect(holdsChannel({ ...pending, state: "ACTIVE" }, setup("FAILED"))).toBe(
     true,
   );
-  expect(holdsChannel({ ...pending, state: "ACTIVE" }, "FAILED")).toBe(true);
 });
 
 test("a found thread is reused only when no event saved it and no other pending setup could own it", () => {

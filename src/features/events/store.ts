@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Tx } from "../../actions/store.ts";
 import type { Db } from "../../db/client.ts";
 import {
@@ -23,6 +24,7 @@ import {
   type ChannelKind,
   type EventState,
   type MessageKind,
+  type Reservation,
 } from "./policy.ts";
 
 type Queryable = Db | Tx;
@@ -37,6 +39,25 @@ export interface Holder {
 
 export async function lockChannel(tx: Tx, channelId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${channelId}::bigint)`);
+}
+
+export const summaryMark = and(
+  eq(eventMessage.eventSessionId, event.id),
+  eq(eventMessage.kind, "TRACKING_SUMMARY"),
+);
+
+export async function liveEvents<T extends Reservation>(
+  db: Queryable,
+  rows: readonly T[],
+): Promise<T[]> {
+  const setups = rows.flatMap((row) => settingUp(row) ?? []);
+  if (setups.length === 0) return [...rows];
+  const runs = await db
+    .select({ id: action.id, kind: action.kind, status: action.status })
+    .from(action)
+    .where(inArray(action.id, setups));
+  const byId = new Map(runs.map((run) => [run.id, run]));
+  return rows.filter((row) => holdsChannel(row, byId.get(settingUp(row) ?? 0)));
 }
 
 export async function reserveChannel(
@@ -54,13 +75,7 @@ export async function reserveChannel(
     })
     .from(eventChannel)
     .innerJoin(event, eq(event.id, eventChannel.eventSessionId))
-    .leftJoin(
-      eventMessage,
-      and(
-        eq(eventMessage.eventSessionId, event.id),
-        eq(eventMessage.kind, "TRACKING_SUMMARY"),
-      ),
-    )
+    .leftJoin(eventMessage, summaryMark)
     .where(
       and(
         eq(eventChannel.channelId, channelId),
@@ -69,20 +84,7 @@ export async function reserveChannel(
       ),
     );
   if (holders.length === 0) return null;
-  const setups = holders.flatMap((h) => settingUp(h) ?? []);
-  const statuses = new Map(
-    setups.length === 0
-      ? []
-      : (
-          await tx
-            .select({ id: action.id, status: action.status })
-            .from(action)
-            .where(inArray(action.id, setups))
-        ).map((row) => [row.id, row.status]),
-  );
-  const holder = holders.find((h) =>
-    holdsChannel(h, statuses.get(settingUp(h) ?? 0)),
-  );
+  const [holder] = await liveEvents(tx, holders);
   if (holder !== undefined) return holder;
   await tx
     .update(event)
@@ -123,42 +125,61 @@ export type DraftResult =
   | { readonly kind: "reserved"; readonly holder: Holder }
   | { readonly kind: "unknownTier" };
 
+const columns = (...list: readonly AnyPgColumn[]) =>
+  sql.join(
+    list.map((column) => sql.identifier(column.name)),
+    sql`, `,
+  );
+
 export async function createDraft(
   tx: Tx,
   draft: NewDraft,
 ): Promise<DraftResult> {
-  const [tier] = await tx
-    .select({ id: eventTier.id, name: eventTier.name })
-    .from(eventTier)
-    .where(eq(eventTier.code, draft.tierCode));
-  if (tier === undefined) return { kind: "unknownTier" };
   const holder = await reserveChannel(tx, draft.channelId);
   if (holder !== null) return { kind: "reserved", holder };
   const [host] = await ensureUsers(tx, [draft.host]);
   if (host === undefined) throw new Error("The host's user was not saved");
-  const [created] = await tx
-    .insert(event)
-    .values({
-      hostUserId: host.id,
-      eventTierId: tier.id,
-      threadId: pendingThreadId(draft.actionId),
-      name: draft.name,
-      state: "DRAFT",
-      expectedEventDuration: draft.expectedDuration,
-    })
-    .returning({ id: event.id });
-  if (created === undefined) throw new Error("The draft event was not saved");
-  await tx.insert(eventChannel).values({
-    eventSessionId: created.id,
-    channelId: draft.channelId,
-    kind: "PARENT_VC",
-    addedByUserId: host.id,
-  });
+  const { rows } = await tx.execute<{ id: number; tierName: string }>(sql`
+    with tier as (
+      select ${eventTier.id} as id, ${eventTier.name} as name
+      from ${eventTier}
+      where ${eventTier.code} = ${draft.tierCode}
+    ), created as (
+      insert into ${event} (${columns(
+        event.hostUserId,
+        event.eventTierId,
+        event.threadId,
+        event.name,
+        event.state,
+        event.expectedEventDuration,
+        event.updatedAt,
+      )})
+      select ${host.id}, tier.id, ${pendingThreadId(draft.actionId)},
+        ${draft.name}, 'DRAFT', ${draft.expectedDuration}::int,
+        current_timestamp
+      from tier
+      returning ${sql.identifier(event.id.name)}
+    ), parent as (
+      insert into ${eventChannel} (${columns(
+        eventChannel.eventSessionId,
+        eventChannel.channelId,
+        eventChannel.kind,
+        eventChannel.addedByUserId,
+        eventChannel.updatedAt,
+      )})
+      select created.id, ${draft.channelId}, 'PARENT_VC', ${host.id},
+        current_timestamp
+      from created
+    )
+    select created.id, tier.name as "tierName" from created, tier
+  `);
+  const [created] = rows;
+  if (created === undefined) return { kind: "unknownTier" };
   return {
     kind: "created",
     eventId: created.id,
     hostUserId: host.id,
-    tierName: tier.name,
+    tierName: created.tierName,
   };
 }
 
@@ -196,22 +217,30 @@ export async function storeThread(
     readonly actionId: number;
   },
 ): Promise<void> {
+  const saved = tx
+    .$with("saved")
+    .as(
+      tx
+        .update(event)
+        .set({ threadId: thread.threadId })
+        .where(eq(event.id, thread.eventId))
+        .returning({ id: event.id }),
+    );
+  const channel = tx.$with("channel").as(
+    tx
+      .insert(eventChannel)
+      .values({
+        eventSessionId: thread.eventId,
+        channelId: thread.threadId,
+        kind: "EVENT_THREAD",
+        addedByUserId: thread.addedByUserId,
+      })
+      .onConflictDoNothing({
+        target: [eventChannel.eventSessionId, eventChannel.channelId],
+      }),
+  );
   await tx
-    .update(event)
-    .set({ threadId: thread.threadId })
-    .where(eq(event.id, thread.eventId));
-  await tx
-    .insert(eventChannel)
-    .values({
-      eventSessionId: thread.eventId,
-      channelId: thread.threadId,
-      kind: "EVENT_THREAD",
-      addedByUserId: thread.addedByUserId,
-    })
-    .onConflictDoNothing({
-      target: [eventChannel.eventSessionId, eventChannel.channelId],
-    });
-  await tx
+    .with(saved, channel)
     .insert(eventMessage)
     .values({
       eventSessionId: thread.eventId,
