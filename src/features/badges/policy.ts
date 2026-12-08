@@ -70,7 +70,7 @@ export interface BadgeRoleIssue {
   readonly problem: "missing" | "unmanageable" | "division";
 }
 
-function configuredBadgeRoles(roles: BadgeRoles) {
+export function configuredBadgeRoles(roles: BadgeRoles) {
   return [
     ...TIERS.flatMap((tier) => {
       const roleId = roles.roleIds.get(tier.tier);

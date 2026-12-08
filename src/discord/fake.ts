@@ -1,4 +1,5 @@
 import type {
+  ChannelAccess,
   Discord,
   DiscordError,
   Member,
@@ -32,6 +33,7 @@ export interface FakeMessage {
 export interface FakeData {
   members: Member[];
   roles: Role[];
+  channels: Record<string, ChannelAccess>;
   voiceChannels: VoiceChannel[];
   voice: Record<string, Member[]>;
   threads: FakeThread[];
@@ -51,6 +53,7 @@ export class FakeDiscord implements Discord {
     this.data = {
       members: [],
       roles: [],
+      channels: {},
       voiceChannels: [],
       voice: {},
       threads: [],
@@ -134,6 +137,10 @@ export class FakeDiscord implements Discord {
     const known = this.data.voiceChannels.some((c) => c.id === channelId);
     const members = this.data.voice[channelId] ?? [];
     return this.read("voiceMembers", known ? [...members] : null);
+  }
+
+  channelAccess(channelId: string) {
+    return this.read("channelAccess", this.data.channels[channelId] ?? null);
   }
 
   voiceChannelOf(userId: string) {

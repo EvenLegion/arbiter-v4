@@ -21,6 +21,7 @@ import { allows } from "./features/members/policy.ts";
 import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
 import { createIncidents, type Incidents } from "./incidents/reporter.ts";
+import { createSelfCheck, type SelfCheck } from "./incidents/self-check.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;
@@ -42,6 +43,7 @@ export interface Bot {
   readonly tracker: Tracker;
   memberEvent(event: MemberEvent): Promise<void>;
   readyReviews(): Promise<void>;
+  readonly selfCheck: SelfCheck;
   stop(): void;
 }
 
@@ -129,5 +131,15 @@ export async function createApp(
     clearInterval(refresh);
     incidents.stop();
   };
-  return { app, router, tracker, memberEvent, readyReviews, stop };
+  const selfCheck = createSelfCheck({
+    discord: parts.discord,
+    config: parts.config,
+    clock: parts.clock,
+    log: parts.log,
+    divisions: () => divisions.list(),
+    report: (incident) => {
+      incidents.report(incident);
+    },
+  });
+  return { app, router, tracker, memberEvent, readyReviews, selfCheck, stop };
 }

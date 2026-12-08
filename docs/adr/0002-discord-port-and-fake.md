@@ -27,6 +27,7 @@ export interface Discord {
   removeRole(userId: string, roleId: string, reason: string): Promise<void>;
   setNickname(userId: string, nickname: string | null, reason: string): Promise<void>;
   // channels, threads, voice
+  channelAccess(channelId: string): Promise<ChannelAccess | null>; // null: no such channel
   listVoiceChannels(): Promise<VoiceChannel[]>;
   voiceMembers(channelId: string): Promise<Member[] | null>; // null: channel missing
   voiceChannelOf(userId: string): Promise<string | null>; // null: not in voice

@@ -2,6 +2,7 @@ import {
   ChannelType,
   type Guild,
   MessageFlags,
+  PermissionFlagsBits,
   type RequestData,
   type RouteLike,
   Routes,
@@ -205,6 +206,28 @@ export function liveDiscord(
         .filter((channel) => channel.isVoiceBased())
         .map(({ id, name, parentId }) => ({ id, name, parentId })),
     gatewayReady: () => guild.shard.status === Status.Ready,
+    channelAccess: async (channelId) => {
+      const channel = guild.channels.cache.get(channelId);
+      if (channel === undefined) return null;
+      const me = guild.members.me;
+      const granted = me === null ? null : channel.permissionsFor(me);
+      const has = (flag: bigint) => granted?.has(flag) ?? false;
+      const inThreads = has(PermissionFlagsBits.SendMessagesInThreads);
+      const forum = channel.type === ChannelType.GuildForum;
+      return {
+        view: has(PermissionFlagsBits.ViewChannel),
+        readHistory: has(PermissionFlagsBits.ReadMessageHistory),
+        send: channel.isThread()
+          ? inThreads
+          : has(PermissionFlagsBits.SendMessages),
+        startThreads: forum
+          ? has(PermissionFlagsBits.SendMessages)
+          : has(PermissionFlagsBits.CreatePublicThreads),
+        sendInThreads: inThreads,
+        embed: has(PermissionFlagsBits.EmbedLinks),
+        attach: has(PermissionFlagsBits.AttachFiles),
+      };
+    },
     voiceMembers: async (channelId) => {
       const channel = guild.channels.cache.get(channelId);
       if (channel?.isVoiceBased() !== true) return null;

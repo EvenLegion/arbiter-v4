@@ -136,6 +136,16 @@ log.info(
   },
   "Ready: ingress on",
 );
+if (live !== null) {
+  bot.selfCheck.run().then(
+    (findings) => {
+      log.info({ problems: findings.length }, "Setup check done");
+    },
+    (error: unknown) => {
+      log.error({ err: error }, "Setup check could not run");
+    },
+  );
+}
 
 let stopping = false;
 async function stop(signal: NodeJS.Signals): Promise<void> {
