@@ -18,7 +18,7 @@ import { buildMember, snowflake } from "../../testing/fixtures.ts";
 import { takeOverMessage } from "./message-refs.ts";
 import { syncEventMessages } from "./messages.ts";
 import { pendingMessageId } from "./policy.ts";
-import { lockChannel } from "./store.ts";
+import { eventState, lockChannel, transitionEvent } from "./store.ts";
 
 const host = buildMember();
 const other = buildMember();
@@ -126,7 +126,7 @@ test("two setups on one voice channel at once: one commits, the other is refused
   expect(calls.filter((c) => c.method === "renameChannel")).toHaveLength(1);
 });
 
-test("cancel frees the channel", async () => {
+test("cancel frees the channel, and a second cancel of the same draft is refused", async () => {
   const voice = channel(2);
   inVoice(voice, host.userId);
   const drainClaim = 1;
@@ -147,9 +147,25 @@ test("cancel frees the channel", async () => {
   expect(database.db.statements() - before - drainClaim).toBe(7);
   expect(await load(cancel!.id)).toMatchObject({ status: "SUCCEEDED" });
 
-  const again = await setup(host.userId, "Mining Op 2");
+  const timelines = writes("sendMessage").length;
+  const stale = await bot.app.actions.submit(
+    "event.cancel",
+    { args: [String(draft!.id)], messageId: "1" },
+    { source: "button", actorDiscordUserId: other.userId },
+  );
   await bot.app.actions.drain();
-  expect(await load(again.id)).toMatchObject({ status: "SUCCEEDED" });
+  expect(await load(stale!.id)).toMatchObject({
+    status: "FAILED",
+    report: { headline: expect.stringContaining("no longer in Draft state") },
+  });
+  expect(writes("sendMessage")).toHaveLength(timelines);
+  const again = { eventId: draft!.id, from: "DRAFT", to: "CANCELLED" } as const;
+  expect(await transitionEvent(database.db, again)).toBeUndefined();
+  expect(await eventState(database.db, draft!.id)).toBe("CANCELLED");
+
+  const next = await setup(host.userId, "Mining Op 2");
+  await bot.app.actions.drain();
+  expect(await load(next.id)).toMatchObject({ status: "SUCCEEDED" });
   expect((await eventsOn(voice)).map((e) => e.state)).toEqual([
     "CANCELLED",
     "DRAFT",
