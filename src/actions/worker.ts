@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { NO_LONGER_ACTIVE } from "../discord/replies.ts";
 import type { RecordAction } from "../discord/router.ts";
-import { mayHaveCommitted, UserError } from "./errors.ts";
+import { invalidInput, mayHaveCommitted, UserError } from "./errors.ts";
 import { execute } from "./execute.ts";
 import { Slots } from "./slots.ts";
 import type { ActionDefinition, Services } from "./steps.ts";
@@ -247,7 +249,10 @@ export function createActions(
         throw new UserError(MAYBE_RECORDED);
       },
     );
-    if (found === undefined) throw error;
+    if (found === undefined) {
+      log.error({ err: error, dedupeKey }, MAYBE_RECORDED);
+      throw new UserError(MAYBE_RECORDED);
+    }
     log.warn(
       { err: error, ref: `A-${found.id}` },
       "Insert confirmed by lookup",
@@ -259,7 +264,17 @@ export function createActions(
     workerId,
     submit,
     async record(ix, ref) {
-      await submit(ref.kind, inputOf(ix), {
+      const input = inputOf(ix);
+      try {
+        definitionOf(ref.kind).validate(input);
+      } catch (error) {
+        if (!(error instanceof z.ZodError)) throw error;
+        const typed = error.issues[0]?.path[0] === "fields";
+        if (ix.type === "command" || typed) throw invalidInput(error);
+        log.warn({ err: error, kind: ref.kind }, "Control input refused");
+        throw new UserError(NO_LONGER_ACTIVE);
+      }
+      await submit(ref.kind, input, {
         source: ix.type,
         actorDiscordUserId: ix.actor.userId,
         dedupeKey: ix.id,

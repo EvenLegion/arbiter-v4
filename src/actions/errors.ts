@@ -1,3 +1,5 @@
+import { DrizzleQueryError } from "drizzle-orm/errors";
+import type { z } from "zod";
 import { DiscordError, type DiscordErrorKind } from "../discord/port.ts";
 
 export class UserError extends Error {
@@ -10,6 +12,34 @@ export class RetryLater extends Error {
 
 export class ItemWarning extends Error {
   override readonly name = "ItemWarning";
+}
+
+function problem(issue: z.core.$ZodIssue | undefined): string {
+  if (issue?.code === "too_small" && issue.origin === "string") {
+    return Number(issue.minimum) <= 1
+      ? "must not be empty"
+      : `must be at least ${issue.minimum} characters`;
+  }
+  if (issue?.code === "too_big" && issue.origin === "string") {
+    return `must be at most ${issue.maximum} characters`;
+  }
+  return "is not valid";
+}
+
+export function invalidInput(error: z.ZodError): UserError {
+  const issue = error.issues[0];
+  const field = issue?.path.join(".") || "input";
+  return new UserError(`\`${field}\` ${problem(issue)}. Nothing was changed.`);
+}
+
+export function errorText(error: unknown): string {
+  if (error instanceof DrizzleQueryError) {
+    const cause = error.cause instanceof Error ? errorText(error.cause) : "";
+    return cause === "" ? "Database error" : `Database error: ${cause}`;
+  }
+  if (!(error instanceof Error)) return String(error);
+  const code: unknown = Reflect.get(error, "code");
+  return error.message || (typeof code === "string" ? code : error.name);
 }
 
 export type Classified =

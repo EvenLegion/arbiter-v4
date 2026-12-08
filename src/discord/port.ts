@@ -40,6 +40,7 @@ export interface VoiceChannel {
 export interface NewThread {
   readonly name: string;
   readonly message?: Message;
+  readonly reason?: string;
 }
 
 export interface Discord {

@@ -1,6 +1,6 @@
 import type { Db } from "../db/client.ts";
 import { deliverReport, progressReporter, reportTargets } from "./delivery.ts";
-import { classify, retry } from "./errors.ts";
+import { classify, errorText, retry } from "./errors.ts";
 import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
 import { buildReport, failureMessage, renderReport } from "./report.ts";
@@ -194,7 +194,7 @@ export async function execute(
       { report: {}, write: undefined },
       {
         attempts,
-        lastError: error instanceof Error ? error.message : String(error),
+        lastError: errorText(error),
       },
     );
   }
@@ -250,7 +250,7 @@ export async function execute(
     const since = row.startedAt ?? row.createdAt;
     const runningFor = clock.now().getTime() - since.getTime();
     const next = retry(classified, attempts, row.maxAttempts, runningFor);
-    const lastError = error instanceof Error ? error.message : String(error);
+    const lastError = errorText(error);
     if (next.status === "QUEUED") {
       const runAt = new Date(clock.now().getTime() + next.delayMs);
       const set = { attempts: next.attempts, runAt, lastError };

@@ -36,8 +36,9 @@ const list = command({
   run: async (ix, app) => {
     const wanted = ix.options["status"];
     const status = actionStatus.enumValues.find((value) => value === wanted);
+    await ix.deferReply({ ephemeral: true });
     const rows = await recentActions(app.db, status);
-    await ix.reply({ ...listView(rows), ephemeral: true });
+    await app.discord.editReply(ix.token, listView(rows));
   },
 });
 
@@ -49,9 +50,10 @@ const show = command({
   kind: "read",
   run: async (ix, app) => {
     const id = Number(ix.options["action"]);
+    await ix.deferReply({ ephemeral: true });
     const found = await actionDetail(app.db, id);
     if (found === undefined) throw new UserError(`There is no action A-${id}.`);
-    await ix.reply({ ...showView(found.row, found.items), ephemeral: true });
+    await app.discord.editReply(ix.token, showView(found.row, found.items));
   },
 });
 

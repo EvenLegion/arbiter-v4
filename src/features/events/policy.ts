@@ -97,7 +97,7 @@ export function holdsChannel(
   return setup.kind !== SETUP_KIND || stillRunning(setup.status);
 }
 
-const PENDING_MESSAGE = "pending:";
+export const PENDING_MESSAGE = "pending:";
 
 export const pendingMessageId = (actionId: number) =>
   `${PENDING_MESSAGE}${actionId}`;

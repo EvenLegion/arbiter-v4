@@ -87,7 +87,7 @@ export async function createApp(
     }
   };
   const readyReviews = async () => {
-    for (const eventId of await unreadyReviews(app.db)) {
+    for (const eventId of await unreadyReviews(app.db, app.clock.now())) {
       try {
         await actions.submit(reviewReady.kind, { eventId }, SYSTEM);
       } catch (error) {

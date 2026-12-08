@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import type { Tx } from "../../actions/store.ts";
 import type { Db } from "../../db/client.ts";
 import {
@@ -124,7 +124,10 @@ export async function liveEventChoices(
     .where(
       and(
         inArray(event.state, [...RESERVING_STATES]),
-        ilike(event.name, containing(typed)),
+        or(
+          ilike(event.name, containing(typed)),
+          ilike(eventTier.name, containing(typed)),
+        ),
       ),
     )
     .orderBy(desc(event.updatedAt), desc(event.id));

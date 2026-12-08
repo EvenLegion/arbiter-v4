@@ -22,7 +22,12 @@ import {
   type NewEvent,
 } from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
-import { endEvent, markReviewReady } from "./store.ts";
+import {
+  endEvent,
+  markReviewReady,
+  REPAIR_WINDOW_MS,
+  unreadyReviews,
+} from "./store.ts";
 
 const MINUTE = 60_000;
 const host = buildMember();
@@ -232,7 +237,9 @@ test("review.ready on an event v3 ended inserts missing default decisions, keeps
     .where(eq(action.singletonKey, key))
     .orderBy(asc(action.id));
   expect(recorded).toEqual([{ status: "FAILED" }, { status: "SUCCEEDED" }]);
-  expect(calls("sendMessage", sent)).toEqual([]);
+  const inThread = (c: { args: readonly unknown[] }) =>
+    c.args[0] === stored!.threadId;
+  expect(calls("sendMessage", sent).filter(inThread)).toEqual([]);
   expect(calls("editMessage", sent).map((c) => c.args[1])).toContain(posted);
   const ready = await review(eventId);
   expect(ready).toEqual({
@@ -252,4 +259,30 @@ test("review.ready on an event v3 ended inserts missing default decisions, keeps
   );
   expect(rerun).toBe(false);
   expect(await review(eventId)).toEqual(ready);
+});
+
+test("startup posts the review message of an ended event that has none", async () => {
+  const endedAt = bot.clock.now();
+  const stuck = {
+    state: "ENDED_PENDING_REVIEW",
+    startedAt: new Date(endedAt.getTime() - 60 * MINUTE),
+    endedAt,
+    reviewReadyAt: endedAt,
+  } as const;
+  const eventId = await eventWith(stuck, [[600]]);
+  expect(await unreadyReviews(database.db, bot.clock.now())).toContain(eventId);
+  const later = new Date(endedAt.getTime() + REPAIR_WINDOW_MS + 1);
+  expect(await unreadyReviews(database.db, later)).not.toContain(eventId);
+
+  await bot.readyReviews();
+  await bot.app.actions.drain();
+
+  const posted = await database.db
+    .select({ kind: eventMessage.kind })
+    .from(eventMessage)
+    .where(eq(eventMessage.eventSessionId, eventId));
+  expect(posted).toEqual([{ kind: "REVIEW" }]);
+  expect(await unreadyReviews(database.db, bot.clock.now())).not.toContain(
+    eventId,
+  );
 });

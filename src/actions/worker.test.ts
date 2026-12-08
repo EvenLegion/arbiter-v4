@@ -14,14 +14,18 @@ import { defineAction } from "./steps.ts";
 import { Slots, SLOTS } from "./slots.ts";
 import { createActions } from "./worker.ts";
 
-test("a failed insert edits the reply to say nothing was recorded", async () => {
+function pingRouter() {
   const unreachable = "postgres://127.0.0.1:1/arbiter_test";
   const log = createLog("silent");
   const db = createDb(unreachable, { log });
   const clock = settableClock(new Date("2026-12-08T00:00:00Z"));
   const discord = new FakeDiscord();
   const services = {
-    config: loadConfig({ DATABASE_URL: unreachable, DISCORD_FAKE: "1" }),
+    config: loadConfig({
+      DATABASE_URL: unreachable,
+      DISCORD_FAKE: "1",
+      DISCORD_GUILD_ID: "200000000000000001",
+    }),
     clock,
     log,
     db,
@@ -30,7 +34,7 @@ test("a failed insert edits the reply to say nothing was recorded", async () => 
   };
   const ping = defineAction({
     kind: "test.ping",
-    input: z.object({}),
+    input: z.object({ name: z.string().trim().min(1).optional() }),
     run: async () => "pong",
   });
   const actions = createActions(services, [ping]);
@@ -49,6 +53,11 @@ test("a failed insert edits the reply to say nothing was recorded", async () => 
     authorize: () => true,
     recordAction: actions.record,
   });
+  return { router, db, discord };
+}
+
+test("a failed insert edits the reply to say nothing was recorded", async () => {
+  const { router, db, discord } = pingRouter();
   const built = commandInteraction("ping");
 
   await router.ingress(built.ix);
@@ -59,6 +68,24 @@ test("a failed insert edits the reply to say nothing was recorded", async () => 
   ]);
   expect(discord.calls).toEqual([
     { method: "editReply", args: [built.ix.token, { content: NOT_RECORDED }] },
+  ]);
+});
+
+test("input the action refuses is answered with the option's name", async () => {
+  const { router, db, discord } = pingRouter();
+  const built = commandInteraction("ping", { options: { name: "   " } });
+
+  await router.ingress(built.ix);
+  await db.close();
+
+  expect(discord.calls).toEqual([
+    {
+      method: "editReply",
+      args: [
+        built.ix.token,
+        { content: "`name` must not be empty. Nothing was changed." },
+      ],
+    },
   ]);
 });
 
