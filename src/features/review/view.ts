@@ -274,6 +274,9 @@ export const hostMeritLine = (hostId: string): Message => ({
   ...QUIET,
 });
 
+export const BADGES_NOT_SENT =
+  "Badge roles were not set and promotion DMs were not sent. `/staff rank sync` sets the badge roles.";
+
 export function finalizedHeadline(
   eventName: string,
   mode: SubmitMode,

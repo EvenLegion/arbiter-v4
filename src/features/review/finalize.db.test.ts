@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { MAX_ATTEMPTS } from "../../actions/errors.ts";
 import { badgeRoleEnvName } from "../../config.ts";
 import {
   action,
@@ -214,6 +215,43 @@ test("a crash after the commit resumes the same action without writing an award 
     report: { headline: "This event review has already been finalized." },
   });
   expect(await awardsOf(eventId)).toHaveLength(4);
+});
+
+test("a member read that fails on every attempt ends PARTIAL with the awards saved and no badge or DM", async () => {
+  const host = buildMember();
+  const attendee = buildMember();
+  const bot = await botWith([host, attendee]);
+  const { eventId } = await review(host, [attendee]);
+
+  for (let n = 0; n < MAX_ATTEMPTS; n += 1) {
+    bot.discord.failNext("listMembers", new DiscordError("unavailable"));
+  }
+  const id = await finalize(bot, eventId, "with", host);
+  for (let n = 1; n < MAX_ATTEMPTS; n += 1) {
+    expect(await stored(id)).toMatchObject({ status: "QUEUED" });
+    bot.clock.advance(15 * MINUTE);
+    await bot.app.actions.drain();
+  }
+  bot.stop();
+
+  expect(await stored(id)).toMatchObject({
+    status: "PARTIAL",
+    report: {
+      headline: expect.stringContaining(
+        "merits awarded to 2 members. Badge roles were not set and promotion DMs were not sent.",
+      ),
+      lines: expect.arrayContaining([
+        "Review finalized and merits saved: done.",
+        "Member read for badge roles and DMs: may or may not have been done; it did not complete before I stopped retrying.",
+      ]),
+    },
+  });
+  expect(await awardsOf(eventId)).toHaveLength(2);
+  expect(await stateOf(eventId)).toBe("FINALIZED_WITH_MERITS");
+  expect(promotionDms(bot)).toHaveLength(0);
+  expect(
+    bot.discord.data.members.filter((m) => m.roleIds.length > 0),
+  ).toHaveLength(0);
 });
 
 test("without merits no award is written, and a Tier 0 event writes zero-point awards", async () => {

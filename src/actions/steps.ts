@@ -4,7 +4,7 @@ import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
 import { causeOf, recordCause, type Cause } from "./report.ts";
-import { classify, RATE_LIMITED_FOR_MS } from "./errors.ts";
+import { classify, RATE_LIMITED_FOR_MS, type Classified } from "./errors.ts";
 import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
 import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
@@ -75,6 +75,10 @@ type Result<S extends z.ZodType> = { readonly result: S };
 
 type Once = { readonly required?: true };
 
+type Optional = { readonly required: false };
+
+const SKIPPED_ON_LAST_ATTEMPT: readonly Classified["kind"][] = ["transient"];
+
 type Write<T> = (tx: Tx) => Promise<T>;
 
 export interface Commit {
@@ -97,6 +101,11 @@ export interface Step {
     run: () => Promise<z.input<S>>,
     options: StepOptions & Result<S> & Once,
   ): Promise<z.output<S>>;
+  <S extends z.ZodType>(
+    name: string,
+    run: () => Promise<z.input<S>>,
+    options: StepOptions & Result<S> & Optional,
+  ): Promise<z.output<S> | undefined>;
 }
 
 export type Services = Omit<App, "actions">;
@@ -185,6 +194,7 @@ export function startRun(options: {
   const { db, clock } = services;
   const ref = `A-${row.id}`;
   const owner = { id: row.id, workerId, attempts: row.attempts };
+  const lastAttempt = row.attempts + 1 >= row.maxAttempts;
   const steps: Steps = ordered(stepsSchema.parse(row.steps));
   let saved = JSON.stringify(steps);
   let cancelled = row.cancelRequestedAt !== null;
@@ -236,6 +246,11 @@ export function startRun(options: {
     run: () => Promise<z.input<S>>,
     stepOptions: StepOptions & Result<S> & Once,
   ): Promise<z.output<S>>;
+  function step<S extends z.ZodType>(
+    name: string,
+    run: () => Promise<z.input<S>>,
+    stepOptions: StepOptions & Result<S> & Optional,
+  ): Promise<z.output<S> | undefined>;
   async function step(
     name: string,
     run: () => Promise<unknown>,
@@ -277,6 +292,12 @@ export function startRun(options: {
         return fail(required, label, causeOf(classified));
       }
       if (mode === "retry") {
+        const skip = SKIPPED_ON_LAST_ATTEMPT.includes(classified.kind);
+        if (!required && skip && lastAttempt) {
+          services.log.warn({ err: error, ref, step: name }, "Step skipped");
+          steps[name] = { status: "unknown", label, effect: "retry" };
+          return fail(required, label, causeOf(classified));
+        }
         if (classified.kind !== "user") interrupted = { name, label };
         throw error;
       }
