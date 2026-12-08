@@ -1,9 +1,33 @@
+import {
+  ButtonStyle,
+  ComponentType,
+  type APIButtonComponent,
+  type APIEmbedField,
+} from "discord-api-types/v10";
+import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
+import {
+  stripLegacyRankSymbol,
+  stripPrefixSegments,
+} from "../nicknames/policy.ts";
+import type { EventState } from "../events/policy.ts";
 import { stateLabel } from "../events/view.ts";
-import { durationSeconds } from "./policy.ts";
-import type { ReviewView } from "./store.ts";
+import { row } from "../rank/view.ts";
+import {
+  defaultDecision,
+  durationSeconds,
+  meritDenominator,
+  REVIEW_PAGE_SIZE,
+  type Decision,
+  type Durations,
+} from "./policy.ts";
+import type { ReviewRow, ReviewView } from "./store.ts";
 
 const REVIEW_COLOR = 0xf59e0b;
+const LABEL_MAX = 24;
+const BUTTONS_PER_ROW = 5;
+
+const NO_ATTENDEES = "No tracked attendees were found for this event.";
 
 export const reviewFooter = (eventId: number) =>
   `Event session ID: ${eventId} | Review`;
@@ -15,8 +39,115 @@ export function formatDuration(seconds: number): string {
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
+const minutes = (seconds: number) => Math.floor(Math.max(0, seconds) / 60);
+
+function attendancePercent(attended: number, durations: Durations): number {
+  const denominator = meritDenominator(durations);
+  if (denominator <= 0) return 0;
+  return Math.round(Math.min(1, Math.max(0, attended) / denominator) * 100);
+}
+
+const decisionLabel = (decision: Decision) =>
+  decision === "MERIT" ? "Merit" : "No Merit";
+
+const decisionOf = (attendee: ReviewRow, durations: Durations): Decision =>
+  attendee.decision ?? defaultDecision(attendee.attendedSeconds, durations);
+
+function buttonLabel(attendee: ReviewRow): string {
+  const raw = (attendee.discordNickname || attendee.discordUsername).trim();
+  if (raw.length === 0) return "Unknown";
+  const cleaned = stripLegacyRankSymbol(stripPrefixSegments(raw)).trim();
+  return (cleaned.length > 0 ? cleaned : raw).slice(0, LABEL_MAX);
+}
+
+const isOpen = (review: ReviewView) =>
+  review.state === "ENDED_PENDING_REVIEW" && review.reviewReadyAt !== null;
+
+const pageCount = (attendees: number) =>
+  Math.max(1, Math.ceil(attendees / REVIEW_PAGE_SIZE));
+
+function attendeeLines(review: ReviewView, durations: Durations): string {
+  if (review.rows.length === 0) return NO_ATTENDEES;
+  const first = (review.page - 1) * REVIEW_PAGE_SIZE + 1;
+  return review.rows
+    .map((attendee, index) => {
+      const seconds = attendee.attendedSeconds;
+      const percent = attendancePercent(seconds, durations);
+      const decision = decisionLabel(decisionOf(attendee, durations));
+      return `${first + index}. <@${attendee.discordUserId}> - ${minutes(seconds)} min (${percent}%) - **${decision}**`;
+    })
+    .join("\n");
+}
+
+function trackedField(review: ReviewView, actual: number): APIEmbedField[] {
+  const tracked = minutes(review.trackedSeconds);
+  if (review.trackedSeconds === 0 || tracked === minutes(actual)) return [];
+  const value = `${tracked} of ${minutes(actual)} min`;
+  return [{ name: "Tracked", value, inline: true }];
+}
+
+const pageButton = (
+  eventId: number,
+  label: string,
+  target: number,
+  pages: number,
+): APIButtonComponent => ({
+  type: ComponentType.Button,
+  style: ButtonStyle.Secondary,
+  label,
+  custom_id: customId("review:page", eventId, target),
+  disabled: target < 1 || target > pages,
+});
+
+function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
+  const { id, page } = review;
+  return [
+    pageButton(id, "Prev", page - 1, pages),
+    {
+      type: ComponentType.Button,
+      style: ButtonStyle.Secondary,
+      label: `Page ${page}/${pages}`,
+      custom_id: customId("review:at", id),
+      disabled: true,
+    },
+    pageButton(id, "Next", page + 1, pages),
+  ];
+}
+
+function decisionButton(
+  review: ReviewView,
+  attendee: ReviewRow,
+  durations: Durations,
+): APIButtonComponent {
+  const merit = decisionOf(attendee, durations) === "MERIT";
+  const target: Decision = merit ? "NO_MERIT" : "MERIT";
+  return {
+    type: ComponentType.Button,
+    style: merit ? ButtonStyle.Success : ButtonStyle.Danger,
+    label: buttonLabel(attendee),
+    custom_id: customId(
+      "review:decide",
+      review.id,
+      attendee.userId,
+      target,
+      review.page,
+    ),
+  };
+}
+
+function decisionRows(review: ReviewView, durations: Durations) {
+  const buttons = review.rows.map((a) => decisionButton(review, a, durations));
+  const rows = [];
+  for (let at = 0; at < buttons.length; at += BUTTONS_PER_ROW) {
+    rows.push(row(...buttons.slice(at, at + BUTTONS_PER_ROW)));
+  }
+  return rows;
+}
+
 export function reviewView(review: ReviewView): Message {
-  const duration = durationSeconds(review.startedAt, review.endedAt);
+  const actualSeconds = durationSeconds(review.startedAt, review.endedAt);
+  const durations = { actualSeconds, expectedMinutes: review.expectedMinutes };
+  const pages = pageCount(review.attendees);
   return {
     embeds: [
       {
@@ -28,17 +159,48 @@ export function reviewView(review: ReviewView): Message {
               description: `Expected duration: ${formatDuration(review.expectedMinutes * 60)}.`,
             }),
         fields: [
-          { name: "Duration", value: formatDuration(duration), inline: true },
+          {
+            name: "Duration",
+            value: formatDuration(actualSeconds),
+            inline: true,
+          },
+          ...trackedField(review, actualSeconds),
           {
             name: "Number of Attendees",
             value: String(review.attendees),
             inline: true,
           },
+          { name: "Page", value: `${review.page}/${pages}`, inline: true },
           { name: "State", value: stateLabel(review.state), inline: true },
+          {
+            name: "Attendees",
+            value: attendeeLines(review, durations),
+            inline: false,
+          },
         ],
         footer: { text: reviewFooter(review.id) },
       },
     ],
-    components: [],
+    components: [
+      row(...navigation(review, pages)),
+      ...(isOpen(review) ? decisionRows(review, durations) : []),
+    ],
   };
+}
+
+export function decisionRefused(
+  found:
+    { readonly state: EventState; readonly readyAt: Date | null } | undefined,
+): string {
+  if (found === undefined) return "Event session not found.";
+  if (found.state.startsWith("FINALIZED_")) {
+    return "Review decisions are locked because this event is already finalized.";
+  }
+  if (found.state !== "ENDED_PENDING_REVIEW") {
+    return `Event review is not available in state ${stateLabel(found.state)}.`;
+  }
+  if (found.readyAt === null) {
+    return "This event's review is still being prepared. Try again in a minute.";
+  }
+  return "Could not resolve the current attendee review state. Please refresh the review page and try again.";
 }

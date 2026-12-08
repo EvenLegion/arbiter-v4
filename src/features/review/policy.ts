@@ -18,12 +18,15 @@ export function durationSeconds(
   );
 }
 
-export function meritThreshold(durations: Durations): number | null {
+export function meritDenominator(durations: Durations): number {
   const { actualSeconds, expectedMinutes } = durations;
-  const denominator =
-    expectedMinutes === null
-      ? actualSeconds
-      : Math.min(actualSeconds, expectedMinutes * 60);
+  return expectedMinutes === null
+    ? actualSeconds
+    : Math.min(actualSeconds, expectedMinutes * 60);
+}
+
+export function meritThreshold(durations: Durations): number | null {
+  const denominator = meritDenominator(durations);
   return denominator > 0 ? Math.ceil(denominator / 2) : null;
 }
 
@@ -36,3 +39,5 @@ export function defaultDecision(
     ? "MERIT"
     : "NO_MERIT";
 }
+
+export const REVIEW_PAGE_SIZE = 10;

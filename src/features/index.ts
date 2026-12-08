@@ -19,7 +19,8 @@ import { nicknameActions } from "./nicknames/actions.ts";
 import { nicknameRoutes } from "./nicknames/routes.ts";
 import { rankRoutes } from "./rank/routes.ts";
 import { replaceMember } from "./replacement/actions.ts";
-import { reviewReady } from "./review/actions.ts";
+import { reviewDecide, reviewReady } from "./review/actions.ts";
+import { reviewRoutes } from "./review/routes.ts";
 import { replacementRoutes } from "./replacement/routes.ts";
 
 const staff = group({ name: "staff", description: "Staff commands" });
@@ -33,6 +34,7 @@ export const routes: readonly Route[] = [
   ...memberRoutes,
   ...nicknameRoutes,
   ...eventRoutes,
+  ...reviewRoutes,
   ...adminRoutes,
   ...replacementRoutes,
   ...devRoutes,
@@ -46,6 +48,7 @@ export const actions: readonly ActionDefinition[] = [
   ...nicknameActions,
   ...eventActions,
   reviewReady,
+  reviewDecide,
   cancelAction,
   pruneAction,
   replaceMember,

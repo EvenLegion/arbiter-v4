@@ -1,9 +1,18 @@
 import { z } from "zod";
+import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { button } from "../events/actions.ts";
 import { settleMessages, type Placement } from "../events/messages.ts";
 import { pendingActionId } from "../events/policy.ts";
-import { loadReview, markReviewReady, type ReviewView } from "./store.ts";
-import { reviewFooter, reviewView } from "./view.ts";
+import {
+  loadReview,
+  markReviewReady,
+  reviewState,
+  setDecision,
+  type ReviewView,
+} from "./store.ts";
+import { decisionRefused, reviewFooter, reviewView } from "./view.ts";
 
 function placeReview(review: ReviewView): Placement[] {
   if (pendingActionId(review.threadId) !== null) return [];
@@ -20,14 +29,16 @@ function placeReview(review: ReviewView): Placement[] {
 export async function syncReview(
   ctx: Pick<ActionContext, "db" | "discord" | "action">,
   eventId: number,
+  page = 1,
+  first?: ReviewView,
 ): Promise<void> {
   const read = async () => {
-    const review = await loadReview(ctx.db, eventId);
+    const review = await loadReview(ctx.db, eventId, page);
     if (review === undefined)
       throw new Error(`Event ${eventId} does not exist`);
     return review;
   };
-  await settleMessages(ctx, eventId, read, placeReview);
+  await settleMessages(ctx, eventId, read, placeReview, first);
 }
 
 export const reviewReady = defineAction({
@@ -43,6 +54,40 @@ export const reviewReady = defineAction({
     );
     await ctx.step("review", () => syncReview(ctx, eventId), {
       label: "Review message posted",
+    });
+  },
+});
+
+const decisionArgs = z.tuple([
+  z.coerce.number().int(),
+  z.string().min(1),
+  z.enum(["MERIT", "NO_MERIT"]),
+  z.coerce.number().int(),
+]);
+
+export const reviewDecide = defineAction({
+  kind: "review.decide",
+  input: button,
+  async run(ctx, input) {
+    const parsed = decisionArgs.safeParse(input.args);
+    if (!parsed.success) throw new UserError(NO_LONGER_ACTIVE);
+    const [eventId, targetUserId, decision, page] = parsed.data;
+    let first: ReviewView | undefined;
+    await ctx.commit(
+      "decide",
+      async (tx) => {
+        const now = ctx.clock.now();
+        const change = { eventId, targetUserId, decision, page, now };
+        first = await setDecision(tx, change);
+        if (first === undefined) {
+          throw new UserError(decisionRefused(await reviewState(tx, eventId)));
+        }
+      },
+      { label: "Decision saved" },
+    );
+    await ctx.step("review", () => syncReview(ctx, eventId, page, first), {
+      label: "Review message updated",
+      required: false,
     });
   },
 });

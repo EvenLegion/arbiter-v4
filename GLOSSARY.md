@@ -123,7 +123,7 @@ How much of an event the bot actually observed. Less than the event's duration w
 The step after an event ends where event operators confirm who receives merits.
 
 **Decision**:
-A per-attendee choice in a review: `MERIT` or `NO_MERIT`. Defaults to `MERIT` at 50% attendance or more.
+A per-attendee choice in a review: `MERIT` or `NO_MERIT`. Defaults to `MERIT` at 50% attendance or more. Its button carries the value it sets, so pressing it twice sets the same value.
 
 **Review ready**:
 The moment an ended event's attendance and default decisions are committed together (`reviewReadyAt`). An empty review can be ready.
