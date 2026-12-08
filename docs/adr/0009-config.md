@@ -16,9 +16,6 @@ v3's `.env.example` has well over 200 variables: Redis, the API, observability, 
 | Core              | `DATABASE_URL`, `DISCORD_TOKEN`, `DISCORD_GUILD_ID`, `LOG_LEVEL`                                                                                                  |
 | Dev only          | `DEV_GUILD_ID`, `DB_TEST_ADMIN_URL` (admin URL of the server used for test databases), `DISCORD_FAKE` ([ADR 0011](0011-dev-environment.md))                                                                             |
 | Channels          | `WELCOME_CHANNEL_ID`, `WELCOME_RULES_CHANNEL_ID`, `WELCOME_RECRUITMENT_CHANNEL_ID`, `WELCOME_CHARTER_CHANNEL_ID`, `WELCOME_NEW_PLAYERS_CHANNEL_ID`, `BOT_REQUESTS_CHANNEL_ID`, `EVENT_TRACKING_CHANNEL_ID`, `EVENT_PING_CHANNEL_ID`, `ERROR_CHANNEL_ID` (optional; empty posts nothing) |
-| Events            | `EVENT_PING_ROLE_ID`, `EVENT_TRACKING_INTERVAL_SECONDS` (default 60), `EVENT_FEEDBACK_FORM_URL` (optional; `{event}` in it becomes the event name), `LGN_SALUTE_EMOJI_ID` (optional)                       |
-
-| Channels          | `WELCOME_CHANNEL_ID`, `WELCOME_RULES_CHANNEL_ID`, `WELCOME_RECRUITMENT_CHANNEL_ID`, `WELCOME_CHARTER_CHANNEL_ID`, `WELCOME_NEW_PLAYERS_CHANNEL_ID`, `BOT_REQUESTS_CHANNEL_ID`, `EVENT_TRACKING_CHANNEL_ID`, `EVENT_PING_CHANNEL_ID` |
 | Events            | `EVENT_PING_ROLE_ID`, `EVENT_TRACKING_INTERVAL_SECONDS` (default 60, at least 10: the tracker checks every 5 s and credits one interval per check), `EVENT_FEEDBACK_FORM_URL` (optional; `{event}` in it becomes the event name), `LGN_SALUTE_EMOJI_ID` (optional)                       |
 | Badges (optional) | `MERIT_BADGE_<LEVEL>_<SECTION>_ROLE_ID` (36), `MERIT_BADGE_DIVIDER_ROLE_ID`, `MERIT_BADGE_<LEVEL>_<SECTION>_EMOJI_ID` (36), parsed by pattern with v3's validation rules |
 
