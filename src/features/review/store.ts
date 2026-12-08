@@ -17,6 +17,7 @@ import type { Db } from "../../db/client.ts";
 import {
   event,
   eventMessage,
+  eventParticipantStat,
   eventReviewDecision,
   user,
 } from "../../db/schema/index.ts";
@@ -286,6 +287,13 @@ export async function meritRecipients(
     .select({ discordUserId: user.discordUserId })
     .from(eventReviewDecision)
     .innerJoin(user, eq(user.id, eventReviewDecision.targetUserId))
+    .innerJoin(
+      eventParticipantStat,
+      and(
+        eq(eventParticipantStat.eventSessionId, eventId),
+        eq(eventParticipantStat.userId, eventReviewDecision.targetUserId),
+      ),
+    )
     .where(
       and(
         eq(eventReviewDecision.eventSessionId, eventId),

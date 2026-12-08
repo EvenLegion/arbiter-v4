@@ -31,8 +31,11 @@ export const MEDAL_REFUSALS = {
     "You must first end the event and submit with merits to award merit-receiving attendees with this medal.",
 };
 
-export const aboveBot = (name: string) =>
-  `I cannot give **${name}**: its role is above mine. Move my role above it and try again.`;
+export const cannotManage = (name: string) =>
+  `I cannot manage **${name}**. Check my role's position and the Manage Roles permission.`;
+
+export const managedRole = (name: string) =>
+  `I cannot give **${name}**: an integration manages that role.`;
 
 export const didNotAttend = (memberId: string, eventName: string) =>
   `<@${memberId}> did not attend **${eventName}**. Select an attendee.`;
@@ -52,7 +55,8 @@ export function medalRole(roles: readonly Role[], roleId: string): MedalRole {
   if (role === undefined || !role.name.startsWith(MEDAL_PREFIX)) {
     return { ok: false, refusal: MEDAL_REFUSALS.role };
   }
-  if (!role.manageable) return { ok: false, refusal: aboveBot(role.name) };
+  if (role.managed) return { ok: false, refusal: managedRole(role.name) };
+  if (!role.manageable) return { ok: false, refusal: cannotManage(role.name) };
   return { ok: true, id: role.id, name: role.name };
 }
 
@@ -125,4 +129,23 @@ export function checkSingle(target: SingleTarget): SingleCheck {
   }
   if (target.member.roleIds.includes(target.roleId)) return { kind: "has" };
   return { kind: "give" };
+}
+
+export interface ConfirmBatch {
+  readonly key: string;
+  readonly userIds: readonly string[];
+}
+
+export function confirmedRecipients(
+  batches: readonly ConfirmBatch[],
+  confirmed: {
+    readonly skipped: number;
+    readonly problems: readonly { readonly key: string }[];
+  },
+): string[] {
+  if (confirmed.skipped > 0) return [];
+  const unconfirmed = new Set(confirmed.problems.map((problem) => problem.key));
+  return batches.flatMap((batch) =>
+    unconfirmed.has(batch.key) ? [] : batch.userIds,
+  );
 }

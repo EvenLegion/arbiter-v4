@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
 import {
   action,
   event,
@@ -10,6 +11,7 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from "../../db/testing/test-database.ts";
+import { customId } from "../../discord/custom-id.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
@@ -100,7 +102,7 @@ test("the ping is claimed once; a second claim, from the same or another action,
     status: "SUCCEEDED",
     report: { headline: "Event Ping sent successfully." },
   });
-  expect(database.db.statements() - before - drainClaim).toBe(13);
+  expect(database.db.statements() - before - drainClaim).toBe(14);
   expect(pings()).toHaveLength(1);
   expect(pings()[0]!.args[2]).toEqual({ nonce: `event-ping-${eventId}` });
   const claimedAt = await sentAt(eventId);
@@ -184,4 +186,18 @@ test("a rate-limited send is retried under the same claim and nonce, and release
   });
   expect(pings()).toHaveLength(sentNow);
   expect(await sentAt(ended)).toBeNull();
+});
+
+test("a refused ping redraws the summary with Event Ping enabled", async () => {
+  const eventId = await activeEvent();
+  const before = discord.calls.length;
+  discord.failNext("sendMessage", new DiscordError("permission"));
+  expect(await ping(eventId)).toMatchObject({ status: "FAILED" });
+  const id = customId("events:ping", eventId);
+  const buttons = discord.calls
+    .slice(before)
+    .flatMap((call) => JSON.stringify(call.args).match(/\{[^{}]*\}/g) ?? [])
+    .map((text) => z.record(z.string(), z.unknown()).parse(JSON.parse(text)))
+    .filter((part) => part.custom_id === id);
+  expect(buttons.at(-1)).toMatchObject({ disabled: false });
 });

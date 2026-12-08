@@ -48,6 +48,7 @@ export const REVIEW_PAGE_SIZE = 10;
 export interface AwardedMember {
   readonly discordUserId: string;
   readonly points: number;
+  readonly before?: number | undefined;
 }
 
 export interface PromotionItem {
@@ -76,7 +77,7 @@ export function planAwarded(
   ]);
   const badges: BadgeItem[] = [];
   const dms: PromotionItem[] = [];
-  for (const { discordUserId: key, points } of awarded) {
+  for (const { discordUserId: key, points, before } of awarded) {
     const label = `<@${key}>`;
     const member = byId.get(key);
     if (member === undefined) {
@@ -89,8 +90,10 @@ export function planAwarded(
       const roleIds = member.roleIds.filter((id) => badgeRoleIds.has(id));
       badges.push({ key, label, total, roleIds, left: false });
     }
-    if (promotion(total - points, total) !== null) {
-      dms.push({ key, label, total });
+    const prior = before ?? total - points;
+    const after = before === undefined ? total : before + points;
+    if (promotion(prior, after) !== null) {
+      dms.push({ key, label, total: after });
     }
   }
   return { badges, dms };
