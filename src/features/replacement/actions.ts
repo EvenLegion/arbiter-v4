@@ -8,7 +8,12 @@ import { meritTotals } from "../merits/store.ts";
 import { NicknameTooLong } from "../nicknames/policy.ts";
 import { settleNickname } from "../nicknames/reconcile.ts";
 import { rolesToCopy } from "./policy.ts";
-import { replaceAccount, type ReplacementPair } from "./store.ts";
+import {
+  membershipRoleIds,
+  replaceAccount,
+  type ReplacementPair,
+} from "./store.ts";
+import { capabilityRoleIds } from "../divisions/policy.ts";
 import { replacedText } from "./view.ts";
 
 const snowflake = z.string().regex(/^\d{17,20}$/);
@@ -39,13 +44,18 @@ const accounts = z.object({
 });
 
 async function readAccounts(ctx: ActionContext, pair: ReplacementPair) {
-  const [old, next, roles] = await Promise.all([
+  const [old, next, roles, memberships] = await Promise.all([
     ctx.discord.fetchMember(pair.oldDiscordUserId),
     ctx.discord.fetchMember(pair.newDiscordUserId),
     ctx.discord.listRoles(),
+    membershipRoleIds(
+      ctx.db,
+      pair.oldDiscordUserId,
+      capabilityRoleIds(ctx.divisions.list()),
+    ),
   ]);
   const plan = rolesToCopy({
-    oldRoleIds: old?.roleIds ?? null,
+    oldRoleIds: old?.roleIds ?? memberships,
     newRoleIds: next?.roleIds ?? [],
     roles,
     badges: ctx.config.badges,

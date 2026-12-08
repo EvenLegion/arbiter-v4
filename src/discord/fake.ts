@@ -152,6 +152,11 @@ export class FakeDiscord implements Discord {
     return { threadId, starterMessageId };
   }
 
+  threadExists(threadId: string) {
+    const exists = this.data.threads.some((t) => t.threadId === threadId);
+    return this.read("threadExists", exists);
+  }
+
   findThread(channelId: string, name: string) {
     const thread = this.data.threads.find(
       (t) => t.channelId === channelId && t.name === name,

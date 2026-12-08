@@ -4,32 +4,40 @@ import type { App } from "../../app.ts";
 import { button, command, type Route } from "../../discord/routes.ts";
 import { meritTotals } from "../merits/store.ts";
 import { previewBlockers, rolesToCopy } from "./policy.ts";
-import { previewReplacement } from "./store.ts";
-import { previewView } from "./view.ts";
+import { membershipRoleIds, previewReplacement } from "./store.ts";
+import { capabilityRoleIds } from "../divisions/policy.ts";
+import { previewView, type RolePlan } from "./view.ts";
 
 const USER_ID = /^(?:<@!?)?(\d{17,20})>?$/;
 
 async function preview(app: App, oldDiscordUserId: string, newId: string) {
   const pair = { oldDiscordUserId, newDiscordUserId: newId };
-  const [found, totals, old, next, roles] = await Promise.all([
+  const [found, totals, old, next, roles, memberships] = await Promise.all([
     previewReplacement(app.db, pair),
     meritTotals(app.db, [oldDiscordUserId, newId]),
     app.discord.getMember(oldDiscordUserId),
     app.discord.getMember(newId),
     app.discord.listRoles(),
+    membershipRoleIds(
+      app.db,
+      oldDiscordUserId,
+      capabilityRoleIds(app.divisions.list()),
+    ),
   ]);
-  const copy =
+  const plan = (oldRoleIds: readonly string[], newRoleIds: readonly string[]) =>
+    rolesToCopy({
+      oldRoleIds,
+      newRoleIds,
+      roles,
+      badges: app.config.badges,
+      guildId: app.config.guildId,
+    });
+  const copy: RolePlan =
     next === null
       ? "new_absent"
       : old === null
-        ? "old_absent"
-        : rolesToCopy({
-            oldRoleIds: old.roleIds,
-            newRoleIds: next.roleIds,
-            roles,
-            badges: app.config.badges,
-            guildId: app.config.guildId,
-          });
+        ? { oldAbsent: plan(memberships, next.roleIds) }
+        : plan(old.roleIds, next.roleIds);
   return previewView({
     pair,
     preview: found,

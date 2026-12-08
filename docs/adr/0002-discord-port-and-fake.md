@@ -18,7 +18,7 @@ Only `src/discord/live/` imports `discord.js`; lint enforces it. Message payload
 ```ts
 // src/discord/port.ts (abridged; port.ts is authoritative)
 export interface Discord {
-  // members and roles (reads come from the gateway cache)
+  // members and roles (reads come from the gateway cache; getMember asks REST on a miss)
   getMember(userId: string): Promise<Member | null>;
   fetchMember(userId: string): Promise<Member | null>; // REST, not the cache
   listMembers(): Promise<Member[]>;
@@ -34,6 +34,7 @@ export interface Discord {
   createThread(channelId: string, thread: NewThread): Promise<{ threadId: string; starterMessageId?: string }>;
   findThread(channelId: string, name: string): Promise<{ threadId: string; starterMessageId: string | null } | null>;
   listThreads(channelId: string, name: string): Promise<string[]>; // every thread with that name, active and archived
+  threadExists(threadId: string): Promise<boolean>;
   archiveThread(threadId: string): Promise<void>;
   findMessage(channelId: string, footer: string): Promise<{ messageId: string } | null>; // the bot's own recent message
   // messages

@@ -13,7 +13,7 @@ import { createTestApp } from "../../testing/app.ts";
 import { buildMember, snowflake } from "../../testing/fixtures.ts";
 import { TIERS } from "../rank/policy.ts";
 import { ensureUsers } from "../members/store.ts";
-import { giveMerit } from "./actions.ts";
+import { giveMerit, REPLACED_TARGET } from "./actions.ts";
 import { saveAwards } from "./store.ts";
 
 let database: TestDatabase;
@@ -172,4 +172,39 @@ test("an award that overlaps another to the same member reports the total after 
   expect(stored?.report).toMatchObject({
     headline: `+4 to <@${target.userId}> (total 8)`,
   });
+});
+
+test("a merit for a replaced account is refused and saves nothing", async () => {
+  const staff = buildMember();
+  const replaced = buildMember();
+  const successor = buildMember();
+  const discord = new FakeDiscord({ members: [staff, replaced, successor] });
+  const bot = await createTestApp({ db: database.db, discord });
+  const [old, next] = await ensureUsers(database.db, [replaced, successor]);
+  await database.db
+    .update(user)
+    .set({ mergedIntoUserId: next!.id })
+    .where(eq(user.id, old!.id));
+
+  const row = await bot.app.actions.submit(
+    giveMerit.kind,
+    { member: replaced.userId, type: "TESSERARIUS_MERIT" },
+    { source: "command", actorDiscordUserId: staff.userId },
+  );
+  await bot.app.actions.drain();
+
+  const [done] = await database.db
+    .select({ status: action.status, report: action.report })
+    .from(action)
+    .where(eq(action.id, row!.id));
+  expect(done).toMatchObject({
+    status: "FAILED",
+    report: { headline: REPLACED_TARGET },
+  });
+  const awards = await database.db
+    .select({ id: merit.id })
+    .from(merit)
+    .where(eq(merit.userId, next!.id));
+  expect(awards).toEqual([]);
+  bot.stop();
 });

@@ -14,6 +14,7 @@ type Edit = "add" | "remove";
 export interface EchoFilter {
   watch(discord: Discord): Discord;
   isEcho(change: RoleChange): boolean;
+  forget(userId: string): void;
 }
 
 const key = (userId: string, roleId: string, edit: Edit) =>
@@ -59,6 +60,7 @@ export function createEchoFilter(clock: Clock): EchoFilter {
         discord.createThread(channelId, thread),
       findThread: (channelId, name) => discord.findThread(channelId, name),
       listThreads: (channelId, name) => discord.listThreads(channelId, name),
+      threadExists: (threadId) => discord.threadExists(threadId),
       archiveThread: (threadId) => discord.archiveThread(threadId),
       sendMessage: (channelId, message, options) =>
         discord.sendMessage(channelId, message, options),
@@ -96,5 +98,11 @@ export function createEchoFilter(clock: Clock): EchoFilter {
     return true;
   }
 
-  return { watch, isEcho };
+  function forget(userId: string): void {
+    for (const k of recent.keys()) {
+      if (k.startsWith(`${userId}:`)) recent.delete(k);
+    }
+  }
+
+  return { watch, isEcho, forget };
 }

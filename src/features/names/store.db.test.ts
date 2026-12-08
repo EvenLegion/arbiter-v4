@@ -13,9 +13,11 @@ import {
   alreadyPending,
   createNameRequest,
   linkReviewThread,
+  pendingReviewThread,
   reviewNameRequest,
   STILL_OPENING,
   THREAD_NOT_READY,
+  unlinkReviewThread,
 } from "./store.ts";
 
 let database: TestDatabase;
@@ -139,4 +141,20 @@ test("a second pending request is refused, and only one action finishes an unfin
     .innerJoin(user, eq(user.id, nameChangeRequest.requesterUserId))
     .where(eq(user.discordUserId, requester.userId));
   expect(rows).toHaveLength(1);
+});
+
+test("a pending request whose thread was deleted is unlinked once, and the next request resumes it", async () => {
+  const { db } = database;
+  const requester = buildMember({ nickname: "Old" });
+  const { request: created } = await request(requester);
+  await db.transaction((tx) => linkReviewThread(tx, created.id, "gone"));
+
+  const linked = await pendingReviewThread(db, requester.userId);
+  expect(linked).toEqual({ requestId: created.id, threadId: "gone" });
+  await db.transaction((tx) => unlinkReviewThread(tx, linked!));
+  await db.transaction((tx) => unlinkReviewThread(tx, linked!));
+
+  expect(await pendingReviewThread(db, requester.userId)).toBeUndefined();
+  const again = await request(requester);
+  expect(again).toMatchObject({ request: { id: created.id }, resumed: true });
 });

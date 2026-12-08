@@ -24,6 +24,9 @@ const given = z.object({
   total: z.number().int(),
 });
 
+export const REPLACED_TARGET =
+  "That account has been replaced, so no merit was given. Use the account that replaced it.";
+
 export const giveMerit = defineAction({
   kind: "merit.give",
   input: giveInput,
@@ -53,6 +56,8 @@ export const giveMerit = defineAction({
           now: ctx.clock.now(),
         });
         if (check.refusal !== null) throw new UserError(check.refusal);
+        const targetRow = users.find((u) => u.discordUserId === input.member);
+        if (targetRow?.merged === true) throw new UserError(REPLACED_TARGET);
         const reason = input.reason?.trim() || null;
         const id = (discordUserId: string) => {
           const row = users.find((u) => u.discordUserId === discordUserId);

@@ -184,7 +184,8 @@ export const memberRolesChanged = defineAction({
         label: "Badge role",
         required: false,
       });
-    if (reconcilesFor(ctx.divisions.list(), input) === "badge") {
+    const scope = reconcilesFor(ctx.divisions.list(), input);
+    if (scope === "badge") {
       if (await isMergedAccount(ctx.db, userId)) return replaced;
       await badge();
       return `Checked <@${userId}>'s badge role.`;
@@ -235,6 +236,11 @@ export function memberEventAction(
     added: [...event.added],
     removed: [...event.removed],
   };
+  if (event.unknownBefore === true) {
+    echoes.forget(change.userId);
+    const input = { userId: change.userId, added: [], removed: [] };
+    return { kind: memberRolesChanged.kind, input, dedupeKey: null };
+  }
   if (echoes.isEcho(change)) return null;
   return { kind: memberRolesChanged.kind, input: change, dedupeKey: null };
 }

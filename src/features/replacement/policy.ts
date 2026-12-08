@@ -8,14 +8,13 @@ export interface RoleCopy {
 }
 
 export function rolesToCopy(options: {
-  readonly oldRoleIds: readonly string[] | null;
+  readonly oldRoleIds: readonly string[];
   readonly newRoleIds: readonly string[];
   readonly roles: readonly Role[];
   readonly badges: BadgeRoles;
   readonly guildId: string;
 }): RoleCopy {
   const { oldRoleIds, badges } = options;
-  if (oldRoleIds === null) return { copy: [], aboveBot: [] };
   const held = new Set(options.newRoleIds);
   const skipped = new Set([
     options.guildId,
