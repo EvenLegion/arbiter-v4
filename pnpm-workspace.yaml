@@ -3,6 +3,7 @@ catalog:
   "@changesets/cli": 3.0.3
   "@types/node": 26.6.11
   "@types/pg": 8.23.1
+  discord-api-types: 0.38.62
   discord.js: 14.28.1
   lint-staged: 17.6.2
   oxlint: 1.95.0

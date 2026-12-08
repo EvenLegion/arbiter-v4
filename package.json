@@ -21,6 +21,7 @@
     "check:pr-title": "node scripts/check-pr-title.ts"
   },
   "dependencies": {
+    "discord-api-types": "catalog:",
     "discord.js": "catalog:",
     "pg": "catalog:",
     "pino": "catalog:",

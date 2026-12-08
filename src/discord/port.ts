@@ -1,0 +1,113 @@
+import type { RESTPostAPIChannelMessageJSONBody } from "discord-api-types/v10";
+
+export type Message = Omit<
+  RESTPostAPIChannelMessageJSONBody,
+  "nonce" | "enforce_nonce"
+>;
+
+export type Priority = "interactive" | "background";
+
+export interface Member {
+  readonly userId: string;
+  readonly username: string;
+  readonly globalName: string | null;
+  readonly nickname: string | null;
+  readonly roleIds: readonly string[];
+  readonly isBot: boolean;
+}
+
+export interface Role {
+  readonly id: string;
+  readonly name: string;
+  readonly position: number;
+}
+
+export interface VoiceChannel {
+  readonly id: string;
+  readonly name: string;
+  readonly parentId: string | null;
+}
+
+export interface VoiceMember {
+  readonly userId: string;
+}
+
+export interface NewThread {
+  readonly name: string;
+  readonly message?: Message;
+}
+
+export interface Discord {
+  getMember(userId: string): Promise<Member | null>;
+  listMembers(): Promise<Member[]>;
+  listRoles(): Promise<Role[]>;
+  addRole(userId: string, roleId: string, reason: string): Promise<void>;
+  removeRole(userId: string, roleId: string, reason: string): Promise<void>;
+  setNickname(
+    userId: string,
+    nickname: string | null,
+    reason: string,
+  ): Promise<void>;
+  listVoiceChannels(): Promise<VoiceChannel[]>;
+  voiceMembers(channelId: string): Promise<VoiceMember[] | null>;
+  renameChannel(channelId: string, name: string, reason: string): Promise<void>;
+  createThread(
+    channelId: string,
+    thread: NewThread,
+  ): Promise<{ threadId: string; starterMessageId?: string }>;
+  findThread(
+    channelId: string,
+    name: string,
+  ): Promise<{ threadId: string } | null>;
+  archiveThread(threadId: string): Promise<void>;
+  sendMessage(
+    channelId: string,
+    message: Message,
+    options?: { nonce?: string },
+  ): Promise<{ messageId: string }>;
+  editMessage(
+    channelId: string,
+    messageId: string,
+    message: Message,
+  ): Promise<void>;
+  sendDm(
+    userId: string,
+    message: Message,
+    options?: { nonce?: string },
+  ): Promise<{ messageId: string }>;
+  editReply(token: string, message: Message): Promise<void>;
+  followUp(
+    token: string,
+    message: Message,
+    options: { ephemeral: boolean },
+  ): Promise<void>;
+  as(priority: Priority): Discord;
+}
+
+export type DiscordErrorKind =
+  | "permission"
+  | "unknown_member"
+  | "unknown_channel"
+  | "unknown_message"
+  | "cannot_dm"
+  | "invalid"
+  | "rate_limited"
+  | "unavailable"
+  | "token_expired"
+  | "already_acknowledged";
+
+export class DiscordError extends Error {
+  override readonly name = "DiscordError";
+  readonly kind: DiscordErrorKind;
+  readonly retryAfterMs: number | undefined;
+
+  constructor(
+    kind: DiscordErrorKind,
+    message: string = kind,
+    options: { retryAfterMs?: number; cause?: unknown } = {},
+  ) {
+    super(message, { cause: options.cause });
+    this.kind = kind;
+    this.retryAfterMs = options.retryAfterMs;
+  }
+}
