@@ -218,7 +218,7 @@ describe("ingress", () => {
         method: "reply",
         args: [
           {
-            content: `Something went wrong. Nothing was changed. (ref ${built.ix.id})`,
+            content: `I hit a bug and could not do that. Nothing was changed. (ref ${built.ix.id})`,
             ephemeral: true,
           },
         ],

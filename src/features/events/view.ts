@@ -158,7 +158,7 @@ export const setupDone = (eventName: string, threadId: string) =>
   `Event draft **${eventName}** is ready in <#${threadId}>.`;
 
 export const threadFailed = (channelId: string) =>
-  `I could not set up the event thread, so I cancelled the draft. <#${channelId}> is free again.`;
+  `Not started: I could not set up the event thread, so I cancelled the draft and <#${channelId}> is free again. Run \`/event setup\` again; if it fails the same way, ask staff to check my permissions in the tracking channel.`;
 
 export const noLongerIn = (expected: EventState, state: EventState) =>
   `This event is no longer in ${stateLabel(expected)} state (current state: ${stateLabel(state)}).`;
@@ -229,4 +229,4 @@ export const pingNotSent = (reason: string) =>
   `Event Ping failed before Discord accepted it: ${reason} Nothing was sent; please try again.`;
 
 export const pingUnconfirmed = (channelId: string) =>
-  `I could not confirm that the Event Ping was sent. Check <#${channelId}> before doing anything; the button stays disabled so the role is not pinged twice.`;
+  `Ping not confirmed: Discord did not confirm that the Event Ping was sent. Check <#${channelId}>. The button stays disabled so the role is not pinged twice; if the ping is missing, ping the role there by hand.`;
