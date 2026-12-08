@@ -4,7 +4,7 @@ Status: accepted 2026-12-08.
 
 ## Context
 
-Wyatt wants to upgrade the bot while it is in use, including during an active event. Two instances with the same token both receive every gateway event and interaction, so each piece of work must be handled exactly once. Options considered:
+The owner (Spacesai1or) wants to upgrade the bot while it is in use, including during an active event. Two instances with the same token both receive every gateway event and interaction, so each piece of work must be handled exactly once. Options considered:
 
 - **An HTTP interactions endpoint** behind a proxy, with a gateway connection only for voice and member events. Needs a public HTTPS endpoint, a proxy and a second code path for interactions.
 - **A leader lease** in Postgres with a handoff. Needs a heartbeat (statements all day, on a database billed per statement) or a session lock (not safe through a pooler), plus a handoff protocol.

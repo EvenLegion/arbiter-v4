@@ -4,7 +4,7 @@ Status: accepted 2026-12-08.
 
 ## Context
 
-Wyatt chose Drizzle and the existing production database, IDs and migration history as the baseline. v3's history is six Prisma migrations (15 tables, plain DDL plus division seed rows; nothing an ORM schema cannot express). v3 must be able to resume against the database after v4 has written to it, and v4 must upgrade without downtime ([ADR 0015](0015-zero-downtime-upgrades.md)).
+The owner (Spacesai1or) chose Drizzle and the existing production database, IDs and migration history as the baseline. v3's history is six Prisma migrations (15 tables, plain DDL plus division seed rows; nothing an ORM schema cannot express). v3 must be able to resume against the database after v4 has written to it, and v4 must upgrade without downtime ([ADR 0015](0015-zero-downtime-upgrades.md)).
 
 ## Decision
 
@@ -17,7 +17,7 @@ Wyatt chose Drizzle and the existing production database, IDs and migration hist
 
 ### Migrate runner
 
-`src/db/migrate.ts` is our own small runner (modelled on WhiskTaker v4's): it takes a transaction-scoped advisory lock, refuses edited or unknown migrations by hash, and applies pending ones in one transaction. On a database with no Drizzle history it decides:
+`src/db/migrate.ts` is our own small runner: it takes a transaction-scoped advisory lock, refuses edited or unknown migrations by hash, and applies pending ones in one transaction. On a database with no Drizzle history it decides:
 
 | Database state                           | What the runner does                                                                                                                          |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,4 +52,4 @@ Merit types, event tiers and divisions are rows, not migrations. `db/seed/refere
 
 - Handwritten SQL is limited to migrations' backfills and the two statements named in ADRs 0007 and 0008.
 - Reads of merit totals keep a join until the contract migration ([ADR 0006](0006-award-points-and-retry-keys.md)).
-- Drizzle and drizzle-kit versions are pinned to the ones WhiskTaker v4 uses; AV4-02 follows that version's migration folder format.
+- Drizzle and drizzle-kit versions are pinned to the versions in [ADR 0016](0016-tooling.md); AV4-02 follows that version's migration folder format.

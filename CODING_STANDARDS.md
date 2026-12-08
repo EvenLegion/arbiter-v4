@@ -1,6 +1,6 @@
 # Coding standards
 
-Judgement calls for review. Rules that a tool can check belong in the linter, a test or CI instead. The first two are WhiskTaker v4's, unchanged in meaning.
+Judgement calls for review. Rules that a tool can check belong in the linter, a test or CI instead.
 
 ## Guards prove they can fail
 

@@ -4,11 +4,11 @@ Status: accepted 2026-12-08.
 
 ## Context
 
-Following v3's README does not produce a running bot: it needs Redis, Postgres, a seed, a Prisma generate and workspace builds. Wyatt wants a dev environment that is trivial to start, including a mode that needs no Discord credentials.
+Following v3's README does not produce a running bot: it needs Redis, Postgres, a seed, a Prisma generate and workspace builds. The owner (Spacesai1or) wants a dev environment that is trivial to start, including a mode that needs no Discord credentials.
 
 ## Decision
 
-`./dev` at the repo root takes a fresh clone to a running bot. It is a short bash script over the same commands WhiskTaker uses ([ADR 0016](0016-tooling-mirrors-whisktaker.md)); each step is safe to repeat.
+`./dev` at the repo root takes a fresh clone to a running bot. It is a short bash script over the package scripts of [ADR 0016](0016-tooling.md); each step is safe to repeat.
 
 | Command       | What it does                                                                                                                                                          |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

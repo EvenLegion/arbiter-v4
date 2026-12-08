@@ -4,7 +4,7 @@ Status: accepted 2026-12-08. This is the central design; read it first.
 
 ## Context
 
-v3 does its work inside the interaction handler. A crash, a slow Discord call or a thrown error leaves work half done, and the caller sees a generic failure or nothing ([v3 deficiencies](../research/v3-deficiencies.md)). Wyatt asked for replies as soon as possible, every received action processed and retried when that is safe, a proper error otherwise, and bulk work (merits and medals for 100 members) handled gracefully. Production Postgres bills per SQL statement, so the design must batch.
+v3 does its work inside the interaction handler. A crash, a slow Discord call or a thrown error leaves work half done, and the caller sees a generic failure or nothing ([v3 deficiencies](../research/v3-deficiencies.md)). The owner (Spacesai1or) asked for replies as soon as possible, every received action processed and retried when that is safe, a proper error otherwise, and bulk work (merits and medals for 100 members) handled gracefully. Production Postgres bills per SQL statement, so the design must batch.
 
 ## Decision
 

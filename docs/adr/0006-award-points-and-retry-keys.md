@@ -1,6 +1,6 @@
 # 0006: Awards store their points and a retry key
 
-Status: accepted 2026-12-08. Implements the direction Wyatt accepted on 2026-12-02.
+Status: accepted 2026-12-08. Implements the direction the owner (Spacesai1or) accepted on 2026-12-02.
 
 ## Context
 
@@ -33,7 +33,7 @@ Retry keys:
 
 `total = SUM(COALESCE(Merit.points, MeritType.meritAmount))`, in one function, `meritTotals` in `src/features/merits/store.ts`. Every read of a total goes through it.
 
-The `COALESCE` exists because v3 may write rows with no `points` if Wyatt rolls back after cutover. Merit type amounts must not be edited while rollback is possible. The contract migration (slice 8) re-runs the backfill, sets `points` `NOT NULL` and drops the join.
+The `COALESCE` exists because v3 may write rows with no `points` if the owner rolls back after cutover. Merit type amounts must not be edited while rollback is possible. The contract migration (slice 8) re-runs the backfill, sets `points` `NOT NULL` and drops the join.
 
 ### Ranks
 
