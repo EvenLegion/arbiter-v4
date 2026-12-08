@@ -15,6 +15,9 @@ import {
 
 const NOT_LIVE = "Selected event must be in draft or active state.";
 
+const NOT_IN_SERVER =
+  "I could not find you in this server, so I cannot record who added the channel. Ask another operator to add it.";
+
 async function targetChannel(
   ctx: ActionContext,
   actorId: string,
@@ -40,6 +43,16 @@ async function targetChannel(
 
 const saved = z.object({ added: z.boolean(), name: z.string() });
 
+const operator = z
+  .object({
+    userId: z.string(),
+    username: z.string(),
+    globalName: z.string().nullable(),
+    nickname: z.string().nullable(),
+    avatarUrl: z.string(),
+  })
+  .nullable();
+
 export const eventAddChannel = defineAction({
   kind: "event.add-channel",
   input: z.object({
@@ -56,17 +69,34 @@ export const eventAddChannel = defineAction({
       () => targetChannel(ctx, actorId, input.channel),
       { label: "Voice channel checked", result: z.string() },
     );
+    const actor = await ctx.step(
+      "operator",
+      async () => {
+        const member =
+          (await ctx.discord.getMember(actorId)) ??
+          (await ctx.discord.fetchMember(actorId));
+        if (member === null) return null;
+        const { userId, username, globalName, nickname, avatarUrl } = member;
+        return { userId, username, globalName, nickname, avatarUrl };
+      },
+      { label: "Operator found", result: operator },
+    );
     const { added, name } = await ctx.commit(
       "child",
       async (tx) => {
-        const child = { eventId, channelId, actorDiscordUserId: actorId };
+        const child = {
+          eventId,
+          channelId,
+          actorDiscordUserId: actorId,
+          actor,
+        };
         const result = await addChild(tx, child);
         if (result.kind === "reserved") {
           throw new UserError(reservedMessage(channelId, result.holder));
         }
         if (result.kind === "closed") throw new UserError(NOT_LIVE);
         if (result.kind === "unknownActor") {
-          throw new UserError("I could not find your member record.");
+          throw new UserError(NOT_IN_SERVER);
         }
         if (result.kind === "parent") {
           throw new UserError(alreadyParent(channelId, result.name));
@@ -113,7 +143,6 @@ export const eventAddChannel = defineAction({
         "rename",
         async () => {
           if (!(await stillHolds(ctx.db, eventId, channelId))) return;
-          const actor = await ctx.discord.getMember(actorId);
           await ctx.discord.renameChannel(
             channelId,
             rename,
