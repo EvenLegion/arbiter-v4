@@ -52,16 +52,20 @@ export function createEchoFilter(clock: Clock): EchoFilter {
         discord.setNickname(userId, nickname, reason),
       listVoiceChannels: () => discord.listVoiceChannels(),
       voiceMembers: (channelId) => discord.voiceMembers(channelId),
+      voiceChannelOf: (userId) => discord.voiceChannelOf(userId),
       renameChannel: (channelId, name, reason) =>
         discord.renameChannel(channelId, name, reason),
       createThread: (channelId, thread) =>
         discord.createThread(channelId, thread),
       findThread: (channelId, name) => discord.findThread(channelId, name),
+      listThreads: (channelId, name) => discord.listThreads(channelId, name),
       archiveThread: (threadId) => discord.archiveThread(threadId),
       sendMessage: (channelId, message, options) =>
         discord.sendMessage(channelId, message, options),
       editMessage: (channelId, messageId, message) =>
         discord.editMessage(channelId, messageId, message),
+      findMessage: (channelId, footer) =>
+        discord.findMessage(channelId, footer),
       sendDm: (userId, message, options) =>
         discord.sendDm(userId, message, options),
       editReply: (token, message) => discord.editReply(token, message),
