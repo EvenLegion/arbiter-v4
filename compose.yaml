@@ -1,0 +1,33 @@
+# Local Postgres for development and tests: `./dev` starts it.
+# The fixed project name means every checkout and worktree shares this one server.
+# Test runs each create their own database on it (ADR 0010).
+name: arbiter-dev
+services:
+  postgres:
+    # postgres:17.12, pinned by digest. CI's service container uses the same image.
+    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_PASSWORD: postgres
+    # Durability off: this server only holds disposable dev and test data.
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - max_connections=200
+    ports:
+      - 127.0.0.1:54329:5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+volumes:
+  pgdata:

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Format staged files only. Tests and typecheck run in CI, so commits stay fast.
+exec pnpm exec lint-staged

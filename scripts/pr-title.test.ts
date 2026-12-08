@@ -1,0 +1,30 @@
+import { expect, it } from "vitest";
+import { prTitleProblem } from "./pr-title.ts";
+
+const branch = "av4-14-merits-give";
+
+it.each([
+  "feat(merits): add /staff merits give (AV4-14)",
+  "fix: keep the reply when the DM fails (AV4-7)",
+  "build(ci): scaffold, tooling, CI and ./dev (AV4-01)",
+])("accepts %s", (title) => {
+  expect(prTitleProblem(title, branch)).toBeUndefined();
+});
+
+it.each([
+  "Add /staff merits give (AV4-14)",
+  "feature(merits): add /staff merits give (AV4-14)",
+  "feat(merits): add /staff merits give",
+  "feat(Merits): add /staff merits give (AV4-14)",
+  "feat(merits):add /staff merits give (AV4-14)",
+  "feat(merits): add /staff merits give (AV4-14) later",
+  "",
+])("rejects %j", (title) => {
+  expect(prTitleProblem(title, branch)).toMatch(/Conventional Commit/);
+});
+
+it("exempts the version PR", () => {
+  expect(
+    prTitleProblem("Version Packages", "changeset-release/main"),
+  ).toBeUndefined();
+});
