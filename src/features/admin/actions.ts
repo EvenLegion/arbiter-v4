@@ -10,6 +10,8 @@ export const PRUNE_AFTER_MS = 90 * DAY_MS;
 
 export const PRUNE_EVERY_MS = DAY_MS;
 
+export const PRUNE_RETRY_MS = 5 * 60_000;
+
 export const cancelAction = defineAction({
   kind: "admin.cancel",
   input: z.object({ action: z.number().int().positive() }),
@@ -50,16 +52,9 @@ export const pruneAction = defineAction({
 
 export async function submitPrune(app: App): Promise<void> {
   const day = app.clock.now().toISOString().slice(0, 10);
-  await app.actions
-    .submit(
-      pruneAction.kind,
-      {},
-      { source: "system", dedupeKey: `prune:${day}` },
-    )
-    .catch((error: unknown) => {
-      app.log.error(
-        { err: error },
-        "The daily prune was not recorded; the next one deletes the same rows",
-      );
-    });
+  await app.actions.submit(
+    pruneAction.kind,
+    {},
+    { source: "system", dedupeKey: `prune:${day}` },
+  );
 }
