@@ -1,0 +1,256 @@
+import { z } from "zod";
+import { UserError } from "../../actions/errors.ts";
+import {
+  defineAction,
+  StepFailed,
+  type ActionContext,
+} from "../../actions/steps.ts";
+import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { postTimeline, syncEventMessages } from "./messages.ts";
+import {
+  isExpectedDuration,
+  parentChannelName,
+  reservesChannel,
+  reusableThread,
+  threadName,
+} from "./policy.ts";
+import {
+  createDraft,
+  eventState,
+  storeThread,
+  threadClaims,
+  transitionEvent,
+  type Host,
+} from "./store.ts";
+import {
+  cancelLine,
+  noLongerDraft,
+  reservedMessage,
+  setupDone,
+  setupLine,
+  threadFailed,
+  threadStarter,
+} from "./view.ts";
+
+const caller = z.object({
+  channelId: z.string(),
+  host: z.object({
+    userId: z.string(),
+    username: z.string(),
+    globalName: z.string().nullable(),
+    nickname: z.string().nullable(),
+    avatarUrl: z.string(),
+  }),
+});
+
+const draftSaved = z.object({
+  eventId: z.number(),
+  hostUserId: z.string(),
+  tierName: z.string(),
+});
+
+function actorOf(ctx: ActionContext): string {
+  const actor = ctx.action.actorDiscordUserId;
+  if (actor === null) throw new Error(`${ctx.action.ref} has no actor`);
+  return actor;
+}
+
+async function findCaller(ctx: ActionContext, actorId: string) {
+  const channelId = await ctx.discord.voiceChannelOf(actorId);
+  if (channelId === null) {
+    throw new UserError("You must be in a voice channel to start an event.");
+  }
+  const member = await ctx.discord.getMember(actorId);
+  if (member === null)
+    throw new UserError("I could not find you in the server.");
+  const { userId, username, globalName, nickname, avatarUrl } = member;
+  const host: Host = { userId, username, globalName, nickname, avatarUrl };
+  return { channelId, host };
+}
+
+async function ensureThread(
+  ctx: ActionContext,
+  draft: { readonly eventId: number; readonly tierName: string },
+  eventName: string,
+): Promise<string> {
+  const { eventId, tierName } = draft;
+  const parent = ctx.config.channels.eventTracking;
+  const name = threadName(tierName, eventName);
+  const found = await ctx.discord.listThreads(parent, name);
+  if (found.length > 0) {
+    const claims = await threadClaims(ctx.db, found, eventId);
+    const reusable = reusableThread(found, name, claims);
+    if (reusable !== null) return reusable;
+  }
+  const message = threadStarter(tierName, eventName);
+  return (await ctx.discord.createThread(parent, { name, message })).threadId;
+}
+
+async function orCancel<T>(
+  ctx: ActionContext,
+  draft: { readonly eventId: number; readonly channelId: string },
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof StepFailed)) throw error;
+    await ctx.commit(
+      "cancel",
+      (tx) =>
+        transitionEvent(tx, {
+          eventId: draft.eventId,
+          from: "DRAFT",
+          to: "CANCELLED",
+        }),
+      { label: "Draft cancelled" },
+    );
+    throw new UserError(threadFailed(draft.channelId));
+  }
+}
+
+export const eventSetup = defineAction({
+  kind: "event.setup",
+  input: z.object({
+    tier: z.string(),
+    name: z.string(),
+    expected_duration: z.number().int(),
+  }),
+  async run(ctx, input) {
+    const name = input.name.trim();
+    if (name.length === 0) throw new UserError("Event name is required.");
+    if (!isExpectedDuration(input.expected_duration)) {
+      throw new UserError(
+        "Select an expected event duration of 1 hour, 1.5 hours, 2 hours, 2.5 hours, or 3 hours.",
+      );
+    }
+    const actorId = actorOf(ctx);
+    const { channelId, host } = await ctx.step(
+      "caller",
+      () => findCaller(ctx, actorId),
+      { label: "Voice channel checked", result: caller },
+    );
+    const draft = await ctx.commit(
+      "draft",
+      async (tx) => {
+        const saved = await createDraft(tx, {
+          actionId: ctx.action.id,
+          channelId,
+          tierCode: input.tier,
+          name,
+          expectedDuration: input.expected_duration,
+          host,
+        });
+        if (saved.kind === "unknownTier") {
+          throw new UserError("Selected event tier is not available.");
+        }
+        if (saved.kind === "reserved") {
+          throw new UserError(reservedMessage(channelId, saved.holder));
+        }
+        const { eventId, hostUserId, tierName } = saved;
+        return { eventId, hostUserId, tierName };
+      },
+      { label: "Draft saved", result: draftSaved },
+    );
+    const { eventId } = draft;
+    const reserved = { eventId, channelId };
+    const threadId = await orCancel(ctx, reserved, () =>
+      ctx.step("thread", () => ensureThread(ctx, draft, name), {
+        label: "Event thread created",
+        result: z.string(),
+      }),
+    );
+    await ctx.commit(
+      "thread-saved",
+      (tx) =>
+        storeThread(tx, {
+          eventId,
+          threadId,
+          addedByUserId: draft.hostUserId,
+          actionId: ctx.action.id,
+        }),
+      { label: "Event thread saved" },
+    );
+    await orCancel(ctx, reserved, () =>
+      ctx.step(
+        "summary",
+        () => syncEventMessages(ctx, eventId, { only: ["TRACKING_SUMMARY"] }),
+        { label: "Summary posted in the thread" },
+      ),
+    );
+    await ctx.step(
+      "voice-summary",
+      () =>
+        syncEventMessages(ctx, eventId, {
+          only: ["TRACKING_SUMMARY_PARENT_VC"],
+        }),
+      { label: "Summary posted in the voice channel's chat", required: false },
+    );
+    await ctx.step(
+      "timeline",
+      () =>
+        ctx.discord.sendMessage(threadId, setupLine(name, actorId), {
+          nonce: `${ctx.action.id}:tl`,
+        }),
+      { label: "Timeline line posted", mode: "once", required: false },
+    );
+    await ctx.step(
+      "rename",
+      async () => {
+        const state = await eventState(ctx.db, eventId);
+        if (state === undefined || !reservesChannel(state)) return;
+        await ctx.discord.renameChannel(
+          channelId,
+          parentChannelName(draft.tierName, name),
+          `Event draft created by ${host.username}`,
+        );
+      },
+      { label: "Voice channel renamed", required: false },
+    );
+    return setupDone(name, threadId);
+  },
+});
+
+const button = z.object({ args: z.array(z.string()), messageId: z.string() });
+
+function eventIdOf(args: readonly string[]): number {
+  const eventId = Number(args[0]);
+  if (!Number.isSafeInteger(eventId)) throw new UserError(NO_LONGER_ACTIVE);
+  return eventId;
+}
+
+export const eventCancel = defineAction({
+  kind: "event.cancel",
+  input: button,
+  async run(ctx, input) {
+    const eventId = eventIdOf(input.args);
+    const actorId = actorOf(ctx);
+    const name = await ctx.commit(
+      "cancel",
+      async (tx) => {
+        const cancelled = await transitionEvent(tx, {
+          eventId,
+          from: "DRAFT",
+          to: "CANCELLED",
+        });
+        if (cancelled !== undefined) return cancelled.name;
+        const state = await eventState(tx, eventId);
+        throw new UserError(
+          state === undefined
+            ? "Event session not found."
+            : noLongerDraft(state),
+        );
+      },
+      { label: "Draft cancelled", result: z.string() },
+    );
+    await ctx.step("summary", () => syncEventMessages(ctx, eventId), {
+      label: "Summary updated",
+      required: false,
+    });
+    await ctx.step(
+      "timeline",
+      () => postTimeline(ctx, eventId, cancelLine(name, actorId)),
+      { label: "Timeline line posted", mode: "once", required: false },
+    );
+  },
+});

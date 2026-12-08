@@ -59,6 +59,7 @@ export interface Discord {
   ): Promise<void>;
   listVoiceChannels(): Promise<VoiceChannel[]>;
   voiceMembers(channelId: string): Promise<VoiceMember[] | null>;
+  voiceChannelOf(userId: string): Promise<string | null>;
   renameChannel(channelId: string, name: string, reason: string): Promise<void>;
   createThread(
     channelId: string,
@@ -68,7 +69,12 @@ export interface Discord {
     channelId: string,
     name: string,
   ): Promise<{ threadId: string; starterMessageId: string | null } | null>;
+  listThreads(channelId: string, name: string): Promise<string[]>;
   archiveThread(threadId: string): Promise<void>;
+  findMessage(
+    channelId: string,
+    footer: string,
+  ): Promise<{ messageId: string } | null>;
   sendMessage(
     channelId: string,
     message: Message,

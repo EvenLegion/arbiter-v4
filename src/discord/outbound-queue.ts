@@ -175,6 +175,7 @@ export function queuedDiscord(
     listRoles: () => inner.listRoles(),
     listVoiceChannels: () => inner.listVoiceChannels(),
     voiceMembers: (channelId) => inner.voiceMembers(channelId),
+    voiceChannelOf: (userId) => inner.voiceChannelOf(userId),
     addRole: (userId, roleId, reason) =>
       at(() => inner.addRole(userId, roleId, reason)),
     removeRole: (userId, roleId, reason) =>
@@ -187,7 +188,11 @@ export function queuedDiscord(
       at(() => inner.createThread(channelId, thread)),
     findThread: (channelId, name) =>
       at(() => inner.findThread(channelId, name)),
+    listThreads: (channelId, name) =>
+      at(() => inner.listThreads(channelId, name)),
     archiveThread: (threadId) => at(() => inner.archiveThread(threadId)),
+    findMessage: (channelId, footer) =>
+      at(() => inner.findMessage(channelId, footer)),
     sendMessage: (channelId, message, options) =>
       at(() => inner.sendMessage(channelId, message, options)),
     editMessage: (channelId, messageId, message) =>

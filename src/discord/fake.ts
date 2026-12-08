@@ -23,12 +23,19 @@ export interface FakeThread {
   readonly starterMessageId?: string;
 }
 
+export interface FakeMessage {
+  readonly messageId: string;
+  readonly channelId: string;
+  readonly message: Message;
+}
+
 export interface FakeData {
   members: Member[];
   roles: Role[];
   voiceChannels: VoiceChannel[];
   voice: Record<string, VoiceMember[]>;
   threads: FakeThread[];
+  messages: FakeMessage[];
 }
 
 type Nonce = { nonce?: string } | undefined;
@@ -46,6 +53,7 @@ export class FakeDiscord implements Discord {
       voiceChannels: [],
       voice: {},
       threads: [],
+      messages: [],
       ...data,
     };
   }
@@ -122,6 +130,13 @@ export class FakeDiscord implements Discord {
     return this.read("voiceMembers", known ? [...members] : null);
   }
 
+  voiceChannelOf(userId: string) {
+    const entry = Object.entries(this.data.voice).find(([, members]) =>
+      members.some((member) => member.userId === userId),
+    );
+    return this.read("voiceChannelOf", entry?.[0] ?? null);
+  }
+
   async renameChannel(channelId: string, name: string, reason: string) {
     await this.write("renameChannel", [channelId, name, reason]);
   }
@@ -152,13 +167,37 @@ export class FakeDiscord implements Discord {
     return this.read("findThread", found);
   }
 
+  listThreads(channelId: string, name: string) {
+    const threads = this.data.threads.filter(
+      (t) => t.channelId === channelId && t.name === name,
+    );
+    return this.read(
+      "listThreads",
+      threads.map((t) => t.threadId),
+    );
+  }
+
   async archiveThread(threadId: string) {
     await this.write("archiveThread", [threadId]);
   }
 
   async sendMessage(channelId: string, message: Message, options?: Nonce) {
     const args = [channelId, message, options];
-    return { messageId: await this.write("sendMessage", args) };
+    const messageId = await this.write("sendMessage", args);
+    this.data.messages.push({ messageId, channelId, message });
+    return { messageId };
+  }
+
+  findMessage(channelId: string, footer: string) {
+    const found = this.data.messages.find(
+      (m) =>
+        m.channelId === channelId &&
+        m.message.embeds?.some((embed) => embed.footer?.text === footer),
+    );
+    return this.read(
+      "findMessage",
+      found === undefined ? null : { messageId: found.messageId },
+    );
   }
 
   async editMessage(channelId: string, messageId: string, message: Message) {

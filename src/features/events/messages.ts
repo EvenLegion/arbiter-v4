@@ -1,0 +1,147 @@
+import type { ActionContext } from "../../actions/steps.ts";
+import { DiscordError, type Message } from "../../discord/port.ts";
+import {
+  actionStatus,
+  claimMessage,
+  saveMessageId,
+  takeOverMessage,
+} from "./message-refs.ts";
+import {
+  pendingMessageId,
+  pendingMessageOwner,
+  stillRunning,
+  type SummaryKind,
+} from "./policy.ts";
+import { loadEvent, type EventView, type MessageRef } from "./store.ts";
+import { summaryFooter, summaryView } from "./view.ts";
+
+type Context = Pick<ActionContext, "db" | "discord" | "action">;
+
+const ROUNDS = 3;
+
+const NONCE: Readonly<Record<SummaryKind, string>> = {
+  TRACKING_SUMMARY: "st",
+  TRACKING_SUMMARY_PARENT_VC: "sv",
+};
+
+interface Target {
+  readonly eventId: number;
+  readonly kind: SummaryKind;
+  readonly channelId: string;
+}
+
+function summaryTargets(
+  view: EventView,
+  only: readonly SummaryKind[] | undefined,
+): Target[] {
+  const parent = view.channels.find((c) => c.kind === "PARENT_VC");
+  const all = [
+    { kind: "TRACKING_SUMMARY", channelId: view.threadId },
+    { kind: "TRACKING_SUMMARY_PARENT_VC", channelId: parent?.channelId },
+  ] as const;
+  return all.flatMap(({ kind, channelId }) =>
+    channelId === null ||
+    channelId === undefined ||
+    (only !== undefined && !only.includes(kind))
+      ? []
+      : [{ eventId: view.id, kind, channelId }],
+  );
+}
+
+async function load(ctx: Context, eventId: number): Promise<EventView> {
+  const view = await loadEvent(ctx.db, eventId);
+  if (view === undefined) throw new Error(`Event ${eventId} does not exist`);
+  return view;
+}
+
+async function edited(
+  ctx: Context,
+  stored: MessageRef,
+  message: Message,
+): Promise<boolean> {
+  try {
+    await ctx.discord.editMessage(stored.channelId, stored.messageId, message);
+    return true;
+  } catch (error) {
+    if (error instanceof DiscordError && error.kind === "unknown_message") {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function syncSummary(
+  ctx: Context,
+  target: Target,
+  stored: MessageRef | undefined,
+  message: Message,
+): Promise<void> {
+  const claim = pendingMessageId(ctx.action.id);
+  const current = stored ?? (await claimMessage(ctx.db, target, claim));
+  const fresh = stored === undefined && current.messageId === claim;
+  if (current.messageId !== claim) {
+    const owner = pendingMessageOwner(current.messageId);
+    if (owner === null && (await edited(ctx, current, message))) return;
+    if (owner !== null && stillRunning(await actionStatus(ctx.db, owner))) {
+      return;
+    }
+    const { messageId } = current;
+    if (!(await takeOverMessage(ctx.db, target, messageId, claim))) return;
+  }
+  const footer = summaryFooter(target.eventId);
+  const found = fresh
+    ? null
+    : await ctx.discord.findMessage(target.channelId, footer);
+  if (found !== null) {
+    await saveMessageId(ctx.db, target, claim, found.messageId);
+    await ctx.discord.editMessage(target.channelId, found.messageId, message);
+    return;
+  }
+  const nonce = `${ctx.action.id}:${NONCE[target.kind]}`;
+  const sent = await ctx.discord.sendMessage(target.channelId, message, {
+    nonce,
+  });
+  await saveMessageId(ctx.db, target, claim, sent.messageId);
+}
+
+export async function syncEventMessages(
+  ctx: Context,
+  eventId: number,
+  options: { readonly only?: readonly SummaryKind[] } = {},
+): Promise<void> {
+  let view = await load(ctx, eventId);
+  for (let round = 0; round < ROUNDS; round += 1) {
+    const message = summaryView(view);
+    for (const target of summaryTargets(view, options.only)) {
+      const stored = view.messages.find((m) => m.kind === target.kind);
+      await syncSummary(ctx, target, stored, message);
+    }
+    const after = await load(ctx, eventId);
+    if (JSON.stringify(summaryView(after)) === JSON.stringify(message)) return;
+    view = after;
+  }
+  throw new Error(
+    `Event ${eventId} kept changing while its summary was synced`,
+  );
+}
+
+export async function postTimeline(
+  ctx: Context,
+  eventId: number,
+  message: Message,
+): Promise<void> {
+  const view = await load(ctx, eventId);
+  const tracked = view.channels
+    .filter((c) => c.kind === "PARENT_VC" || c.kind === "CHILD_VC")
+    .map((c) => c.channelId);
+  const channels = [
+    ...new Set([
+      ...(view.threadId === null ? [] : [view.threadId]),
+      ...tracked,
+    ]),
+  ];
+  for (const [index, channelId] of channels.entries()) {
+    const nonce = `${ctx.action.id}:tl${index}`;
+    await ctx.discord.sendMessage(channelId, message, { nonce });
+  }
+}

@@ -20,6 +20,16 @@ import { toMember } from "./members.ts";
 
 const created = z.object({ id: z.string() });
 
+const recentMessages = z.array(
+  z.object({
+    id: z.string(),
+    author: z.object({ id: z.string() }),
+    embeds: z.array(
+      z.object({ footer: z.object({ text: z.string() }).optional() }),
+    ),
+  }),
+);
+
 const archivedThreads = z.object({
   threads: z.array(z.object({ id: z.string(), name: z.string() })),
 });
@@ -121,6 +131,36 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     return { threadId, starterMessageId: await starterOf(channelId, threadId) };
   }
 
+  async function listThreads(channelId: string, name: string) {
+    const active = guild.channels.cache
+      .filter(
+        (channel) =>
+          channel.isThread() &&
+          channel.parentId === channelId &&
+          channel.name === name,
+      )
+      .map((channel) => channel.id);
+    const archived = archivedThreads
+      .parse(await call("get", Routes.channelThreads(channelId, "public")))
+      .threads.filter((thread) => thread.name === name)
+      .map((thread) => thread.id);
+    return [...new Set([...active, ...archived])];
+  }
+
+  async function findMessage(channelId: string, footer: string) {
+    const messages = recentMessages.parse(
+      await call("get", Routes.channelMessages(channelId), {
+        query: new URLSearchParams({ limit: "50" }),
+      }),
+    );
+    const own = guild.client.user.id;
+    const match = messages.find(
+      (m) =>
+        m.author.id === own && m.embeds.some((e) => e.footer?.text === footer),
+    );
+    return match === undefined ? null : { messageId: match.id };
+  }
+
   const adapter: Discord = {
     getMember: async (userId) => {
       const member = guild.members.cache.get(userId);
@@ -162,6 +202,8 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
         .filter((state) => state.channelId === channelId)
         .map((state) => ({ userId: state.id }));
     },
+    voiceChannelOf: async (userId) =>
+      guild.voiceStates.cache.get(userId)?.channelId ?? null,
     addRole: (userId, roleId, reason) =>
       write("put", Routes.guildMemberRole(guildId, userId, roleId), { reason }),
     removeRole: (userId, roleId, reason) =>
@@ -177,6 +219,8 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
       write("patch", Routes.channel(channelId), { body: { name }, reason }),
     createThread,
     findThread,
+    findMessage,
+    listThreads,
     archiveThread: (threadId) =>
       write("patch", Routes.channel(threadId), { body: { archived: true } }),
     sendMessage: (channelId, message, options) =>

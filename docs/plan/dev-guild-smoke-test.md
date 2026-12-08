@@ -40,6 +40,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/event setup` while in a voice channel: thread created in the tracking channel, summary posted in the thread and in the voice channel's chat, voice channel renamed, reply stays.
 - [ ] `/event setup` again from the same voice channel: refused, naming the event that holds it.
 - [ ] `/event setup` while not in voice: refused with a clear message.
+- [ ] `/event setup` with the tier and name of an earlier event whose thread is archived: a new thread is created; the old thread is untouched.
+- [ ] `/event setup` with the bot denied Create Public Threads in the tracking channel: the reply says the draft was cancelled, and a second setup from the same channel works once the permission is back.
 - [ ] **Cancel** on a draft: summary shows cancelled, the channel can be reserved again.
 - [ ] **Start**: summary shows active; a timeline line appears.
 - [ ] Sit in the channel with two accounts for five minutes; move one to another channel and back. After **End**, attendance matches a stopwatch to within one minute per member.
@@ -108,9 +110,12 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `setNickname`            | `/staff nickname set`; clearing a nickname                                           |
 | `listVoiceChannels`      | `/event add-channel` autocomplete lists voice and stage channels                      |
 | `voiceMembers`           | attendance; a channel deleted mid-event reads as missing                                    |
+| `voiceChannelOf`         | `/event setup` from a voice channel, a stage channel, and from no channel                   |
 | `renameChannel`          | `/event setup`, **End**; the third rename in ten minutes is rescheduled, not waited    |
 | `createThread`           | `/event setup` (text channel), `/ticket name_change` (forum and text channel)        |
 | `findThread`             | `/event setup`, `/ticket name_change`; finds an archived thread too, and reports a text-channel thread's first message, or none when it is empty |
+| `listThreads`            | `/event setup` with the tier and name of an earlier event: lists both the archived thread and any active one of that name |
+| `findMessage`            | `/event setup` posts one summary in the new thread; delete that summary in Discord, then press **Cancel Event** on the voice channel's copy: the thread gets exactly one new summary, showing Cancelled |
 | `archiveThread`          | name change **Approve**                                                              |
 | `sendMessage`            | event summary, review message                                                        |
 | `editMessage`            | event summary updates, review paging                                                 |
