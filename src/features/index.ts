@@ -1,5 +1,13 @@
-import type { Route } from "../discord/routes.ts";
+import { group, type Route } from "../discord/routes.ts";
+import { divisionRoutes } from "./divisions/routes.ts";
 import { meritRoutes } from "./merits/routes.ts";
 import { rankRoutes } from "./rank/routes.ts";
 
-export const routes: readonly Route[] = [...rankRoutes, ...meritRoutes];
+const staff = group({ name: "staff", description: "Staff commands" });
+
+export const routes: readonly Route[] = [
+  staff,
+  ...rankRoutes,
+  ...meritRoutes,
+  ...divisionRoutes,
+];
