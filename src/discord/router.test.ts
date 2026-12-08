@@ -58,7 +58,13 @@ function setup(
       channelId: config.channels.error,
     }),
   };
-  const app: App = { ...services, actions: createActions(services, []) };
+  const app: App = {
+    ...services,
+    actions: createActions(services, []),
+    status: () => {
+      throw new Error("status is not used here");
+    },
+  };
   const journals = new Map<string, Response[]>();
   const recordAction: RecordAction = (ix, action) => {
     journals.get(ix.id)?.push({ method: "recordAction", args: [action.kind] });

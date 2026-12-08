@@ -15,6 +15,10 @@ import { defineAction } from "./steps.ts";
 import { Slots, SLOTS } from "./slots.ts";
 import { claimRetryDelay, createActions } from "./worker.ts";
 
+const unused = (): never => {
+  throw new Error("status is not used here");
+};
+
 function pingRouter() {
   const unreachable = "postgres://127.0.0.1:1/arbiter_test";
   const log = createLog("silent");
@@ -41,7 +45,7 @@ function pingRouter() {
   });
   const actions = createActions(services, [ping]);
   const router = createRouter({
-    app: { ...services, actions },
+    app: { ...services, actions, status: unused },
     routes: [
       command({
         name: "ping",

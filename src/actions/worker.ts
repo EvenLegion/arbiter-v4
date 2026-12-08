@@ -50,6 +50,7 @@ export const JUST_ENDED =
 
 export interface Actions {
   readonly workerId: string;
+  readonly bulkKinds: readonly string[];
   readonly record: RecordAction;
   submit(
     kind: string,
@@ -511,6 +512,7 @@ export function createActions(
 
   return {
     workerId,
+    bulkKinds,
     submit,
     async record(ix, ref) {
       const input = inputOf(ix);

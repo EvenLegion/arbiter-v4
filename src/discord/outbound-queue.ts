@@ -80,6 +80,12 @@ export class OutboundQueue {
     return promise;
   }
 
+  pausedUntilAt(): Date | null {
+    return this.pausedUntil > this.clock.now().getTime()
+      ? new Date(this.pausedUntil)
+      : null;
+  }
+
   invalidResponse(status = 0): void {
     this.countInvalid(this.now(), status);
     this.pump();

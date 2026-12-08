@@ -28,6 +28,7 @@ const OTHER_TITLES = "other problems";
 export interface IncidentStatus {
   readonly configured: boolean;
   readonly suspendedSince: Date | null;
+  readonly refusedAt: Date | null;
   readonly lastHour: readonly {
     readonly title: string;
     readonly count: number;
@@ -104,6 +105,7 @@ export function createIncidents(options: {
   let sweeping = false;
   let failures = 0;
   let failedCount = 0;
+  let refusedAt: number | null = null;
   let suspendedSince: number | null = null;
   let missed = 0;
   let refusalLogged = false;
@@ -188,8 +190,10 @@ export function createIncidents(options: {
     failures += 1;
     const refused =
       error instanceof DiscordError && CHANNEL_REFUSALS.has(error.kind);
-    if (refused) logRefusal(error);
-    else {
+    if (refused) {
+      refusedAt = now();
+      logRefusal(error);
+    } else {
       const { key, title, ref } = incident;
       log.warn({ err: error, key, title, ref }, "Incident not posted");
     }
@@ -214,6 +218,7 @@ export function createIncidents(options: {
       .then(
         () => {
           suspendedSince = null;
+          refusedAt = null;
           failures = 0;
           failedCount = 0;
           refusalLogged = false;
@@ -266,6 +271,7 @@ export function createIncidents(options: {
         () => {
           failures = 0;
           failedCount = 0;
+          refusedAt = null;
           refusalLogged = false;
         },
         (error: unknown) => {
@@ -347,7 +353,7 @@ export function createIncidents(options: {
   return {
     report(incident) {
       if (channelId === undefined || stopped) return;
-      remember(incident.title);
+      if (incident.severity !== "info") remember(incident.title);
       if (suspendedSince !== null) {
         missed += 1;
         return;
@@ -362,7 +368,7 @@ export function createIncidents(options: {
     },
     async flushNow(incident, timeoutMs) {
       if (channelId === undefined) return;
-      remember(incident.title);
+      if (incident.severity !== "info") remember(incident.title);
       const queued = {
         incident,
         nonce: nonceFor(incident, now()),
@@ -403,6 +409,7 @@ export function createIncidents(options: {
         configured: channelId !== undefined,
         suspendedSince:
           suspendedSince === null ? null : new Date(suspendedSince),
+        refusedAt: refusedAt === null ? null : new Date(refusedAt),
         lastHour: [...counts].map(([title, count]) => ({ title, count })),
       };
     },

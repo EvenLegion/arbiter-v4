@@ -25,7 +25,9 @@ import { createEchoFilter } from "./features/members/echo.ts";
 import { allows, reconcilesFor } from "./features/members/policy.ts";
 import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
+import { packageVersion } from "./incidents/lifecycle.ts";
 import { createIncidents, type Incidents } from "./incidents/reporter.ts";
+import type { Gateway, Snapshot } from "./features/admin/status.ts";
 import { createSelfCheck, type SelfCheck } from "./incidents/self-check.ts";
 import type { Incident } from "./incidents/render.ts";
 import { streak } from "./incidents/watch.ts";
@@ -69,6 +71,14 @@ export interface App {
   readonly divisions: DivisionCache;
   readonly incidents: Incidents;
   readonly actions: Actions;
+  status(): Snapshot;
+}
+
+export interface Running {
+  readonly version: string;
+  readonly startedAt: Date;
+  gateway(): Gateway;
+  pausedUntil(): Date | null;
 }
 
 export interface Bot {
@@ -83,10 +93,11 @@ export interface Bot {
 }
 
 export async function createApp(
-  parts: Omit<App, "divisions" | "incidents" | "actions">,
+  parts: Omit<App, "divisions" | "incidents" | "actions" | "status">,
   options: {
     readonly actions?: readonly ActionDefinition[];
     readonly incidents?: Incidents;
+    readonly running?: Running;
   } = {},
 ): Promise<Bot> {
   const divisions = createDivisionCache(parts.db, parts.clock);
@@ -124,7 +135,23 @@ export async function createApp(
     settled: events,
     committed: events,
   });
-  const app: App = { ...services, actions };
+  const running: Running = options.running ?? {
+    version: packageVersion(),
+    startedAt: parts.clock.now(),
+    gateway: () => ({ kind: "none" }),
+    pausedUntil: () => null,
+  };
+  const status = (): Snapshot => ({
+    version: running.version,
+    workerId: actions.workerId,
+    startedAt: running.startedAt,
+    gateway: running.gateway(),
+    pausedUntil: running.pausedUntil(),
+    events: tracker.active(),
+    incidents: incidents.status(),
+    setup: selfCheck.findings(),
+  });
+  const app: App = { ...services, actions, status };
   const refreshes = streak((incident) => incidents.report(incident), {
     key: "division-refresh",
     down: {

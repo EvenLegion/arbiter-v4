@@ -34,6 +34,7 @@ const INGRESS_SETTLE_MS = 5_000;
 const config = loadConfig();
 const log = createLog(config.logLevel);
 const version = packageVersion();
+const startedAt = new Date();
 const notReady = () => rmSync(READY_FILE, { force: true });
 notReady();
 
@@ -132,7 +133,21 @@ const bot = await createApp(
     db,
     discord,
   },
-  { incidents },
+  {
+    incidents,
+    running: {
+      version,
+      startedAt,
+      gateway: () => {
+        if (live === null) return { kind: "none" };
+        const since = gateway.disconnectedSince();
+        return since === undefined
+          ? { kind: "connected" }
+          : { kind: "reconnecting", since };
+      },
+      pausedUntil: () => queue.pausedUntilAt(),
+    },
+  },
 );
 stopWork = () => {
   void bot.app.actions.stop();
