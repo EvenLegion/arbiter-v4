@@ -47,5 +47,5 @@ A voice channel belongs to at most one `DRAFT` or `ACTIVE` event. Setup and add-
 ## Consequences
 
 - One fewer service to run, and an event can no longer be active without being tracked.
-- Tick times are aligned to each event's start rather than a global clock, so a member's credit can differ from v3's by under one interval.
+- Tick times are aligned to each event's start rather than a global clock, so a member's credit can differ from v3's by up to one interval for each continuous stay in voice.
 - AV4-31 measures statements per event-hour and restart loss, and records both in the PR.
