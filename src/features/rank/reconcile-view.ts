@@ -36,13 +36,22 @@ export const memberReconciled = (userId: string, changed: boolean) =>
     : `<@${userId}> already has the right badge role. Nothing was changed.`;
 
 export function notManageable(issues: readonly BadgeRoleIssue[]): string {
-  const labels = issues.map((issue) => issue.label);
+  const shared = issues.filter((issue) => issue.problem === "division");
+  const sharedText =
+    shared.length === 0
+      ? ""
+      : ` These are also division roles, so configure different roles: ${shared.map((issue) => issue.label).join(", ")}.`;
+  const labels = issues
+    .filter((issue) => issue.problem !== "division")
+    .map((issue) => issue.label);
+  if (labels.length === 0)
+    return `Arbiter cannot assign badge roles.${sharedText}`;
   const shown = labels.slice(0, SHOWN_LABELS).join(", ");
   const more =
     labels.length > SHOWN_LABELS
       ? ` and ${labels.length - SHOWN_LABELS} more`
       : "";
-  return `Arbiter cannot assign these badge roles (missing, managed, or not below Arbiter's highest role): ${shown}${more}.`;
+  return `Arbiter cannot assign these badge roles (missing, managed, or not below Arbiter's highest role): ${shown}${more}.${sharedText}`;
 }
 
 function within(lines: readonly string[], limit: number): string {
@@ -173,4 +182,4 @@ export function previewCsv(plan: BadgesPlan): string {
 }
 
 export const RERUN_AFTER_STOP =
-  "Badges already changed were not confirmed, so a member given merits during the run may hold two badge roles; run `/staff rank sync` again.";
+  "Badges already changed were not confirmed, so a member given merits during the run may hold two badge roles; run `/staff rank sync apply:True` again.";

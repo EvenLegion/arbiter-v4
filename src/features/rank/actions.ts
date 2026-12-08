@@ -75,7 +75,7 @@ export async function readMemberPlan(
 const totalsOf = (app: Reader) => async (userIds: readonly string[]) => {
   const [totals, replaced] = await Promise.all([
     meritTotals(app.db, userIds),
-    mergedAccounts(app.db),
+    mergedAccounts(app.db, userIds),
   ]);
   return countedTotals(totals, replaced);
 };

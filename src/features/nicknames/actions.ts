@@ -51,16 +51,18 @@ function heldDivisions(app: Reader, roleIds: readonly string[]) {
     .filter((d) => d.discordRoleId !== null && held.has(d.discordRoleId));
 }
 
+async function becameStaff(ctx: ActionContext, userId: string) {
+  const member = await ctx.discord.getMember(userId);
+  return member !== null && syncMember(ctx, member).isStaff;
+}
+
 export async function writeNickname(
   ctx: ActionContext,
   item: { readonly key: string; readonly nickname: string },
   options: { readonly reason: string; readonly includeStaff: boolean },
 ): Promise<void> {
-  if (!options.includeStaff) {
-    const member = await ctx.discord.getMember(item.key);
-    if (member !== null && syncMember(ctx, member).isStaff) {
-      throw new ItemWarning(BECAME_STAFF);
-    }
+  if (!options.includeStaff && (await becameStaff(ctx, item.key))) {
+    throw new ItemWarning(BECAME_STAFF);
   }
   try {
     await ctx.discord.setNickname(item.key, item.nickname, options.reason);
@@ -103,7 +105,6 @@ export const setNickname = defineAction({
       async () => {
         const read = await ctx.discord.fetchMember(userId);
         if (read === null || read.isBot) throw new UserError(NOT_IN_SERVER);
-        buildNickname(name, heldDivisions(ctx, read.roleIds));
         return { ...read, roleIds: [...read.roleIds] };
       },
       { label: "Member read", result: memberRead },
@@ -114,9 +115,15 @@ export const setNickname = defineAction({
         const saved = await saveBaseNickname(tx, member, name);
         if (saved.merged) throw new UserError(REPLACED);
         const stored = await nicknameInputs(tx, userId);
+        const roleless = new Set(
+          ctx.divisions
+            .list()
+            .filter((d) => d.discordRoleId === null)
+            .map((d) => d.id),
+        );
         buildNickname(name, [
           ...heldDivisions(ctx, member.roleIds ?? []),
-          ...(stored?.divisions ?? []),
+          ...(stored?.divisions ?? []).filter((d) => roleless.has(d.id)),
         ]);
       },
       { label: "Base nickname saved" },
@@ -194,26 +201,16 @@ export async function confirmNicknames(
   const { reason, includeStaff } = options;
   let written = new Map(items.map((item) => [item.key, item.nickname]));
   for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
-    const keys = [...written.keys()];
-    const [users, members] = await Promise.all([
-      syncUsers(ctx.db, keys),
-      includeStaff
-        ? []
-        : Promise.all(keys.map((k) => ctx.discord.getMember(k))),
-    ]);
-    const staff = new Set(
-      members.flatMap((m) =>
-        m !== null && syncMember(ctx, m).isStaff ? [m.userId] : [],
-      ),
-    );
-    const stale = staleNicknames(
-      users.filter((u) => !staff.has(u.userId)),
-      written,
-    );
-    if (stale.size === 0) return;
+    const users = await syncUsers(ctx.db, [...written.keys()]);
+    const stale = staleNicknames(users, written);
     for (const [userId, nickname] of stale) {
+      if (!includeStaff && (await becameStaff(ctx, userId))) {
+        stale.delete(userId);
+        continue;
+      }
       await ctx.discord.setNickname(userId, nickname, reason);
     }
+    if (stale.size === 0) return;
     written = stale;
   }
   throw new DiscordError(

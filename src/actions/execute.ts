@@ -155,7 +155,10 @@ export async function execute(
   const ref = `A-${row.id}`;
   const { attempts } = row;
   if (attempts >= row.maxAttempts) {
-    const headline = `Interrupted ${attempts} times, so I stopped. (ref ${ref})`;
+    const headline = withNote(
+      `Interrupted ${attempts} times, so I stopped. (ref ${ref})`,
+      definition.interruptedNote,
+    );
     const progress = { report: readSteps(row.steps), write: undefined };
     const end = { status: "FAILED", headline } as const;
     return finish(execution, row, end, progress, {
@@ -263,7 +266,10 @@ export async function execute(
       const set = { attempts: next.attempts, runAt, lastError };
       return requeue(running, row, outcome(), set, next.delayMs);
     }
-    const headline = failureMessage(classified, ref);
+    const headline =
+      classified.kind === "user"
+        ? failureMessage(classified, ref)
+        : withNote(failureMessage(classified, ref), definition.interruptedNote);
     const end = { status: "FAILED", headline } as const;
     const stopped = run.interrupted();
     const report: Steps =

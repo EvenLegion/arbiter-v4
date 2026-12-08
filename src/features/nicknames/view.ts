@@ -55,7 +55,7 @@ export function memberSynced(
 }
 
 export const CANNOT_RENAME =
-  "The bot cannot change this member's nickname: their highest role is above the bot's.";
+  "The bot may not change this member's nickname: their highest role is above the bot's, or the bot lacks Manage Nicknames.";
 export const BECAME_STAFF =
   "Became staff after the plan, so their nickname was left alone.";
 
