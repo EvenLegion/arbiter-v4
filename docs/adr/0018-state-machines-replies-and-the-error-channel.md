@@ -1,6 +1,6 @@
 # 0018: State machines, replies and the error channel
 
-Status: proposed 2026-12-08. Drafted while the owner (Spacesai1or) was away; the choices marked "open" wait for their answer.
+Status: proposed 2026-12-08. Number 0017 is reserved for "Changes from v3" (STE-2066). Drafted while the owner (Spacesai1or) was away; the choices marked "open" wait for their answer.
 
 ## Context
 

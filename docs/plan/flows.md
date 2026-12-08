@@ -42,7 +42,7 @@ stateDiagram-v2
 | Refused | nothing; terminal | "Only staff members can perform this action.", "This command can only be used in the Even Legion server." and the like |
 | Acknowledged | the router | "Arbiter is thinking…" (command, modal); nothing (button) |
 | Lost | the other instance, or Discord's 3 s limit | Discord's own "interaction failed", or the other instance's answer. Logged at info, or at warn when the token expired |
-| Errored | nothing; terminal | a `UserError`'s text; a failure naming its cause with the interaction ID as reference; "Not recorded, nothing was changed. Try again."; or, when the insert may have committed, "I could not confirm this was recorded. Check `/staff actions` before trying again." If the error reply itself fails, it is logged and the interaction ends. |
+| Errored | nothing; terminal | a `UserError`'s text; Discord's refusal, or for anything else a failure text ("Something went wrong" until STE-2096 names the cause), each with the interaction ID as reference; "Not recorded, nothing was changed. Try again."; or, when the insert may have committed, "I could not confirm this was recorded. Check `/staff actions` before trying again." If the error reply itself fails, it is logged and the interaction ends. |
 
 Terminal: every state ends the interaction. After Errored, the way forward is to run the command again, except after "I could not confirm this was recorded": check `/staff actions list` first, because the action may already be running, and a second command is a second action.
 
@@ -96,7 +96,7 @@ stateDiagram-v2
     unknown --> [*]
 ```
 
-A `retry` step that throws anything but a permanent refusal is not recorded; the whole action goes back to QUEUED. Once STE-2021 lands, an optional `retry` step that still fails on the last attempt is recorded `unknown` and skipped, and the action ends PARTIAL.
+A `retry` step that throws anything but a permanent refusal or a refusal (`UserError`) is not recorded; the whole action goes back to QUEUED. A `retry` step interrupted when the action runs out of attempts is reported `unknown`. Once STE-2021 lands, an optional `retry` step that still fails on the last attempt is recorded `unknown` and skipped, and the action ends PARTIAL.
 
 | Step state | Line in the report |
 |---|---|
@@ -104,7 +104,7 @@ A `retry` step that throws anything but a permanent refusal is not recorded; the
 | failed | "Label: not done. I am missing a Discord permission for that." |
 | unknown (once) | "Label: may not have been delivered." |
 | unknown (commit) | "Label: may have been saved; the database did not confirm it. Check before trying again." |
-| unknown (retry, STE-2021) | "Label: may or may not have been done; it did not complete before I stopped retrying." |
+| unknown (retry) | "Label: may or may not have been done; it did not complete before I stopped retrying." |
 
 ### Item (one member of a bulk run)
 
@@ -171,7 +171,7 @@ stateDiagram-v2
 |---|---|---|
 | DRAFT | an event operator's button. No timer | summary in the thread and the voice channel's chat with **Start Event** and **Cancel Event**; voice channel renamed "Tier \| name" |
 | ACTIVE | End button. The tracker ticks every interval. No timer ends it | summary with **End Event** and **Event Ping**; timeline line "started by" |
-| ENDED_PENDING_REVIEW, review not ready | `review.ready` at startup (only for events v3 ended) | summary without buttons |
+| ENDED_PENDING_REVIEW, review not ready | `review.ready` at startup (events v3 ended, and events ended in the last 7 days whose review message was never posted), or `/staff event resync` | summary without buttons |
 | ENDED_PENDING_REVIEW, ready | an event operator's Submit button. No timer | review message with a decision button per attendee, paging and two Submit buttons; voice channel renamed "Post Event Hangout" |
 | FINALIZED_* | terminal | summary and review without action buttons; timeline line; host line; badge roles and promotion DMs |
 | CANCELLED | terminal | summary without buttons; timeline line |
@@ -280,9 +280,10 @@ Legend: **C** commit (saved with the step record), **R** retry step, **O** once 
 | `event.start` | Start Event | C start* · R summary · O timeline | summary shows Active with End | no rerun ("no longer in Draft state") |
 | `event.cancel` | Cancel Event | C cancel* · R summary · O timeline | summary shows Cancelled | no rerun |
 | `event.ping` | Event Ping | C claim* · O ping* · R summary · (C release) · O audit | follow-up "Event Ping sent successfully." | see the Event Ping machine |
-| `event.end` | End Event | C end* · R summary · O timeline · O feedback · R review · R rename | summary without buttons; review message appears | no rerun ("no longer in Active state") |
+| `event.end` | End Event | C end* · R summary · O timeline · O feedback · R review · R rename | summary without buttons; review message appears | no rerun ("no longer in Active state"); `/staff event resync` posts a missing summary or review message |
 | `event.add-channel` | `/event add-channel` | R channel* · C child* · R summary · O notices ×3 · R rename | "Added #x as a sub channel under Main channel #y for **name**." | rerun says "already tracked" and skips the notices |
-| `review.ready` | startup, for events v3 ended | C ready* · R review* | the review message appears | **nobody is told**; STE-2020 |
+| `review.ready` | startup, for events v3 ended and recent events whose review message was never posted | C ready* · R review* | the review message appears | **nobody is told**; `/staff event resync` repairs it |
+| `event.resync` | `/staff event resync event:<id>` | R summary · C ready* · R review* (the last two only while Ended Pending Review) | the summary and review message are posted or updated | rerun is safe |
 | `review.decide` | decision button | C decide* · R review | the review message changes | rerun is safe (sets a value) |
 | `event.finalize` (bulk) | Submit With Merits | C finalize* · R summary · O timeline · O host · R review · R plan* · F badges · F confirm · F dms (once) | follow-up: progress, then "Review of **name** submitted: merits awarded to N members." | no rerun ("already been finalized"); badges by `/staff rank sync apply:True`; DMs lost |
 | `event.finalize` | Submit Without Merits | C finalize* · R summary · O timeline · R review | the review closes; its own headline | no rerun ("already been finalized") |
@@ -316,7 +317,7 @@ Legend: **C** commit (saved with the step record), **R** retry step, **O** once 
 | Work | States | Moved by | Seen in Discord today |
 |---|---|---|---|
 | Tracker tick (`tracker.ts`) | due → sampled → credited; or failed after sampling → retried twice with the same sample → dropped; a failed sample is dropped at once | 5 s check timer | nothing during the event; "Tracked 50 of 60 min" on the review when at least two intervals were missed |
-| Tracker reload | loaded; failed → next reload | startup, after any event action, 60 s for 5 min, then 15 min | nothing |
+| Tracker reload | loaded; failed → next reload | startup, after any event action, every tracking interval (at most 60 s) for 5 min, then 15 min | nothing |
 | Worker claim | idle → claiming → launched; or failed → next wake | ingress, a finished action, a retry timer, the poll | nothing |
 | Outbound queue | open ⇄ background paused (a 429 on background work: its retry delay; over 30 responses with status 401, 403 or 429 in a minute: 5 minutes) | Discord's answers | bulk progress stalls; nothing says why |
 | Division cache | loaded → refreshed hourly; failed refresh keeps the old list | timer | nothing |
