@@ -33,7 +33,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff merits give` with a demerit that drops a tier: the badge role is swapped down.
 - [ ] Type autocomplete lists only manually awardable types; event autocomplete lists events from the last 5 days.
 - [ ] `/staff rank sync` (preview): counts, histogram and CSV; no role changes. With `apply`: only members needing a change are touched; a second run reports nothing to do.
-- [ ] `/staff division breakdown`: table renders in Discord's width on desktop and mobile.
+- [ ] `/staff division breakdown`: table renders in Discord's width on desktop and mobile; Prev and Next turn the four pages; only the caller sees it unless `public:True`. As a non-staff member it is refused, and so is a page button pressed by a non-staff member on a public reply.
 
 ### Events
 

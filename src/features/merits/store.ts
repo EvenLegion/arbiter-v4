@@ -54,6 +54,18 @@ export async function saveAwards(
 
 const points = sql<number>`coalesce(${merit.points}, ${meritType.meritAmount})`;
 
+export function meritTotalsByUser(db: Db) {
+  return db
+    .select({
+      userId: merit.userId,
+      total: sql<number>`coalesce(sum(${points}), 0)::int`.as("total"),
+    })
+    .from(merit)
+    .innerJoin(meritType, eq(meritType.id, merit.meritTypeId))
+    .groupBy(merit.userId)
+    .as("merit_totals");
+}
+
 export async function meritTotals(
   db: Db,
   discordUserIds?: readonly string[],
