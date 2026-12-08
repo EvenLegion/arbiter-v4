@@ -69,7 +69,7 @@ jobs:
       - name: Lint
         run: pnpm lint
       - name: Shell lint
-        run: shellcheck --severity=warning dev .githooks/pre-commit
+        run: shellcheck --severity=warning dev .githooks/pre-commit deploy/deploy.sh deploy/rehearse.sh
       - name: Env example
         run: pnpm check:env
       - name: Migrations

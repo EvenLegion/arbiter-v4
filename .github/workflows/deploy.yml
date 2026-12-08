@@ -1,0 +1,73 @@
+# Deploy a released version to production (ADR 0014). Called by release.yml after a release,
+# or started by hand with an earlier version to roll back. Inert until the owner enables it:
+# the job runs only when the repository variable DEPLOY_ENABLED is "true", and the production
+# environment holds the secrets and asks the owner to approve every run. See deploy/README.md.
+name: Deploy
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Released version to deploy, such as 4.0.0
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to deploy, such as 4.0.0 (an earlier one rolls back)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    # One deploy at a time; a second waits instead of cancelling one in progress.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a version: $VERSION"; exit 1; }
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
+      - name: Set up SSH
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            [[ -n "${!name}" ]] || { echo "::error::The production environment has no $name secret (deploy/README.md)"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          printf 'Host production\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  BatchMode yes\n' \
+            "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
+      - name: Copy compose file and deploy script
+        run: |
+          scp deploy/compose.prod.yaml production:/opt/arbiter-v4/compose.yaml.new
+          scp deploy/deploy.sh production:/opt/arbiter-v4/deploy.sh.new
+          ssh production 'cd /opt/arbiter-v4 && chmod +x deploy.sh.new && mv compose.yaml.new compose.yaml && mv deploy.sh.new deploy.sh'
+      - name: Deploy
+        run: |
+          # VERSION is checked above (digits and dots) and is meant to expand here.
+          # shellcheck disable=SC2029
+          ssh production /opt/arbiter-v4/deploy.sh "$VERSION"
+      - name: Remove the key
+        if: always()
+        run: rm -rf ~/.ssh

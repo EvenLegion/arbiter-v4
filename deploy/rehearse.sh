@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Rehearses deploy.sh on the local Docker host (AV4-81): a throwaway Postgres, the bot on FakeDiscord,
+# and images built here, never pulled. Everything it creates is named arbiter-rehearsal-<run id>, and
+# it removes only what this run created. Run from anywhere: deploy/rehearse.sh
+set -euo pipefail
+
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+name="arbiter-rehearsal-$(date +%s)-$$"
+image="$name"
+postgres_image="$(sed -n 's/^ *image: *\(postgres:.*\)$/\1/p' "$repo/compose.yaml")"
+work="$(mktemp -d)"
+failures=0
+made_network=0
+made_postgres=0
+
+say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+pass() { printf 'PASS: %s\n' "$*"; }
+miss() {
+  printf 'FAIL: %s\n' "$*"
+  failures=$((failures + 1))
+}
+
+cleanup() {
+  say "Cleaning up"
+  for slot in blue green; do
+    ARBITER_VERSION=cleanup docker compose --project-directory "$work" --project-name "$name-$slot" down --timeout 5 >/dev/null 2>&1 || true
+  done
+  if ((made_postgres)); then docker rm --force "$name-postgres" >/dev/null 2>&1 || true; fi
+  if ((made_network)); then docker network rm "$name" >/dev/null 2>&1 || true; fi
+  docker image rm "$image:1.0.0" "$image:1.0.1" "$image:1.0.2" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+serving() {
+  docker ps --filter "label=com.docker.compose.project" --filter "label=com.docker.compose.service=arbiter" \
+    --format '{{.Label "com.docker.compose.project"}} {{.Image}} {{.Status}}' | grep "^$name-" || true
+}
+
+expect_serving() {
+  local want="$1" now
+  now="$(serving)"
+  printf 'Running: %s\n' "${now:-nothing}"
+  if [[ "$(printf '%s\n' "$now" | grep -c .)" == 1 && "$now" == *" $image:$want "*"(healthy)"* ]]; then
+    pass "only $image:$want is running, and it is healthy"
+  else
+    miss "expected only $image:$want running and healthy"
+  fi
+}
+
+say "Building images (local only)"
+docker build --quiet --tag "$image:1.0.0" "$repo"
+printf 'FROM %s\nLABEL io.evenlegion.arbiter.rehearsal=next\n' "$image:1.0.0" \
+  | docker build --quiet --tag "$image:1.0.1" -
+printf 'FROM %s\nCMD ["node", "-e", "setInterval(() => {}, 60000)"]\n' "$image:1.0.0" \
+  | docker build --quiet --tag "$image:1.0.2" -
+
+say "Starting a throwaway Postgres"
+docker network create "$name" >/dev/null
+made_network=1
+made_postgres=1
+docker run --detach --name "$name-postgres" --network "$name" \
+  --env POSTGRES_PASSWORD=postgres --env POSTGRES_DB=arbiter "$postgres_image" >/dev/null
+until docker exec "$name-postgres" pg_isready --username postgres --dbname arbiter >/dev/null 2>&1; do sleep 1; done
+
+cp "$repo/deploy/compose.prod.yaml" "$work/compose.yaml"
+cp "$repo/deploy/deploy.sh" "$work/deploy.sh"
+cat >"$work/compose.override.yaml" <<YAML
+services:
+  arbiter:
+    networks: [rehearsal]
+networks:
+  rehearsal:
+    name: $name
+    external: true
+YAML
+cat >"$work/.env" <<ENV
+DATABASE_URL=postgres://postgres:postgres@$name-postgres:5432/arbiter
+DISCORD_FAKE=1
+LOG_LEVEL=info
+ENV
+
+export ARBITER_IMAGE="$image" ARBITER_PROJECT="$name"
+
+say "1. First start: 1.0.0"
+if "$work/deploy.sh" 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.0 failed"; fi
+expect_serving 1.0.0
+
+say "2. Dry run of the upgrade to 1.0.1"
+if "$work/deploy.sh" --dry-run 1.0.1; then pass "dry run exited 0"; else miss "dry run failed"; fi
+expect_serving 1.0.0
+
+say "3. Upgrade: 1.0.0 to 1.0.1"
+if "$work/deploy.sh" 1.0.1; then pass "deploy.sh 1.0.1 exited 0"; else miss "deploy.sh 1.0.1 failed"; fi
+expect_serving 1.0.1
+
+say "4. Upgrade to 1.0.2, an image that never becomes healthy (timeout shortened to 20 s)"
+if ARBITER_HEALTH_TIMEOUT=20 "$work/deploy.sh" 1.0.2; then
+  miss "deploy.sh 1.0.2 exited 0"
+else
+  pass "deploy.sh 1.0.2 exited $?"
+fi
+expect_serving 1.0.1
+
+say "5. Rollback: 1.0.0"
+if "$work/deploy.sh" 1.0.0; then pass "deploy.sh 1.0.0 exited 0"; else miss "deploy.sh 1.0.0 failed"; fi
+expect_serving 1.0.0
+
+if ((failures > 0)); then
+  say "Rehearsal FAILED: $failures check(s)"
+  exit 1
+fi
+say "Rehearsal passed"
