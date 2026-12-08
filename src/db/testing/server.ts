@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { testAdminUrl } from "../../config.ts";
-import { isDisposable, shouldSweep, TEST_PREFIX } from "../disposable.ts";
+import {
+  refuseUnlessDisposable,
+  shouldSweep,
+  TEST_PREFIX,
+} from "../disposable.ts";
 
 export const randomTag = () => randomBytes(4).toString("hex");
 
@@ -39,11 +43,7 @@ export async function createDatabase(
 }
 
 export async function dropDatabase(name: string): Promise<void> {
-  if (!isDisposable(name)) {
-    throw new Error(
-      `Refusing to drop ${name}: it is not a test or dev database`,
-    );
-  }
+  refuseUnlessDisposable(name, "drop");
   await withAdmin((admin) =>
     admin.query(`drop database if exists ${quote(name)} with (force)`),
   );

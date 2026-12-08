@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   isDevDatabase,
   isDisposable,
+  refuseUnlessDisposable,
   shouldSweep,
   SWEEP_AGE_MS,
   testDatabaseName,
@@ -46,3 +47,22 @@ test("only dev and test databases may be dropped", () => {
   expect(isDisposable("arbiter")).toBe(false);
   expect(isDisposable("postgres")).toBe(false);
 });
+
+test.each([
+  "arbiter",
+  "postgres",
+  "arbiter_production",
+  "dev_arbiter",
+  "test_arbiter_dev",
+])("the seed and reset guard refuses %s", (name) => {
+  expect(() => refuseUnlessDisposable(name, "seed")).toThrow(
+    `Refusing to seed ${name}`,
+  );
+});
+
+test.each(["arbiter_dev", "arbiter_dev_av4_04", "arbiter_test_tmp_c1a2b3c4"])(
+  "the seed and reset guard allows %s",
+  (name) => {
+    expect(() => refuseUnlessDisposable(name, "seed")).not.toThrow();
+  },
+);

@@ -60,6 +60,9 @@ export const event = pgTable(
     updatedAt: updatedAt(),
     eventPingSentAt: instant(),
     expectedEventDuration: integer(),
+    trackingLastTickAt: instant(),
+    trackedSeconds: integer().default(0).notNull(),
+    reviewReadyAt: instant(),
   },
   (table) => [
     index("Event_hostUserId_idx").on(table.hostUserId),
@@ -76,7 +79,7 @@ export const event = pgTable(
       foreignColumns: [user.id],
     })
       .onUpdate("cascade")
-      .onDelete("cascade"),
+      .onDelete("restrict"),
     foreignKey({
       name: "Event_reviewFinalizedByUserId_fkey",
       columns: [table.reviewFinalizedByUserId],

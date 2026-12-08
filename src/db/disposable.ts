@@ -22,6 +22,14 @@ export function isDisposable(name: string): boolean {
   return isDevDatabase(name) || name.startsWith(TEST_PREFIX);
 }
 
+export function refuseUnlessDisposable(name: string, doing: string): void {
+  if (!isDisposable(name)) {
+    throw new Error(
+      `Refusing to ${doing} ${name}: only databases named ${DEV_PREFIX}* or ${TEST_PREFIX}* are seeded, reset or dropped.`,
+    );
+  }
+}
+
 export function testDatabaseName(
   kind: TestDatabaseKind,
   now: Date,

@@ -6,6 +6,10 @@ import {
   devDatabaseName,
   isDevDatabase,
 } from "../src/db/disposable.ts";
+import { seedDev } from "../db/seed/dev.ts";
+import { DEV_GUILD_ROLE_IDS } from "../db/seed/dev-guild.ts";
+import { seedReference } from "../db/seed/reference.ts";
+import { createDb } from "../src/db/client.ts";
 import { migrate } from "../src/db/migrate.ts";
 
 const ENV_FILE = new URL("../.env", import.meta.url);
@@ -13,6 +17,7 @@ const PLACEHOLDER = "arbiter_dev";
 const COMPOSE_URL = `postgres://postgres:postgres@localhost:54329/${PLACEHOLDER}`;
 
 const reset = process.argv.includes("--reset");
+const large = process.argv.includes("--large");
 const url = new URL(process.env.DATABASE_URL || COMPOSE_URL);
 let name = decodeURIComponent(url.pathname.slice(1));
 
@@ -67,3 +72,14 @@ console.log(
     ? `${name} is up to date`
     : `Applied ${result.applied.join(", ")} to ${name}`,
 );
+
+const db = createDb(url.toString(), { max: 1 });
+try {
+  const reference = await seedReference(db, DEV_GUILD_ROLE_IDS);
+  const seeded = await seedDev(db, reference, { large });
+  console.log(
+    `Seeded reference rows${seeded.small ? " and the dev set" : ""}${seeded.large ? " and the large set" : ""} into ${name}`,
+  );
+} finally {
+  await db.close();
+}

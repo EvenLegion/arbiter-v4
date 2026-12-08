@@ -61,3 +61,35 @@ export const apiIntegrationState = pgEnum("ApiIntegrationState", [
   "ACTIVE",
   "ARCHIVED",
 ]);
+
+export const meritSource = pgEnum("MeritSource", [
+  "MANUAL",
+  "ATTENDANCE",
+  "HOST",
+]);
+
+export const actionStatus = pgEnum("ActionStatus", [
+  "QUEUED",
+  "RUNNING",
+  "SUCCEEDED",
+  "PARTIAL",
+  "FAILED",
+  "CANCELLED",
+]);
+
+export const actionSource = pgEnum("ActionSource", [
+  "command",
+  "button",
+  "modal",
+  "event",
+  "system",
+]);
+
+export const actionItemStatus = pgEnum("ActionItemStatus", [
+  "PENDING",
+  "STARTED",
+  "DONE",
+  "WARNED",
+  "FAILED",
+  "SKIPPED",
+]);
