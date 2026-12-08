@@ -237,7 +237,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-14 `/staff merits give`
 
-**Scope.** Staff route with `member` (native picker), `type` (autocomplete of manually awardable types, highest amount first), `reason` (up to 100 characters), `event` (autocomplete of events created in the last 5 days, newest first). Action `merit.give`: save (ensure both users; the type must be manually awardable, the event within 5 days, the target not a bot; retry key `manual:<actionId>`), badge (optional), DM (`once`, optional; v3's text, with the badge message in the same DM). The report reads "+N to @member (total T)"; a badge or DM failure reads "Award saved. Badge role not updated: …". At most 8 statements.
+**Scope.** Staff route with `member` (native picker), `type` (autocomplete of manually awardable types, highest amount first), `reason` (up to 100 characters), `event` (autocomplete of events created in the last 5 days, newest first). Action `merit.give`: save (ensure both users; the type must be manually awardable, the event within 5 days, the target not a bot; retry key `manual:<actionId>`), badge (optional), DM (`once`, optional; v3's text, with the badge message in the same DM). The report reads "+N to @member (total T)"; a badge or DM failure reads "Award saved. Badge role not updated: …". At most 8 statements; 9 when the badge role changes (D142).
 
 **Tests.**
 - unit: the refusals (a type that cannot be given by hand, a stale event, a bot).

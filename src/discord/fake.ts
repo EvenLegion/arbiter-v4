@@ -78,6 +78,11 @@ export class FakeDiscord implements Discord {
     return this.read("getMember", member ?? null);
   }
 
+  fetchMember(userId: string) {
+    const member = this.data.members.find((m) => m.userId === userId);
+    return this.read("fetchMember", member ?? null);
+  }
+
   listMembers() {
     return this.read("listMembers", [...this.data.members]);
   }

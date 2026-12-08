@@ -5,8 +5,16 @@ import {
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
-import type { Progress } from "../rank/policy.ts";
-import { badgeFields, COLOR, row, type BadgeEmojis } from "../rank/view.ts";
+import { badgeEarnedText, nextBadgeLine } from "../badges/view.ts";
+import { tierFor, type Progress } from "../rank/policy.ts";
+import {
+  badgeFields,
+  badgeName,
+  COLOR,
+  row,
+  type BadgeEmojis,
+} from "../rank/view.ts";
+import { signed } from "./policy.ts";
 import type { HistoryEntry, MeritSummary } from "./store.ts";
 
 function trim(value: string, max: number): string {
@@ -86,4 +94,41 @@ export function historyView(options: {
       ),
     ],
   };
+}
+
+export interface GivenAward {
+  readonly awarderName: string;
+  readonly typeName: string;
+  readonly points: number;
+  readonly reason: string | null;
+  readonly eventName: string | null;
+  readonly total: number;
+}
+
+export const givenHeadline = (award: GivenAward, memberId: string): string =>
+  `${signed(award.points)} to <@${memberId}> (total ${award.total})`;
+
+export function awardDm(award: GivenAward, emojis: BadgeEmojis): Message {
+  const { points, total } = award;
+  const unit = Math.abs(points) === 1 ? "merit" : "merits";
+  const lines = [
+    `**${award.awarderName}** gave you **${award.typeName}**`,
+    `Your merits were adjusted by: **${signed(points)} ${unit}**`,
+    `Reason: ${award.reason ?? "Not provided"}`,
+    ...(award.eventName === null ? [] : [`Related event: ${award.eventName}`]),
+  ];
+  const earned = tierFor(total);
+  const before = tierFor(Math.max(0, total - points));
+  if (earned !== null && earned.tier > (before?.tier ?? 0)) {
+    lines.push("", badgeEarnedText(earned, total, emojis));
+  } else {
+    const current =
+      earned === null ? "**No badge yet**" : badgeName(earned, emojis);
+    lines.push(
+      `You have **${total} merits** total`,
+      `Current badge: ${current}`,
+      nextBadgeLine(total, emojis),
+    );
+  }
+  return { content: lines.join("\n") };
 }

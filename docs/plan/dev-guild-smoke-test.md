@@ -80,6 +80,7 @@ These are the reason v4 exists. Do not skip them.
 - [ ] **Restart during an active event.** Stop the bot for three minutes mid-event and start it. Tracking resumes on its own; after **End**, nobody is credited for the gap and the review shows tracked time about three minutes short.
 - [ ] **Upgrade during an active event.** With the bot running in Docker, run `deploy/deploy.sh` against the local Docker host with a newer image while an event is active and while clicking a review button every few seconds. No click fails or is handled twice, no tick is lost, a bulk run started before the upgrade finishes after it, and only one container is left.
 - [ ] **Rate limits.** Run a bulk action over 50 or more members while another account uses `/rank` repeatedly. `/rank` answers at once throughout. The log shows no 429 from an interactive call and no "invalid request" warning.
+- [ ] **Member read limit.** During the bulk run above, record the rate limit Discord reports for `GET /guilds/{guild}/members/{user}` (the `X-RateLimit-Limit` and reset headers on a `fetchMember`), and note it in AV4-42 before finalization relies on `fetchMember` to confirm badges.
 - [ ] **Channel rename limit.** Rename the same voice channel three times in ten minutes through `/event add-channel` or setup and cancel. The third rename is delayed, the rest of the action completes at once, and the rename lands later.
 - [ ] **Expired reply.** Run a bulk action long enough to pass 15 minutes (or lower the constant in a dev build). The reply gets a notice before expiry and the final report arrives by DM and in `/staff actions show`.
 - [ ] **Refusal.** As the Legionnaire, run a `/staff` command and press a staff-only button. Each is refused at once with "Only staff members can perform this action.", visible only to the caller, and nothing appears in `/staff actions list`.
@@ -93,6 +94,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | Port method              | Exercised by                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `getMember`              | `/staff merits give`; a new `User` row has the member's avatar URL                    |
+| `fetchMember`            | `/staff merits give` across a badge floor: the member ends with exactly one badge role, and giving a second award right after the first still leaves one |
 | `listMembers`            | `/staff rank sync`; the count matches the server's member list                        |
 | `listRoles`              | `/staff medals give` autocomplete; `@everyone` is not listed; `/staff rank sync` flags a badge role moved above the bot's role as one it cannot manage |
 | `addRole`                | badge swap up, division selector join; the audit log shows the reason                 |

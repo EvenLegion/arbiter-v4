@@ -20,6 +20,7 @@ Only `src/discord/live/` imports `discord.js`; lint enforces it. Message payload
 export interface Discord {
   // members and roles (reads come from the gateway cache)
   getMember(userId: string): Promise<Member | null>;
+  fetchMember(userId: string): Promise<Member | null>; // REST, not the cache
   listMembers(): Promise<Member[]>;
   listRoles(): Promise<Role[]>;
   addRole(userId: string, roleId: string, reason: string): Promise<void>;
