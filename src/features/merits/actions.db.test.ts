@@ -24,7 +24,7 @@ afterAll(async () => {
   await database.drop();
 });
 
-test("running merit.give twice with the same action ID leaves one award and records one DM, in at most 8 statements", async () => {
+test("running merit.give twice with the same action ID leaves one award and records one DM, in 8 statements plus one to confirm a badge change", async () => {
   const staff = buildMember();
   const target = buildMember();
   const aesRole = snowflake(7_000);
@@ -58,7 +58,10 @@ test("running merit.give twice with the same action ID leaves one award and reco
   const clean = await give(staff.userId);
   await bot.app.actions.drain();
   const drainClaim = 1;
-  expect(database.db.statements() - before - drainClaim).toBeLessThanOrEqual(8);
+  const badgeConfirmation = 1;
+  expect(
+    database.db.statements() - before - drainClaim - badgeConfirmation,
+  ).toBeLessThanOrEqual(8);
   expect(await load(clean.id)).toMatchObject({
     status: "SUCCEEDED",
     report: { headline: `+4 to <@${staff.userId}> (total 4)` },
@@ -114,4 +117,33 @@ test("running merit.give twice with the same action ID leaves one award and reco
   ).toMatchObject({
     roleIds: [argentumRole],
   });
+});
+
+test("two awards to one member at once leave only the badge of the final total", async () => {
+  const staff = buildMember();
+  const target = buildMember();
+  const aesRole = snowflake(7_100);
+  const argentumRole = snowflake(7_101);
+  const discord = new FakeDiscord({ members: [staff, target] });
+  const bot = await createTestApp({
+    db: database.db,
+    discord,
+    env: {
+      [badgeRoleEnvName(TIERS[3]!)]: aesRole,
+      [badgeRoleEnvName(TIERS[6]!)]: argentumRole,
+    },
+  });
+  const give = () =>
+    bot.app.actions.submit(
+      giveMerit.kind,
+      { member: target.userId, type: "TESSERARIUS_MERIT" },
+      { source: "command", actorDiscordUserId: staff.userId },
+    );
+  await Promise.all([give(), give()]);
+  await bot.app.actions.drain();
+  bot.stop();
+
+  expect(
+    discord.data.members.find((m) => m.userId === target.userId),
+  ).toMatchObject({ roleIds: [argentumRole] });
 });
