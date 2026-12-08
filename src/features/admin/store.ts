@@ -34,11 +34,30 @@ export type ItemCounts = Partial<
   Record<(typeof actionItem.$inferSelect)["status"], number>
 >;
 
+const shown = {
+  id: action.id,
+  kind: action.kind,
+  status: action.status,
+  actorDiscordUserId: action.actorDiscordUserId,
+  createdAt: action.createdAt,
+  source: action.source,
+  attempts: action.attempts,
+  maxAttempts: action.maxAttempts,
+  cancelRequestedAt: action.cancelRequestedAt,
+  runAt: action.runAt,
+  lastError: action.lastError,
+  finishedAt: action.finishedAt,
+  reportDeliveredVia: action.reportDeliveredVia,
+  report: action.report,
+};
+
+export type Shown = Pick<ActionRow, keyof typeof shown>;
+
 export async function actionDetail(
   db: Db,
   id: number,
-): Promise<{ row: ActionRow; items: ItemCounts } | undefined> {
-  const [row] = await db.select().from(action).where(eq(action.id, id));
+): Promise<{ row: Shown; items: ItemCounts } | undefined> {
+  const [row] = await db.select(shown).from(action).where(eq(action.id, id));
   if (row === undefined) return undefined;
   const counts = await db
     .select({ status: actionItem.status, count: count() })

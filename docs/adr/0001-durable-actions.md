@@ -118,6 +118,7 @@ Statement count is a design goal. Rules:
 
 - Bookkeeping for a simple action is 2 statements: the insert (already `RUNNING`) and the final update. Named steps live in the `Action.steps` JSON column and are written with those two statements. A commit step adds one write inside its transaction, and a `once` step adds one before its call.
 - A bulk action's statements grow with its duration, not its member count. Items are inserted in one multi-row statement. Results are buffered in memory and flushed every 15 s or 50 results as one multi-row upsert plus one `Action` update (progress, lease, fencing check). `once` effects are pre-marked 25 members at a time.
+- A worker adds one lease renewal every 20 s while any of its actions runs, one claim after each action ends, and, after its first five minutes, one read of the next due time per poll or timed claim (D370, D372).
 - Domain writes are multi-row too: 100 awards are one `INSERT … ON CONFLICT (retryKey) DO NOTHING`.
 - The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 5 minutes after startup (to pick up work an older instance handed back; the window outlasts the longest upgrade overlap, [ADR 0015](0015-zero-downtime-upgrades.md)).
 - A crash loses at most one unflushed buffer. Those members are checked again, which is harmless for `retry` effects; pre-marked `once` items become `WARNED`, noted "may not have been delivered".
@@ -148,7 +149,7 @@ A per-member design costs several statements per member, 600 or more for the sam
 ### Recovery and no silent drops
 
 - The claim query also takes `RUNNING` actions whose lease expired, with `attempts + 1`. An action that crashed the process `maxAttempts` times ends `FAILED` with that reason.
-- A running action extends its 60 s lease with each flush and checks `workerId`; an instance that lost its lease stops that action.
+- A running action's 60 s lease is extended by each write it makes and, while it runs, by its worker every 20 s in one statement for all its running actions (STE-2035). A worker never claims an action it is still running. Writes check `workerId`; an instance that lost its lease stops that action.
 - A worker claims only the action kinds it knows. An action's input stays backward compatible (new fields optional); a breaking change gets a new kind name. Old and new versions can then share the queue during an upgrade.
 - On SIGTERM the bot stops ingress, flushes buffers, returns running actions to `QUEUED` (no attempt counted) and exits.
 - `unhandledRejection` and `uncaughtException` log and exit. The supervisor restarts the bot and recovery resumes the work.

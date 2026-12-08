@@ -92,10 +92,12 @@ test("for its first five minutes an instance reloads active events every trackin
   expect(times).toEqual([...every(reload, STARTUP_WINDOW_MS), SPAN / SECOND]);
 });
 
-test("for its first five minutes an instance claims every 5 s, then every 15 minutes", async () => {
+test("for its first five minutes an instance claims every 5 s, then every 15 minutes with a read of the next due action", async () => {
   const times = await statementTimes(() => bot!.app.actions.start());
   expect(times).toEqual([
     ...every(FAST_POLL_MS, STARTUP_WINDOW_MS),
+    STARTUP_WINDOW_MS / SECOND,
+    SPAN / SECOND,
     SPAN / SECOND,
   ]);
 });

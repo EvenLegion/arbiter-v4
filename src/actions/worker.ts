@@ -12,6 +12,8 @@ import {
   findConflicting,
   insertAction,
   LEASE_MS,
+  nextRunAt,
+  renewLeases,
   type ActionRow,
   type NewAction,
 } from "./store.ts";
@@ -20,6 +22,7 @@ export const FAST_POLL_MS = 5_000;
 export const STARTUP_WINDOW_MS = 5 * 60_000;
 export const FALLBACK_POLL_MS = 15 * 60_000;
 export const REPLY_TTL_MS = 15 * 60_000;
+export const RENEW_MS = 20_000;
 export const MAYBE_RECORDED =
   "I could not confirm this was recorded. Check `/staff actions` before trying again.";
 
@@ -51,6 +54,8 @@ const inputOf: (ix: Parameters<RecordAction>[0]) => unknown = (ix) => {
   return { args: ix.args, fields: ix.fields };
 };
 
+const NEXT_LOOKUP_RETRY_MS = 30_000;
+
 export function createActions(
   services: Services,
   definitions: readonly ActionDefinition[],
@@ -72,12 +77,18 @@ export function createActions(
     .map((d) => d.kind);
 
   const running = new Map<number, Promise<void>>();
+  const attemptsOf = new Map<number, number>();
+  const leaseEnds = new Map<number, number>();
+  const expiring = new Set<number>();
+  let lookupRetry = false;
   const slots = new Slots();
   let started = false;
   let stopping = false;
   let maybeQueued = false;
   let claiming: Promise<void> | undefined;
   let again = false;
+  let renewing = false;
+  let armedFor: number | undefined;
   const timers = new Set<NodeJS.Timeout>();
   let startedAt = clock.now().getTime();
 
@@ -97,7 +108,7 @@ export function createActions(
       services,
       definition,
       workerId,
-      stopping: () => stopping,
+      stopping: () => stopping || expiring.has(row.id),
     };
     const done = execute(execution, row)
       .then((runAt) => {
@@ -111,12 +122,55 @@ export function createActions(
         at(now().getTime() + LEASE_MS + 1_000);
       })
       .finally(() => {
-        if (running.get(row.id) === done) running.delete(row.id);
+        if (running.get(row.id) === done) {
+          running.delete(row.id);
+          attemptsOf.delete(row.id);
+          leaseEnds.delete(row.id);
+          expiring.delete(row.id);
+        }
         take(definition.bulk, -1);
-        if (maybeQueued || definition.bulk) wake();
+        wake();
         hooks.settled?.(row.kind);
       });
     running.set(row.id, done);
+    attemptsOf.set(row.id, row.attempts);
+    leaseEnds.set(
+      row.id,
+      row.leaseUntil?.getTime() ?? now().getTime() + LEASE_MS,
+    );
+    if (!renewing) renew();
+  }
+
+  function renew(): void {
+    renewing = true;
+    const handle = setTimeout(() => {
+      if (attemptsOf.size === 0) {
+        renewing = false;
+        return;
+      }
+      const held = [...attemptsOf].map(([id, attempts]) => ({ id, attempts }));
+      const renewedAt = now();
+      renewLeases(db, workerId, held, renewedAt)
+        .then(() => {
+          for (const { id } of held) {
+            if (leaseEnds.has(id))
+              leaseEnds.set(id, renewedAt.getTime() + LEASE_MS);
+          }
+        })
+        .catch((error: unknown) => {
+          const lapsing = held.filter(({ id }) => {
+            const end = leaseEnds.get(id);
+            return end !== undefined && end - now().getTime() < 2 * RENEW_MS;
+          });
+          for (const { id } of lapsing) expiring.add(id);
+          log.error(
+            { err: error, stopping: lapsing.map(({ id }) => `A-${id}`) },
+            "Could not renew the leases of running actions; those whose lease ends before the next renewal stop at their next checkpoint",
+          );
+        })
+        .finally(renew);
+    }, RENEW_MS);
+    handle.unref();
   }
 
   async function claimOnce(): Promise<number> {
@@ -131,6 +185,7 @@ export function createActions(
         kinds,
         bulkKinds,
         interactiveKinds,
+        running: [...running.keys()],
         ...reserved,
       });
     } finally {
@@ -189,8 +244,42 @@ export function createActions(
     const age = now().getTime() - startedAt;
     later(age < STARTUP_WINDOW_MS ? FAST_POLL_MS : FALLBACK_POLL_MS, () => {
       wake();
+      if (now().getTime() - startedAt >= STARTUP_WINDOW_MS) armNext();
       poll();
     });
+  }
+
+  function armNext(): void {
+    nextRunAt(db, [...kinds, ...bulkKinds], now())
+      .then((next) => {
+        if (next === undefined) return;
+        if (next <= now()) {
+          wake();
+          armNext();
+          return;
+        }
+        const time = next.getTime();
+        if (armedFor !== undefined && armedFor <= time) return;
+        armedFor = time;
+        later(time - now().getTime(), () => {
+          if (armedFor === time) armedFor = undefined;
+          wake();
+          armNext();
+        });
+      })
+      .catch((error: unknown) => {
+        log.warn(
+          { err: error },
+          "Could not read when the next action is due; trying again in 30 s",
+        );
+        if (lookupRetry) return;
+        lookupRetry = true;
+        later(NEXT_LOOKUP_RETRY_MS, () => {
+          lookupRetry = false;
+          wake();
+          armNext();
+        });
+      });
   }
 
   async function submit(

@@ -7,7 +7,7 @@ export const LIMITS = {
   backgroundInFlight: 2,
   backgroundStartsPerSecond: 4,
   longestWaitMs: 5_000,
-  invalidResponses: 30,
+  invalidResponses: 300,
   invalidWindowMs: 60_000,
   invalidPauseMs: 5 * 60_000,
 } as const;

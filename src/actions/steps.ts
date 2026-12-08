@@ -259,6 +259,11 @@ export function startRun(options: {
         delete steps[name];
         throw error;
       });
+      if (cancelled) {
+        delete steps[name];
+        await persist();
+        throw new Cancelled(`${ref} was cancelled`);
+      }
     }
     let value: unknown;
     try {
@@ -355,6 +360,9 @@ export function startRun(options: {
       RATE_LIMITED_FOR_MS,
     progress: options.progress ?? (() => Promise.resolve()),
     lost,
+    uncertain: () => {
+      certain = false;
+    },
   });
 
   const ctx: ActionContext = {
