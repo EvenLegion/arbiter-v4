@@ -60,6 +60,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff division add` and `remove`: role and nickname change, and stay changed after the next role event.
 - [ ] `/staff nickname set`: nickname updates, including for a staff member.
 - [ ] `/staff nickname sync` (preview) lists a hand-edited nickname as a change; `apply` fixes it.
+- [ ] `/staff nickname sync include_staff:true` never lists the server owner, whose nickname stays as it is.
 - [ ] `/ticket name_change`: thread created in the requests channel with reviewer pings and three buttons. A second request while one is pending is refused with a link.
 - [ ] **Edit Name** opens a modal and updates the embed. **Approve** changes the nickname, edits the embed, notifies the requester and archives the thread. **Deny** on another request leaves the nickname alone.
 - [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run for the same pair moves nothing and copies only roles that are still missing. A run naming a different new account is refused as already merged.
@@ -89,7 +90,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 
 | Port method                         | Exercised by                                   |
 | ----------------------------------- | ---------------------------------------------- |
-| `getMember`, `listMembers`          | `/staff merits give`, `/staff rank sync`; a new `User` row has the member's avatar URL |
+| `getMember`, `listMembers`          | `/staff merits give`, `/staff rank sync`; a new `User` row has the member's avatar URL; the owner is skipped by nickname sync |
 | `listRoles`                         | `/staff medals give` autocomplete, role checks |
 | `addRole`, `removeRole`             | badge swap, division selector                  |
 | `setNickname`                       | `/staff nickname set`                          |
