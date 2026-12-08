@@ -210,6 +210,7 @@ const referencing = (columns: readonly AnyPgColumn[], userId: string) =>
 export async function membershipRoleIds(
   db: Pick<Db, "select">,
   discordUserId: string,
+  excluded: ReadonlySet<string>,
 ): Promise<string[]> {
   const rows = await db
     .select({ roleId: division.discordRoleId })
@@ -222,7 +223,9 @@ export async function membershipRoleIds(
         isNotNull(division.discordRoleId),
       ),
     );
-  return rows.flatMap((row) => (row.roleId === null ? [] : [row.roleId]));
+  return rows.flatMap((row) =>
+    row.roleId === null || excluded.has(row.roleId) ? [] : [row.roleId],
+  );
 }
 
 export async function previewReplacement(

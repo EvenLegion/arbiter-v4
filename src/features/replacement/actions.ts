@@ -13,6 +13,7 @@ import {
   replaceAccount,
   type ReplacementPair,
 } from "./store.ts";
+import { capabilityRoleIds } from "../divisions/policy.ts";
 import { replacedText } from "./view.ts";
 
 const snowflake = z.string().regex(/^\d{17,20}$/);
@@ -47,7 +48,11 @@ async function readAccounts(ctx: ActionContext, pair: ReplacementPair) {
     ctx.discord.fetchMember(pair.oldDiscordUserId),
     ctx.discord.fetchMember(pair.newDiscordUserId),
     ctx.discord.listRoles(),
-    membershipRoleIds(ctx.db, pair.oldDiscordUserId),
+    membershipRoleIds(
+      ctx.db,
+      pair.oldDiscordUserId,
+      capabilityRoleIds(ctx.divisions.list()),
+    ),
   ]);
   const plan = rolesToCopy({
     oldRoleIds: old?.roleIds ?? memberships,

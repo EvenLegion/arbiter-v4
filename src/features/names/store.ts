@@ -322,7 +322,7 @@ export async function pendingReviewThread(
         isNotNull(nameChangeRequest.reviewThreadId),
       ),
     )
-    .orderBy(nameChangeRequest.id)
+    .orderBy(nameChangeRequest.reviewThreadId, nameChangeRequest.id)
     .limit(1);
   if (row?.threadId == null) return undefined;
   return { requestId: row.requestId, threadId: row.threadId };

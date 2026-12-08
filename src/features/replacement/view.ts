@@ -90,7 +90,7 @@ function roleLines(plan: RolePlan): string[] {
   if (roles.copy.length === 0) return ["Roles to copy: none."];
   const lines = [
     oldAbsent
-      ? `The old account is not in the server. Roles of its divisions to copy: ${roleNames(roles.copy)}.`
+      ? `The old account is not in the server. Roles of its divisions to copy: ${roleNames(roles.copy)}. Staff and event roles are not copied from an absent account; grant them by hand.`
       : `Roles to copy: ${roleNames(roles.copy)}.`,
   ];
   if (roles.aboveBot.length > 0) {

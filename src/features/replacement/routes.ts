@@ -5,6 +5,7 @@ import { button, command, type Route } from "../../discord/routes.ts";
 import { meritTotals } from "../merits/store.ts";
 import { previewBlockers, rolesToCopy } from "./policy.ts";
 import { membershipRoleIds, previewReplacement } from "./store.ts";
+import { capabilityRoleIds } from "../divisions/policy.ts";
 import { previewView, type RolePlan } from "./view.ts";
 
 const USER_ID = /^(?:<@!?)?(\d{17,20})>?$/;
@@ -17,7 +18,11 @@ async function preview(app: App, oldDiscordUserId: string, newId: string) {
     app.discord.getMember(oldDiscordUserId),
     app.discord.getMember(newId),
     app.discord.listRoles(),
-    membershipRoleIds(app.db, oldDiscordUserId),
+    membershipRoleIds(
+      app.db,
+      oldDiscordUserId,
+      capabilityRoleIds(app.divisions.list()),
+    ),
   ]);
   const plan = (oldRoleIds: readonly string[], newRoleIds: readonly string[]) =>
     rolesToCopy({

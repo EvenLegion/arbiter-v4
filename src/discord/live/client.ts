@@ -16,7 +16,7 @@ import {
 import type { Log } from "../../log.ts";
 import type { Interaction, MemberEvent } from "../interactions.ts";
 import { LIMITS } from "../outbound-queue.ts";
-import type { Discord } from "../port.ts";
+import { DiscordError, type Discord } from "../port.ts";
 import { liveDiscord } from "./adapter.ts";
 import { mapped } from "./errors.ts";
 import { roleDifference, roleIdsOf, toMember } from "./members.ts";
@@ -74,15 +74,31 @@ export async function connectDiscord(options: {
   }
   await guild.members.fetch();
   const applicationId = client.application.id;
-  client.on(Events.GuildAvailable, (available: Guild) => {
-    if (available.id !== guildId) return;
-    available.members.fetch().then(
-      (members) =>
-        log.info({ members: members.size }, "Guild members refetched"),
+  let refill: Promise<DiscordError | null> = Promise.resolve(null);
+  const refetch = (target: Guild) => {
+    refill = target.members.fetch().then(
+      (members) => {
+        log.info({ members: members.size }, "Guild members refetched");
+        return null;
+      },
       (error: unknown) => {
         log.error({ err: error }, "Guild members could not be refetched");
+        return new DiscordError(
+          "unavailable",
+          "The server's member list could not be loaded",
+          { cause: error },
+        );
       },
     );
+  };
+  const membersLoaded = async () => {
+    const failure = await refill;
+    if (failure === null) return;
+    refetch(guild);
+    throw failure;
+  };
+  client.on(Events.GuildAvailable, (available: Guild) => {
+    if (available.id === guildId) refetch(available);
   });
   log.info(
     { guildId, members: guild.members.cache.size },
@@ -94,7 +110,7 @@ export async function connectDiscord(options: {
   };
 
   return {
-    discord: liveDiscord(guild, applicationId),
+    discord: liveDiscord(guild, applicationId, membersLoaded),
     listen(inbound) {
       const onInteraction = (raw: DiscordInteraction) => {
         const ix = toInteraction(client.rest, raw);

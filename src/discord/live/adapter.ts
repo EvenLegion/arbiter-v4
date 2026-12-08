@@ -69,7 +69,11 @@ export function upload(message: {
 
 type Verb = "get" | "post" | "put" | "patch" | "delete";
 
-export function liveDiscord(guild: Guild, applicationId: string): Discord {
+export function liveDiscord(
+  guild: Guild,
+  applicationId: string,
+  membersLoaded: () => Promise<void>,
+): Discord {
   const guildId = guild.id;
   const call = (verb: Verb, route: RouteLike, options: RequestData = {}) =>
     mapped(() => guild.client.rest[verb](route, options));
@@ -181,7 +185,10 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
         throw error;
       }
     },
-    listMembers: async () => guild.members.cache.map(toMember),
+    listMembers: async () => {
+      await membersLoaded();
+      return guild.members.cache.map(toMember);
+    },
     listRoles: async () =>
       guild.roles.cache
         .filter((role) => role.id !== guildId)

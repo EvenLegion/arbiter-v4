@@ -218,6 +218,18 @@ export function grantsCapability<D extends DivisionRole>(
   );
 }
 
+export function capabilityRoleIds(
+  divisions: readonly DivisionRole[],
+): Set<string> {
+  return new Set(
+    divisions.flatMap((d) =>
+      d.discordRoleId !== null && grantsCapability(d, divisions)
+        ? [d.discordRoleId]
+        : [],
+    ),
+  );
+}
+
 export function findDivision<D extends NamedDivision>(
   divisions: readonly D[],
   value: string,

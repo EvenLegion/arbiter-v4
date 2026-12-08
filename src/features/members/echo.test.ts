@@ -59,8 +59,10 @@ test("a role change with no earlier copy of the member asks for a full reconcile
   } as const;
   expect(memberEventAction(event, echoes)?.input).toEqual({
     userId: "u1",
-    added: ["badge"],
+    added: [],
     removed: [],
-    unknownBefore: true,
   });
+  expect(echoes.isEcho({ userId: "u1", added: ["badge"], removed: [] })).toBe(
+    false,
+  );
 });
