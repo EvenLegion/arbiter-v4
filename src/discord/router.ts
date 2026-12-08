@@ -222,9 +222,10 @@ export function createRouter(options: {
         await app.discord.followUp(ix.token, { content }, { ephemeral: true });
       }
     } catch (replyError) {
-      app.log.error(
+      if (!answeredElsewhere(replyError)) throw replyError;
+      app.log.info(
         { err: replyError, ref },
-        "Could not tell the caller that the interaction failed",
+        "Interaction answered elsewhere or expired; failure not delivered",
       );
     }
   }

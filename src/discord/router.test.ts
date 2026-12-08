@@ -166,6 +166,20 @@ describe("ingress", () => {
     ]);
   });
 
+  it("rejects when the failure itself cannot be delivered", async () => {
+    const rank = command({
+      name: "rank",
+      description: "Rank",
+      kind: "read",
+      requires: "member",
+      run: () => Promise.reject(new UserError("Event is not active.")),
+    });
+    const { ingress } = setup([rank]);
+    const built = commandInteraction("rank");
+    built.failNext("reply", new DiscordError("unavailable"));
+    await expect(ingress(built)).rejects.toThrow("unavailable");
+  });
+
   it("answers an unknown custom ID after 1.5 s", async () => {
     vi.useFakeTimers();
     const browse = button({
