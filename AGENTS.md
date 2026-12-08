@@ -75,7 +75,7 @@ Lint and CI enforce these; do not work around them:
 
 The rules a tool cannot check are in [CODING_STANDARDS.md](CODING_STANDARDS.md). The ones that matter most:
 
-- Only an action handler changes Postgres or Discord, and it does its durable write first, keyed so that running it twice writes once.
+- Only an action handler changes Postgres or Discord, and it does its durable write first, through `ctx.commit`, keyed so that running it twice writes once.
 - A Discord call a human would notice twice is a `once` step. Everything else is a `retry` step.
 - Never catch an error to continue.
 - Count SQL statements. Never query inside a loop over members.
@@ -115,7 +115,7 @@ For Codex, Claude and human reviewers. Give each finding its priority, the file 
 Flag these as **P0** (must fix before merge):
 
 - **Lost or duplicated work.** A state change outside an action handler. Work done before the interaction is acknowledged. An action recorded after a failed acknowledgement. A durable write without an operation key (`retryKey`, `dedupeKey`, a unique constraint, or compare-and-set), so that running the handler twice writes twice.
-- **Unsafe retries.** A DM, ping or new message in a `retry` step. A `once` step not recorded before its call. A step that is not safe to run again after a crash.
+- **Unsafe retries.** A DM, ping or new message in a `retry` step. A `once` step not recorded before its call. A step that is not safe to run again after a crash. A state-changing transaction outside `ctx.commit`, so that a crash after it cannot resume. A Discord artifact created before the write that reserves its place.
 - **Swallowed errors.** An empty catch, a catch that logs and continues, `.catch(() => undefined)`, a floating promise, a failure that never reaches the action's report.
 - **State machine violations.** An action status changed anywhere but the store's transition function. An event or name-change state changed without compare-and-set or the row lock. A review decision that flips instead of setting a target.
 - **Unsafe migrations.** A drop, rename, type change, `SET NOT NULL`, new value on a v3 enum, or a unique index v3 could violate, without a `-- contract:` header. An edit to an applied migration or to `db/v3-baseline/`. A backfill that is not safe to re-run.

@@ -152,14 +152,15 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-07 Action engine core
 
-**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.step`, both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`.
+**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`.
 
 **Tests.**
 - unit: the transition table is exhaustive: every pair not in the ADR's table is rejected.
 - unit: error classification and the backoff sequence (5 s, 30 s, 2 min, 10 min, then `FAILED`). `UserError` fails at once with its message. `rate_limited` reschedules at `retryAfterMs` and counts no attempt.
-- db: recording the same interaction twice stores one action. A simple action's bookkeeping is 2 statements.
+- db: recording the same interaction twice stores one action. A simple action's bookkeeping is 2 statements, 3 with a commit step.
 - db: two claimers on one database never claim the same action. An expired lease is reclaimed with `attempts + 1`. An unknown kind is never claimed. `stop()` returns running actions to `QUEUED` with no attempt counted.
-- db, with a sample action: a finished step is skipped on re-run; a crash after the save step resumes without a duplicate write; an interrupted `once` step becomes `unknown`, is not repeated, and the report says so; a permanent Discord error in an optional step ends `PARTIAL`.
+- db, with a sample action whose commit step is a compare-and-set: a crash after the transaction resumes at the next step and does not run the transaction again; a crash before it leaves nothing written; a second action attempting the same change is refused.
+- db, with a sample action: a finished step is skipped on re-run; an interrupted `once` step becomes `unknown`, is not repeated, and the report says so; a permanent Discord error in an optional step ends `PARTIAL`.
 - unit: a failed insert edits the reply to "Not recorded, nothing was changed. Try again."
 
 ### AV4-08 Live adapter, command registration, boot, shutdown
@@ -262,12 +263,12 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-30 Event core, `/event setup`, cancel
 
-**Scope.** `features/events/`: `policy.ts` (the event state transitions), `store.ts`, the summary view with its buttons per state, and `syncEventMessages(eventId)` (edit the stored message references; create a missing one). `/event setup tier name expected_duration` for event operators; the caller must be in a voice channel. Action `event.setup`, in this order: check the reservation; create the thread (check first); commit `Event`, the parent channel row and the thread row under the channel lock ([ADR 0008](../adr/0008-postgres-locks.md)); rename the voice channel; post the summary in the thread and the voice channel's chat; post the timeline line. **Cancel** button: action `event.cancel`.
+**Scope.** `features/events/`: `policy.ts` (the event state transitions), `store.ts`, the summary view with its buttons per state, and `syncEventMessages(eventId)` (edit the stored message references; create a missing one). `/event setup tier name expected_duration` for event operators; the caller must be in a voice channel. Action `event.setup`, in this order: commit the draft `Event` and the parent channel row under the channel lock ([ADR 0008](../adr/0008-postgres-locks.md)), refusing when the channel is reserved; create the thread (check first); store the thread row; rename the voice channel; post the summary in the thread and the voice channel's chat; post the timeline line. Nothing is created in Discord for a setup that is refused. If the thread cannot be created, the action cancels its draft, which frees the channel, and says so. **Cancel** button: action `event.cancel`.
 
 **Tests.**
 - unit: the event transition table.
-- db: two setups on the same voice channel at once: one commits and the other is refused. Cancel frees the channel.
-- db: re-running `event.setup` after the thread was created reuses the thread and writes no second set of rows.
+- db: two setups on the same voice channel at once: one commits and the other is refused before any Discord call. Cancel frees the channel.
+- db: re-running `event.setup` after its commit writes no second event, and after the thread was created reuses the thread.
 
 **v3.** `src/lib/services/event-lifecycle/createEventDraft.ts`, `src/lib/features/event-merit/session/draft/`, `src/lib/features/event-merit/presentation/shared/buildEventTrackingSummaryPayload.ts`.
 
@@ -327,11 +328,11 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-42 Finalize
 
-**Scope.** **Submit With Merits** and **Submit Without Merits**: bulk action `event.finalize` (`singletonKey` `finalize:<eventId>`). One transaction: lock the event, require `ENDED_PENDING_REVIEW` and `reviewReadyAt`, set the final state and finalizer, and with merits insert one attendance award per `MERIT` decision (the tier's type, "Awarded for attending") plus the host award ("Awarded for hosting") in one statement. Then: read the awarded members' totals once, and for each member reconcile the badge and send the promotion DM (`once`; v3's condition). Then the timeline lines, the host line, and the summary and review messages. A member who left the server is `WARNED`; their award stands. v3's nickname sync at this point is dropped: nicknames no longer depend on merits.
+**Scope.** **Submit With Merits** and **Submit Without Merits**: bulk action `event.finalize` (`singletonKey` `finalize:<eventId>`). One commit step (`ctx.commit`, [ADR 0001](../adr/0001-durable-actions.md)): lock the event, require `ENDED_PENDING_REVIEW` and `reviewReadyAt`, set the final state and finalizer, and with merits insert one attendance award per `MERIT` decision (the tier's type, "Awarded for attending") plus the host award ("Awarded for hosting") in one statement. Then: read the awarded members' totals once, and for each member reconcile the badge and send the promotion DM (`once`; v3's condition). Then the timeline lines, the host line, and the summary and review messages. A member who left the server is `WARNED`; their award stands. v3's nickname sync at this point is dropped: nicknames no longer depend on merits.
 
 **Tests.** db:
 - 100 attendees and a host are 101 awards from one insert, and the whole action stays within 45 statements.
-- Running it twice creates no duplicate award; a second submit is refused as already finalized.
+- A crash after the commit resumes the same action: the badge and DM steps still run and no award is written twice. A second submit, by any other action, is refused as already finalized.
 - Without merits, no award is written. A Tier 0 event writes zero-point awards.
 - A decision made while finalization holds the lock is either counted or refused.
 

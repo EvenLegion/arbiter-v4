@@ -12,7 +12,7 @@ A script that drops a database, removes a container or deletes rows acts only on
 
 ## The durable write comes first
 
-Only an action handler changes Postgres or Discord. It commits its durable write first, in one transaction, keyed by a retry key, a dedupe key, a unique constraint or a compare-and-set, so that running the handler twice writes once. Discord effects follow as steps. A handler that touches Discord before it commits can crash with the member told something the database does not know ([ADR 0001](docs/adr/0001-durable-actions.md)).
+Only an action handler changes Postgres or Discord. It commits its durable write first, through `ctx.commit`, in one transaction that also records the step on the action. The write is keyed by a retry key, a dedupe key, a unique constraint or a compare-and-set, so that running the handler twice writes once, and a crash after the commit resumes at the next step instead of being refused by its own state check. Discord effects follow as steps. A handler that touches Discord before it commits can crash with the member told something the database does not know ([ADR 0001](docs/adr/0001-durable-actions.md)).
 
 An action's input is validated with zod and stays backward compatible: new fields are optional, and a breaking change gets a new kind name, because an older instance may still be running during an upgrade.
 

@@ -96,7 +96,6 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `renameChannel`                     | `/event setup`, **End**                        |
 | `createThread`, `findThread`        | `/event setup`, `/ticket name_change`          |
 | `archiveThread`                     | name change **Approve**                        |
-| `deleteThread`                      | a refused `/event setup` leaves no thread      |
 | `sendMessage`, `editMessage`        | event summary, review message                  |
 | `sendDm`                            | merit DM, medal DM                             |
 | `editReply`, `followUp`             | every action's report                          |

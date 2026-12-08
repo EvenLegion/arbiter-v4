@@ -32,7 +32,6 @@ export interface Discord {
   createThread(channelId: string, thread: NewThread): Promise<{ threadId: string; starterMessageId?: string }>;
   findThread(channelId: string, name: string): Promise<{ threadId: string } | null>;
   archiveThread(threadId: string): Promise<void>;
-  deleteThread(threadId: string): Promise<void>;
   // messages
   sendMessage(channelId: string, message: Message, opts?: { nonce?: string }): Promise<{ messageId: string }>;
   editMessage(channelId: string, messageId: string, message: Message): Promise<void>;

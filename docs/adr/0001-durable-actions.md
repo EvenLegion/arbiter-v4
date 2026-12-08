@@ -67,7 +67,7 @@ export const giveMerit = defineAction({
   kind: "merit.give",
   input: z.object({ memberId: z.string(), typeCode: z.string(), reason: z.string().optional() }),
   async run(ctx, input) {
-    const award = await ctx.step("save", () => saveAwards(ctx.db, [{ ...input, retryKey: `manual:${ctx.action.id}` }]));
+    const award = await ctx.commit("save", (tx) => saveAwards(tx, [{ ...input, retryKey: `manual:${ctx.action.id}` }]));
     await ctx.step("badge", () => syncBadge(ctx, input.memberId), { required: false });
     await ctx.step("dm", () => dmAward(ctx, award), { mode: "once", required: false });
   },
@@ -78,6 +78,8 @@ export const giveMerit = defineAction({
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `retry` (default) | Database writes keyed by an operation ID. Discord calls that set a state: add or remove a role, set a nickname, edit a known message, rename a channel. | Run again. Applying it twice gives the same result.                                                                                                                 |
 | `once`            | Discord calls a human would notice twice: DMs, the event ping, any new message or thread.                                                              | Marked `started` before the call. If the outcome is unknown, it is not repeated: the step becomes `unknown` and the report says "may not have been delivered". |
+
+**The durable write is a commit step.** `ctx.commit(name, (tx) => …)` runs the write in one transaction and records the step as done, with its result, on the `Action` row in that same transaction. The two cannot come apart: after a crash the action either has not committed or resumes at the next step with the stored result. This matters for every write guarded by a state check (finalize an event, end it, review a name change). Run a second time, such a write would find the state already changed and refuse, and the roles, DMs and message edits that follow would never happen. Because the step record names the action that made the change, the owner resumes and any other action is refused.
 
 Creating a thread or message that later steps need (the event thread, the review message) is a `retry` step that checks first: it looks for the stored ID, then for the artifact in Discord, and creates only if neither exists. Every message send carries a deterministic nonce (`<actionId>:<step>`) with `enforce_nonce`.
 
@@ -112,7 +114,7 @@ await ctx.forEachItem(plan, async (item) => applyBadge(ctx, item));             
 
 Statement count is a design goal. Rules:
 
-- Bookkeeping for a simple action is 2 statements: the insert (already `RUNNING`) and the final update. Named steps live in the `Action.steps` JSON column and are written with those two statements; a `once` step adds one write before its call.
+- Bookkeeping for a simple action is 2 statements: the insert (already `RUNNING`) and the final update. Named steps live in the `Action.steps` JSON column and are written with those two statements. A commit step adds one write inside its transaction, and a `once` step adds one before its call.
 - A bulk action's statements grow with its duration, not its member count. Items are inserted in one multi-row statement. Results are buffered in memory and flushed every 15 s or 50 results as one multi-row upsert plus one `Action` update (progress, lease, fencing check). `once` effects are pre-marked 25 members at a time.
 - Domain writes are multi-row too: 100 awards are one `INSERT … ON CONFLICT (retryKey) DO NOTHING`.
 - The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 2 minutes after startup (to pick up work an older instance handed back).
