@@ -171,3 +171,20 @@ test("a wrong checksum or an unknown Prisma migration stops the runner with a me
 
   expect(await withClient(v3.url, historyExists)).toBe(false);
 });
+
+test("two runners on one empty database apply each migration once", async () => {
+  const database = await emptyDatabase();
+  const migrations = await readMigrations();
+
+  const results = await Promise.all([
+    migrate(database.url),
+    migrate(database.url),
+  ]);
+
+  const applied = results.map((result) => result.applied.length);
+  expect(applied.toSorted((a, b) => a - b)).toEqual([0, migrations.length]);
+  const history = await withClient(database.url, (client) =>
+    client.query(`select "tag" from "${HISTORY_TABLE}" order by "tag"`),
+  );
+  expect(history.rows).toEqual(migrations.map((m) => ({ tag: m.tag })));
+});

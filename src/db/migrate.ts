@@ -150,6 +150,7 @@ async function migrateLocked(
   await client.query(
     "select pg_advisory_xact_lock(hashtext('arbiter:migrate'))",
   );
+  await client.query("set local lock_timeout = '5s'");
   let recorded = await readHistory(client);
   let adopted = false;
   if (recorded.length === 0) {

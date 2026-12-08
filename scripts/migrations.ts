@@ -28,6 +28,13 @@ const RULES: readonly Rule[] = [
 const ADD_ENUM_VALUE =
   /\bALTER\s+TYPE\s+(?:"?\w+"?\s*\.\s*)?"?(\w+)"?[^;]*\bADD\s+VALUE\b/g;
 
+const TRANSACTION_CONTROL =
+  /(?:^|;)\s*(?:BEGIN|START\s+TRANSACTION|COMMIT|ROLLBACK|END)(?:\s+(?:TRANSACTION|WORK))?\s*(?:;|$)|\bCONCURRENTLY\b/;
+
+export function controlsItsTransaction(sql: string): boolean {
+  return TRANSACTION_CONTROL.test(withoutCommentsAndStrings(sql).toUpperCase());
+}
+
 export function hasContractHeader(sql: string): boolean {
   return CONTRACT_HEADER.test(sql.trimStart());
 }

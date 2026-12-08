@@ -9,7 +9,11 @@ import {
   V3_BASELINE_FOLDER,
 } from "../src/db/migrate.ts";
 import * as schema from "../src/db/schema/index.ts";
-import { forbiddenStatements, v3Enums } from "./migrations.ts";
+import {
+  controlsItsTransaction,
+  forbiddenStatements,
+  v3Enums,
+} from "./migrations.ts";
 
 const problems: string[] = [];
 
@@ -45,6 +49,14 @@ if (baseline?.tag !== BASELINE_TAG) {
   );
 }
 
+for (const [index, migration] of migrations.entries()) {
+  if (Number.parseInt(migration.tag, 10) !== index) {
+    problems.push(
+      `meta/_journal.json lists ${migration.tag} at position ${index}; tags must number from 0000 in journal order`,
+    );
+  }
+}
+
 const journalled = new Set(migrations.map((m) => `${m.tag}.sql`));
 for (const file of await readdir(MIGRATIONS_FOLDER)) {
   if (file.endsWith(".sql") && !journalled.has(file)) {
@@ -54,6 +66,11 @@ for (const file of await readdir(MIGRATIONS_FOLDER)) {
 
 const enums = v3Enums(baselineFiles.join(""));
 for (const migration of later) {
+  if (controlsItsTransaction(migration.sql)) {
+    problems.push(
+      `db/migrations/${migration.tag}.sql controls its own transaction or builds an index CONCURRENTLY; the runner applies every migration in one transaction (ADR 0005).`,
+    );
+  }
   for (const found of forbiddenStatements(migration.sql, enums)) {
     problems.push(
       `db/migrations/${migration.tag}.sql ${found}. Migrations only add; a contract migration starts with a "-- contract: <release>" header (ADR 0005).`,

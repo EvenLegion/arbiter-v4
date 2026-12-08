@@ -1,5 +1,9 @@
 import { expect, test } from "vitest";
-import { forbiddenStatements, v3Enums } from "./migrations.ts";
+import {
+  controlsItsTransaction,
+  forbiddenStatements,
+  v3Enums,
+} from "./migrations.ts";
 
 const enums = v3Enums(`CREATE TYPE "DivisionKind" AS ENUM ('STAFF');`);
 
@@ -60,4 +64,22 @@ test("additive statements, loosening, comments and strings pass", () => {
     `UPDATE "Merit" SET "points" = 1 WHERE "points" IS NULL;`,
   ].join("\n--> statement-breakpoint\n");
   expect(forbiddenStatements(sql, enums)).toEqual([]);
+});
+
+test("a migration that controls its own transaction is refused, a DO block is not", () => {
+  expect(
+    controlsItsTransaction(
+      `BEGIN;\nALTER TABLE "Merit" ADD COLUMN "x" int;\nCOMMIT;`,
+    ),
+  ).toBe(true);
+  expect(
+    controlsItsTransaction(
+      `CREATE INDEX CONCURRENTLY "i" ON "Merit"("userId");`,
+    ),
+  ).toBe(true);
+  expect(
+    controlsItsTransaction(
+      `DO $$ BEGIN UPDATE "Merit" SET "points" = 1; END $$;\nALTER TABLE "Merit" ADD COLUMN "x" int;`,
+    ),
+  ).toBe(false);
 });
