@@ -38,6 +38,11 @@ export interface Execution {
   readonly workerId: string;
   readonly stopping: () => boolean;
   readonly followUpId?: () => string | undefined;
+  readonly requeued?: (
+    steps: Steps,
+    runAt: Date,
+    delayMs: number,
+  ) => Promise<void>;
 }
 
 interface Progress {
@@ -121,18 +126,20 @@ async function finish(
 }
 
 async function requeue(
-  { services, workerId }: Execution,
+  { services, workerId, requeued }: Execution,
   row: ActionRow,
   progress: Progress,
   set: { attempts: number; runAt: Date; lastError: string | null },
+  delayMs: number,
 ): Promise<Date> {
-  await transition(services.db, {
+  const queued = await transition(services.db, {
     id: row.id,
     from: "RUNNING",
     to: "QUEUED",
     fence: { workerId, attempts: row.attempts },
     set: { ...set, ...written(progress), workerId: null, leaseUntil: null },
   });
+  if (queued) await requeued?.(progress.report, set.runAt, delayMs);
   return set.runAt;
 }
 
@@ -168,7 +175,11 @@ export async function execute(
     row,
     bulk: definition.bulk,
   });
-  const running = { ...execution, followUpId: reporter.followUpId };
+  const running = {
+    ...execution,
+    followUpId: reporter.followUpId,
+    requeued: reporter.requeued,
+  };
   let run: Run;
   try {
     run = startRun({ ...running, discord, row, progress: reporter.report });
@@ -217,11 +228,11 @@ export async function execute(
     if (error instanceof Reschedule) {
       const runAt = new Date(clock.now().getTime() + error.delayMs);
       const set = { attempts, runAt, lastError: error.message };
-      return requeue(running, row, outcome(), set);
+      return requeue(running, row, outcome(), set, error.delayMs);
     }
     if (error instanceof Stopping) {
       const set = { attempts, runAt: clock.now(), lastError: null };
-      return requeue(running, row, outcome(), set);
+      return requeue(running, row, outcome(), set, 0);
     }
     if (error instanceof StepFailed) {
       const headline = `Stopped: ${error.label} did not complete.`;
@@ -243,7 +254,7 @@ export async function execute(
     if (next.status === "QUEUED") {
       const runAt = new Date(clock.now().getTime() + next.delayMs);
       const set = { attempts: next.attempts, runAt, lastError };
-      return requeue(running, row, outcome(), set);
+      return requeue(running, row, outcome(), set, next.delayMs);
     }
     const headline = failureMessage(classified, ref);
     const end = { status: "FAILED", headline } as const;
