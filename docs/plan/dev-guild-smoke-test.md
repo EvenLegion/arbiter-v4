@@ -131,7 +131,8 @@ These are the reason v4 exists. Do not skip them.
 - [ ] **Expired reply.** Run a bulk action long enough to pass 15 minutes (or lower the constant in a dev build). The reply gets a notice before expiry and the final report arrives by DM and in `/staff actions show`.
 - [ ] **Refusal.** As the Legionnaire, run a `/staff` command and press a staff-only button. Each is refused at once with "Only staff members can perform this action.", visible only to the caller, and nothing appears in `/staff actions list`.
 - [ ] **Suggestions down.** Stop Postgres for a moment and open the `event` option of `/staff medals give`, then the `division` option of `/staff division add`: each list shows one entry, "Could not load the list. Try again in a moment." Picking it and submitting answers "Pick a value from the list. Nothing was changed."
-- [ ] **Old controls.** Press a button on a message posted by a previous build whose custom ID no longer exists. The answer is "This control is no longer active."
+- [ ] **Old controls.** Press a button on a message posted by a previous build whose custom ID no longer exists. The answer is "This button is out of date. Run the command again to get a current one."
+- [ ] **Old commands.** Run a slash command that an earlier build registered and this build does not know (register the earlier build's commands, then start this one). After about 1.5 s the answer is "I do not know this command any more. It may have been removed in an update. Restart Discord to refresh the command list."
 - [ ] **Same button, two people.** Two reviewers press **Submit With Merits** within a second. One finalization, one set of awards.
 
 ## Port coverage

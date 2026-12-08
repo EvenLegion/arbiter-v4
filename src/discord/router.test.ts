@@ -27,7 +27,7 @@ import {
 } from "./router.ts";
 import { autocomplete, button, command, type Route } from "./routes.ts";
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { LIST_UNAVAILABLE, PICK_FROM_LIST } from "./replies.ts";
+import { LIST_BROKEN, LIST_UNAVAILABLE, PICK_FROM_LIST } from "./replies.ts";
 
 function setup(
   routes: Route[],
@@ -194,7 +194,7 @@ describe("ingress", () => {
         method: "reply",
         args: [
           {
-            content: `Discord rejected the request. Nothing was changed. (ref ${built.ix.id})`,
+            content: `Discord refused that request, so nothing was changed. (ref ${built.ix.id})`,
             ephemeral: true,
           },
         ],
@@ -292,7 +292,11 @@ describe("ingress", () => {
       {
         method: "reply",
         args: [
-          { content: "This control is no longer active.", ephemeral: true },
+          {
+            content:
+              "This button is out of date. Run the command again to get a current one.",
+            ephemeral: true,
+          },
         ],
       },
     ]);
@@ -325,7 +329,7 @@ describe("ingress", () => {
     const asked = autocompleteInteraction("staff merits give", "event");
     await ingress(asked);
     expect(asked.responses).toEqual([
-      { method: "respond", args: [[{ name: LIST_UNAVAILABLE, value: 0 }]] },
+      { method: "respond", args: [[{ name: LIST_BROKEN, value: 0 }]] },
     ]);
 
     const picked = commandInteraction("staff merits give", {

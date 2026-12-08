@@ -4,6 +4,7 @@ import {
   classify,
   MAX_ATTEMPTS,
   mayHaveCommitted,
+  NOTHING_MORE,
   retry,
   RetryLater,
   UserError,
@@ -94,4 +95,13 @@ test("only a connection lost after sending may have committed", () => {
   expect(mayHaveCommitted(new Error("boom"))).toBe(false);
   expect(mayHaveCommitted(dropped)).toBe(true);
   expect(mayHaveCommitted(connectionLost)).toBe(true);
+});
+
+test("a refusal with a way forward says it after the reason", () => {
+  expect(classify(new UserError("The event has ended.", NOTHING_MORE))).toEqual(
+    {
+      kind: "user",
+      message: "The event has ended. Nothing more to do.",
+    },
+  );
 });

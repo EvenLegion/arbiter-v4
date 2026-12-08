@@ -21,7 +21,7 @@ stateDiagram-v2
     [*] --> Routed: route found
     [*] --> Unknown: no route
     [*] --> Refused: another server
-    Unknown --> [*]: after 1.5 s "This control is no longer active."
+    Unknown --> [*]: after 1.5 s "This button is out of date…" or "I do not know this command any more…"
     Routed --> Refused: not allowed / not the dev guild
     Refused --> [*]: ephemeral refusal
     Routed --> Direct: read or ui route
@@ -38,13 +38,13 @@ stateDiagram-v2
 
 | State | Moved by | The user sees |
 |---|---|---|
-| Unknown | timer (1.5 s, so a newer version can answer first) | "This control is no longer active." |
+| Unknown | timer (1.5 s, so a newer version can answer first) | a button: "This button is out of date. Run the command again to get a current one." A command: "I do not know this command any more. It may have been removed in an update. Restart Discord to refresh the command list." |
 | Refused | nothing; terminal | "Only staff members can perform this action.", "This command can only be used in the Even Legion server." and the like |
 | Acknowledged | the router | "Arbiter is thinking…" (command, modal); nothing (button) |
 | Lost | the other instance, or Discord's 3 s limit | Discord's own "interaction failed", or the other instance's answer. Logged at info, or at warn when the token expired |
 | Errored | nothing; terminal | a `UserError`'s text; Discord's refusal, or for anything else a failure text ("Something went wrong" until STE-2096 names the cause), each with the interaction ID as reference; "Not recorded, nothing was changed. Try again."; or, when the insert may have committed, "I could not confirm this was recorded. Check `/staff actions` before trying again." If the error reply itself fails, it is logged and the interaction ends. |
 
-Terminal: every state ends the interaction. After Errored, the way forward is to run the command again, except after "I could not confirm this was recorded": check `/staff actions list` first, because the action may already be running, and a second command is a second action.
+Terminal: every state ends the interaction. After Errored, the reply gives the way forward by cause: a refusal says its own; Discord or the database being busy or not responding says "Try again in a minute."; an expired interaction and "Not recorded" say to run the command again; a request Discord refused as invalid and a bug give only the reference, since the same command would fail the same way. After "I could not confirm this was recorded", check `/staff actions list` first, because the action may already be running, and a second command is a second action.
 
 ### Action
 
@@ -249,7 +249,7 @@ Effect on each flow while Both:
 | Flow | Effect |
 |---|---|
 | Interactions | one instance acknowledges and records; the other drops it quietly |
-| Unknown buttons and commands | each instance waits 1.5 s before "no longer active", so the newer one can answer |
+| Unknown buttons and commands | each instance waits 1.5 s before answering "out of date" or "do not know this command", so the newer one can answer |
 | Queued actions | either instance claims a kind it knows; a kind only the new one knows waits for it |
 | Running actions on the old instance | handed back to QUEUED with no attempt counted; the new one resumes them; progress continues in the same reply; a bulk button's follow-up is posted anew |
 | Member join | recorded once (`join:<user>:<joinedAt>`) when Discord gives `joinedAt`; without it both instances may record it |
