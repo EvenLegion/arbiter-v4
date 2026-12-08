@@ -23,6 +23,9 @@ const ROUNDS = 3;
 
 const permanent = (error: unknown) => classify(error).kind === "permanent";
 
+const worstOf = (failures: readonly unknown[]): unknown =>
+  failures.find((error) => !permanent(error)) ?? failures[0];
+
 const NONCE: Readonly<Record<PostedKind, string>> = {
   TRACKING_SUMMARY: "st",
   TRACKING_SUMMARY_PARENT_VC: "sv",
@@ -141,9 +144,7 @@ export async function settleMessages<V>(
         failures.push(error);
       }
     }
-    if (failures.length > 0) {
-      throw failures.find((error) => !permanent(error)) ?? failures[0];
-    }
+    if (failures.length > 0) throw worstOf(failures);
     const after = await read();
     const shown = (list: readonly Placement[]) =>
       JSON.stringify(list.map((p) => [p.target, p.message]));
@@ -192,15 +193,14 @@ export async function postTimeline(
   const channels = [
     ...new Set([...(thread === null ? [] : [thread]), ...tracked]),
   ];
-  const refused: unknown[] = [];
+  const failures: unknown[] = [];
   for (const [index, channelId] of channels.entries()) {
     const nonce = `${ctx.action.id}:${tag}${index}`;
     try {
       await ctx.discord.sendMessage(channelId, message, { nonce });
     } catch (error) {
-      if (!permanent(error)) throw error;
-      refused.push(error);
+      failures.push(error);
     }
   }
-  if (refused.length > 0) throw refused[0];
+  if (failures.length > 0) throw worstOf(failures);
 }

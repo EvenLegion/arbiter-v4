@@ -18,7 +18,9 @@ export const eventResync = defineAction({
         `Event ${eventId} has no thread yet, so it has no messages to re-sync. Nothing was changed.`,
       );
     }
-    await ctx.step("summary", () => syncEventMessages(ctx, eventId), {
+    const live = view.state === "DRAFT" || view.state === "ACTIVE";
+    const options = live ? {} : { only: ["TRACKING_SUMMARY"] as const };
+    await ctx.step("summary", () => syncEventMessages(ctx, eventId, options), {
       label: "Summary updated",
       required: false,
     });

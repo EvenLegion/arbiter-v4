@@ -265,7 +265,7 @@ test("startup posts the review message of an ended event that has none", async (
     reviewReadyAt: endedAt,
   } as const;
   const eventId = await eventWith(stuck, [[600]]);
-  expect(await unreadyReviews(database.db)).toContain(eventId);
+  expect(await unreadyReviews(database.db, bot.clock.now())).toContain(eventId);
 
   await bot.readyReviews();
   await bot.app.actions.drain();
@@ -275,5 +275,7 @@ test("startup posts the review message of an ended event that has none", async (
     .from(eventMessage)
     .where(eq(eventMessage.eventSessionId, eventId));
   expect(posted).toEqual([{ kind: "REVIEW" }]);
-  expect(await unreadyReviews(database.db)).not.toContain(eventId);
+  expect(await unreadyReviews(database.db, bot.clock.now())).not.toContain(
+    eventId,
+  );
 });

@@ -3,6 +3,7 @@ import {
   asc,
   eq,
   exists,
+  gte,
   isNotNull,
   isNull,
   notExists,
@@ -100,7 +101,12 @@ export async function markReviewReady(tx: Tx, eventId: number, now: Date) {
   return true;
 }
 
-export async function unreadyReviews(db: Queryable): Promise<number[]> {
+export const REPAIR_WINDOW_MS = 7 * 24 * 60 * 60_000;
+
+export async function unreadyReviews(
+  db: Queryable,
+  now: Date,
+): Promise<number[]> {
   const posted = db
     .select({ id: eventMessage.id })
     .from(eventMessage)
@@ -119,7 +125,11 @@ export async function unreadyReviews(db: Queryable): Promise<number[]> {
         eq(event.state, "ENDED_PENDING_REVIEW"),
         or(
           isNull(event.reviewReadyAt),
-          and(notLike(event.threadId, `${PENDING_THREAD}%`), notExists(posted)),
+          and(
+            gte(event.endedAt, new Date(now.getTime() - REPAIR_WINDOW_MS)),
+            notLike(event.threadId, `${PENDING_THREAD}%`),
+            notExists(posted),
+          ),
         ),
       ),
     )

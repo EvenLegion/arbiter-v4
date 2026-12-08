@@ -28,7 +28,7 @@ Not queued:
 
 Reply edits (progress and final reports) are `interactive`.
 
-The worker gives `discord.as("background")` to an action whose definition sets `priority: "background"`: every bulk action, by default, and the gateway-event actions `member.joined` and `member.roles-changed`, and `review.ready`, which startup records for reviews v3 ended. Every other action and every direct route uses `interactive`.
+The worker gives `discord.as("background")` to an action whose definition sets `priority: "background"`: every bulk action, by default, and the gateway-event actions `member.joined` and `member.roles-changed`, and `review.ready`, which startup records for reviews v3 ended and for recently ended events whose review message was never posted. Every other action and every direct route uses `interactive`.
 
 The limits are constants in `src/discord/outbound-queue.ts`. Tune them after the smoke test's bulk run.
 
