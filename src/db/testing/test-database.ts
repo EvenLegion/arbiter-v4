@@ -1,4 +1,5 @@
 import { inject } from "vitest";
+import { createLog } from "../../log.ts";
 import { createDb, type Db } from "../client.ts";
 import { testDatabaseName } from "../disposable.ts";
 import {
@@ -21,7 +22,7 @@ export async function createTestDatabase(
   const name = testDatabaseName("clone", new Date(), randomTag());
   await createDatabase(name, options.empty ? undefined : inject("dbTemplate"));
   const url = databaseUrl(name);
-  const db = createDb(url, { max: 4 });
+  const db = createDb(url, { max: 4, log: createLog("silent") });
   return {
     name,
     url,

@@ -12,6 +12,7 @@ export interface Member {
   readonly username: string;
   readonly globalName: string | null;
   readonly nickname: string | null;
+  readonly avatarUrl: string;
   readonly roleIds: readonly string[];
   readonly isBot: boolean;
 }

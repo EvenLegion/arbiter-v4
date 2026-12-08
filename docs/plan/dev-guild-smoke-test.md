@@ -89,7 +89,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 
 | Port method                         | Exercised by                                   |
 | ----------------------------------- | ---------------------------------------------- |
-| `getMember`, `listMembers`          | `/staff merits give`, `/staff rank sync`       |
+| `getMember`, `listMembers`          | `/staff merits give`, `/staff rank sync`; a new `User` row has the member's avatar URL |
 | `listRoles`                         | `/staff medals give` autocomplete, role checks |
 | `addRole`, `removeRole`             | badge swap, division selector                  |
 | `setNickname`                       | `/staff nickname set`                          |
