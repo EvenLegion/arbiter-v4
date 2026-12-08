@@ -29,6 +29,10 @@ test.each([
   ],
   [`ALTER TABLE "Merit" ALTER COLUMN "reason" SET NOT NULL;`, "sets NOT NULL"],
   [`ALTER TYPE "DivisionKind" ADD VALUE 'NEW';`, "adds a value to a v3 enum"],
+  [
+    `ALTER TYPE "public"."DivisionKind" ADD VALUE 'NEW';`,
+    "adds a value to a v3 enum",
+  ],
   [`DELETE FROM "Healthcheck";`, "deletes rows"],
 ])("%s is refused", (sql, message) => {
   expect(forbiddenStatements(sql, enums)).toEqual([message]);

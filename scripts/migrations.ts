@@ -25,7 +25,8 @@ const RULES: readonly Rule[] = [
   { pattern: /\b(TRUNCATE|DELETE\s+FROM)\b/, message: "deletes rows" },
 ];
 
-const ADD_ENUM_VALUE = /\bALTER\s+TYPE\s+"?(\w+)"?[^;]*\bADD\s+VALUE\b/g;
+const ADD_ENUM_VALUE =
+  /\bALTER\s+TYPE\s+(?:"?\w+"?\s*\.\s*)?"?(\w+)"?[^;]*\bADD\s+VALUE\b/g;
 
 export function hasContractHeader(sql: string): boolean {
   return CONTRACT_HEADER.test(sql.trimStart());
