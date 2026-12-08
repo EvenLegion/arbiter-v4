@@ -7,6 +7,7 @@ import {
   type Interaction as DiscordInteraction,
   type PartialGuildMember,
   type RESTPutAPIApplicationGuildCommandsJSONBody,
+  REST,
   RESTEvents,
   Routes,
 } from "discord.js";
@@ -28,9 +29,6 @@ export interface Inbound {
 
 export interface LiveDiscord {
   readonly discord: Discord;
-  registerCommands(
-    commands: RESTPutAPIApplicationGuildCommandsJSONBody,
-  ): Promise<void>;
   listen(inbound: Inbound): () => void;
   destroy(): Promise<void>;
 }
@@ -80,17 +78,6 @@ export async function connectDiscord(options: {
 
   return {
     discord: liveDiscord(guild, applicationId),
-    async registerCommands(commands) {
-      await mapped(() =>
-        client.rest.put(
-          Routes.applicationGuildCommands(applicationId, guildId),
-          {
-            body: commands,
-          },
-        ),
-      );
-      log.info({ commands: commands.length }, "Guild commands registered");
-    },
     listen(inbound) {
       const onInteraction = (raw: DiscordInteraction) => {
         const ix = toInteraction(client.rest, raw);
@@ -136,4 +123,27 @@ export async function connectDiscord(options: {
     },
     destroy: () => client.destroy(),
   };
+}
+
+export async function registerGuildCommands(options: {
+  token: string;
+  guildId: string;
+  commands: RESTPutAPIApplicationGuildCommandsJSONBody;
+  log: Log;
+}): Promise<void> {
+  const rest = new REST({ retries: 0 }).setToken(options.token);
+  const application = await mapped(() => rest.get(Routes.currentApplication()));
+  const applicationId: unknown = Reflect.get(Object(application), "id");
+  if (typeof applicationId !== "string") {
+    throw new Error("Discord returned no application ID for this token");
+  }
+  await mapped(() =>
+    rest.put(Routes.applicationGuildCommands(applicationId, options.guildId), {
+      body: options.commands,
+    }),
+  );
+  options.log.info(
+    { guildId: options.guildId, commands: options.commands.length },
+    "Guild commands registered",
+  );
 }

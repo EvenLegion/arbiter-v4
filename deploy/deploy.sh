@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Upgrade by overlap (ADR 0015): pull, migrate, start the new slot beside the old one,
-# wait until it is healthy, then stop the old one. Usage and settings: deploy/README.md.
+# wait until it is healthy, stop the old one, then register the new version's slash commands.
+# Usage and settings: deploy/README.md.
 set -euo pipefail
 
 usage() {
@@ -74,6 +75,17 @@ stop_command() {
   printf 'cd %s && ARBITER_VERSION=- docker compose -p %s-%s down' "$dir" "$project" "$1"
 }
 
+register_command() {
+  printf 'cd %s && ARBITER_VERSION=%s docker compose -p %s-%s run --rm --no-deps -T arbiter node src/register-commands.ts' \
+    "$dir" "$version" "$project" "$1"
+}
+
+register_commands() {
+  run compose "$new" run --rm --no-deps -T arbiter node src/register-commands.ts </dev/null \
+    || fail "slot $new is serving, but its commands were not registered and the previous set is still in place; register them with: $(register_command "$new")"
+  log "Registered the commands of $version"
+}
+
 [[ -f "$dir/compose.yaml" ]] || fail "$dir/compose.yaml is missing"
 [[ -f "$dir/.env" ]] || fail "$dir/.env is missing"
 
@@ -132,6 +144,7 @@ if [[ "$dry_run" == 1 ]]; then
   run compose "$new" up --detach --no-deps arbiter
   log "+ wait up to ${health_timeout}s for slot $new to be healthy"
   [[ -z "$old" ]] || run compose "$old" down --timeout "$stop_timeout"
+  run compose "$new" run --rm --no-deps -T arbiter node src/register-commands.ts
   log "Dry run: nothing was changed"
   exit 0
 fi
@@ -155,4 +168,5 @@ if [[ -n "$old" ]]; then
   compose "$old" down --timeout "$stop_timeout" \
     || fail "slot $new is serving, but slot $old did not stop; stop it with: $(stop_command "$old")"
 fi
+register_commands
 log "Done: $image:$version is serving from slot $new"

@@ -69,6 +69,10 @@ The slot with a running container is the old one; the other gets the new version
    restarts, turns unhealthy or times out, remove the new slot and exit non-zero: the old slot keeps
    serving.
 5. Stop the old slot with SIGTERM and 45 s of grace.
+6. Register the new version's slash commands (`node src/register-commands.ts` in the new image).
+   A deploy that fails before this step leaves the old command set in place; a rollback registers
+   the earlier version's set. If this step fails, the new slot keeps serving with the old set, and
+   the script exits non-zero with the command that registers them.
 
 `deploy.sh --dry-run <version>` prints these steps for the current state and changes nothing.
 `deploy.sh` holds a lock (`/opt/arbiter-v4/.deploy.lock`, with `flock`) so two deploys never run at
@@ -103,5 +107,7 @@ deploy/rehearse.sh
 
 Needs only Docker. It builds the image from this checkout and two variants (an upgrade and one that
 never becomes healthy), starts Postgres in a container, and runs `deploy.sh` through a first start,
-a dry run, an upgrade, a failed upgrade and a rollback, checking after each which container serves.
+a dry run, an upgrade, a failed upgrade and a rollback, checking after each which container serves
+and whose command set was registered last (in fake mode the registration logs the commands and
+sends nothing).
 Everything it creates is named `arbiter-rehearsal-<run id>`, so two runs on one host do not meet, and each run removes only what it created.

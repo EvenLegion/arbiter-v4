@@ -60,6 +60,11 @@ db_setup() {
   pnpm db:setup
 }
 
+register_commands() {
+  say "Registering the guild's slash commands"
+  node --env-file=.env src/register-commands.ts
+}
+
 start() {
   say "Starting the bot"
   exec node --env-file=.env --watch src/main.ts
@@ -69,7 +74,7 @@ case "${1:-}" in
   "")
     check_tools; install; postgres_up; env_file; db_setup
     export DISCORD_FAKE=0
-    start ;;
+    register_commands; start ;;
   fake)
     check_tools; install; postgres_up; env_file; db_setup
     export DISCORD_FAKE=1
