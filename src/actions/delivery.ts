@@ -14,6 +14,18 @@ export const EXPIRY_NOTICE_MS = 60_000;
 
 export const REQUEUE_REPLY_MS = 5_000;
 
+export const QUEUED_NOTICE_MS = 5_000;
+
+export const queuedText = (ref: string, holder: number | null) =>
+  holder === null
+    ? `Queued. It starts as soon as a slot is free. (${ref})`
+    : `Queued behind another bulk run (A-${holder}). It starts when that one ends. (${ref})`;
+
+export interface Notes {
+  get(id: number): string | undefined;
+  set(id: number, messageId: string): void;
+}
+
 type Delivered = Pick<
   ActionRow,
   "id" | "source" | "actorDiscordUserId" | "replyToken" | "replyExpiresAt"
@@ -76,8 +88,8 @@ export const progressText = (progress: Progress, ref: string) => {
   return `Working on it: ${handled} of ${total} handled${problems}. (${ref})`;
 };
 
-export const expiryText = (ref: string) =>
-  `Still working. This reply expires soon, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`;
+export const expiryText = (ref: string, state = "Still working.") =>
+  `${state} This reply expires soon, so the report will arrive by DM and in \`/staff actions show action:${ref.slice(2)}\`.`;
 
 export function requeueText(options: {
   readonly steps: Steps;
@@ -95,7 +107,7 @@ export function requeueText(options: {
   const rest = options.expires
     ? `The rest will run ${when}. This ${options.button ? "message" : "reply"} expires before then, so the report will arrive by DM and in ${show}.`
     : options.button
-      ? `The rest will run ${when}, and the report will arrive in a new message. (${ref})`
+      ? `The rest will run ${when}, and this message will show the result. (${ref})`
       : `The rest will run ${when}, and this reply will show the report. (${ref})`;
   const head = done.length > 0 ? ["Not finished yet. Done so far:"] : [];
   const progress =
@@ -121,6 +133,7 @@ export function progressReporter(options: {
   readonly log: Log;
   readonly row: Delivered;
   readonly bulk: boolean;
+  readonly notes?: Notes;
 }): ProgressReporter {
   const { discord, clock, log, row } = options;
   const ref = `A-${row.id}`;
@@ -128,8 +141,9 @@ export function progressReporter(options: {
   const button = row.source === "button";
   let last: string | undefined;
   let lastAt = Number.NEGATIVE_INFINITY;
-  let followUpId: string | undefined;
-  let open =
+  let followUpId = options.notes?.get(row.id);
+  let usable = true;
+  const open =
     row.source === "command" ||
     row.source === "modal" ||
     (button && options.bulk);
@@ -144,21 +158,22 @@ export function progressReporter(options: {
       { ephemeral: true },
     );
     followUpId = sent.messageId;
+    options.notes?.set(row.id, sent.messageId);
   };
   const edit = async (content: string) => {
     try {
       await send(content);
     } catch (error) {
-      open = false;
+      usable = false;
       log.warn({ err: error, ref }, "Progress not shown; reply unavailable");
     }
   };
   const report = async (progress: Progress) => {
     const now = clock.now();
-    if (!open || !live(row, now)) return;
+    if (!open || !usable || !live(row, now)) return;
     const expiresAt = row.replyExpiresAt?.getTime() ?? 0;
     if (now.getTime() >= expiresAt - EXPIRY_NOTICE_MS) {
-      open = false;
+      usable = false;
       return edit(expiryText(ref));
     }
     const text = progressText(progress, ref);
@@ -168,11 +183,11 @@ export function progressReporter(options: {
     return edit(text);
   };
   const requeued = async (steps: Steps, runAt: Date, delayMs: number) => {
-    if (!open || !live(row, clock.now())) return;
+    if (!(open || button) || !usable || !live(row, clock.now())) return;
     if (delayMs <= REQUEUE_REPLY_MS) return;
     const expiresAt = row.replyExpiresAt?.getTime() ?? 0;
     const expires = runAt.getTime() >= expiresAt - EXPIRY_NOTICE_MS;
-    if (expires) open = false;
+    if (expires) usable = false;
     const text = { steps, runAt, ref, expires, button, progress: last };
     return edit(requeueText(text));
   };

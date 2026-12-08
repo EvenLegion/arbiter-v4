@@ -1,5 +1,10 @@
 import type { Db } from "../db/client.ts";
-import { deliverReport, progressReporter, reportTargets } from "./delivery.ts";
+import {
+  deliverReport,
+  progressReporter,
+  reportTargets,
+  type Notes,
+} from "./delivery.ts";
 import { classify, errorText, retry } from "./errors.ts";
 import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
@@ -60,6 +65,7 @@ export interface Execution {
   readonly stopping: () => boolean;
   readonly queuedAgain?: () => void;
   readonly followUpId?: () => string | undefined;
+  readonly notes?: Notes;
   readonly committed?: () => void;
   readonly requeued?: (
     steps: Steps,
@@ -108,11 +114,12 @@ async function finish(
   const report = buildReport({ status, headline, steps, cause, ref });
   const message = renderReport(report);
   const now = services.clock.now();
+  const followUpId = execution.followUpId?.() ?? execution.notes?.get(row.id);
   const targets = reportTargets(
     row,
     status,
     now,
-    definition.bulk || definition.reportsSuccess,
+    definition.bulk || definition.reportsSuccess || followUpId !== undefined,
   );
   const planned = targets[0] ?? null;
   const close = (db: Db | Tx) =>
@@ -143,7 +150,6 @@ async function finish(
     services.log.warn({ ref }, "Lease lost before the action ended");
     return undefined;
   }
-  const followUpId = execution.followUpId?.();
   const via = await deliverReport(services, row, targets, message, followUpId);
   if (via !== planned) await recordDelivery(services.db, row.id, via);
   if (status !== "SUCCEEDED" && via === null) {
@@ -216,6 +222,7 @@ export async function execute(
     ...services,
     row,
     bulk: definition.bulk,
+    ...(execution.notes === undefined ? {} : { notes: execution.notes }),
   });
   const running = {
     ...execution,
