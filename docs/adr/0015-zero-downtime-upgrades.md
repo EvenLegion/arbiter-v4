@@ -77,6 +77,6 @@ These can happen only while two instances run, or because the overlap did not en
 
 ## Consequences
 
-- No leader, no lease heartbeat, no proxy: zero extra statements in steady state.
+- No leader, no proxy. While actions run, each worker renews their leases with one statement every 20 s (D370); idle, there are no extra statements beyond the polls.
 - The rows of the table that Postgres decides (claims, ticks, dedupe keys, the handover on SIGTERM) are database tests with two instances on one database (AV4-82). The row Discord decides, one acknowledgement per interaction, is checked by the smoke test's upgrade drill.
 - During the overlap an interaction may be handled by either version. A release that changes what a route means must keep both meanings valid for those seconds.

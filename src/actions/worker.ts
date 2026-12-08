@@ -75,6 +75,7 @@ export function createActions(
     .map((d) => d.kind);
 
   const running = new Map<number, Promise<void>>();
+  const attemptsOf = new Map<number, number>();
   const slots = new Slots();
   let started = false;
   let stopping = false;
@@ -115,23 +116,28 @@ export function createActions(
         at(now().getTime() + LEASE_MS + 1_000);
       })
       .finally(() => {
-        if (running.get(row.id) === done) running.delete(row.id);
+        if (running.get(row.id) === done) {
+          running.delete(row.id);
+          attemptsOf.delete(row.id);
+        }
         take(definition.bulk, -1);
         wake();
         hooks.settled?.(row.kind);
       });
     running.set(row.id, done);
+    attemptsOf.set(row.id, row.attempts);
     if (!renewing) renew();
   }
 
   function renew(): void {
     renewing = true;
-    later(RENEW_MS, () => {
-      if (running.size === 0) {
+    const handle = setTimeout(() => {
+      if (attemptsOf.size === 0) {
         renewing = false;
         return;
       }
-      renewLeases(db, workerId, [...running.keys()], now())
+      const held = [...attemptsOf].map(([id, attempts]) => ({ id, attempts }));
+      renewLeases(db, workerId, held, now())
         .catch((error: unknown) => {
           log.warn(
             { err: error },
@@ -139,7 +145,8 @@ export function createActions(
           );
         })
         .finally(renew);
-    });
+    }, RENEW_MS);
+    handle.unref();
   }
 
   async function claimOnce(): Promise<number> {
@@ -205,7 +212,10 @@ export function createActions(
   function at(time: number): void {
     later(time - now().getTime(), () => {
       if (now().getTime() < time) at(time);
-      else wake();
+      else {
+        wake();
+        if (now().getTime() - startedAt >= STARTUP_WINDOW_MS) armNext();
+      }
     });
   }
 
@@ -219,7 +229,7 @@ export function createActions(
   }
 
   function armNext(): void {
-    nextRunAt(db, [...kinds, ...bulkKinds])
+    nextRunAt(db, [...kinds, ...bulkKinds], now())
       .then((next) => {
         if (next !== undefined && next > now()) at(next.getTime());
       })

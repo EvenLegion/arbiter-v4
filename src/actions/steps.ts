@@ -360,6 +360,9 @@ export function startRun(options: {
       RATE_LIMITED_FOR_MS,
     progress: options.progress ?? (() => Promise.resolve()),
     lost,
+    uncertain: () => {
+      certain = false;
+    },
   });
 
   const ctx: ActionContext = {

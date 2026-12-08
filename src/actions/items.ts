@@ -29,6 +29,7 @@ import {
 } from "./item-summary.ts";
 import { failureMessage, MAY_NOT_HAVE_BEEN_DELIVERED } from "./report.ts";
 import type { Owner, Tx } from "./store.ts";
+import { mayHaveCommitted } from "./errors.ts";
 
 export const FLUSH_RESULTS = 50;
 export const FLUSH_MS = 15_000;
@@ -59,6 +60,7 @@ export interface FanOutRun {
   interrupted(): "stopping" | "cancelled" | undefined;
   save(tx: Tx, progress: Progress): Promise<void>;
   settle(end: FanOutEnd): () => void;
+  uncertain(): void;
   lastChance(): boolean;
   progress(progress: Progress): Promise<void>;
   lost(): Error;
@@ -285,6 +287,7 @@ export async function fanOut<T extends Item>(
   const undo = run.settle(end);
   await flush().catch((error: unknown) => {
     undo();
+    if (mayHaveCommitted(error)) run.uncertain();
     throw error;
   });
   if (refusal !== undefined) throw refusal;

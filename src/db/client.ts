@@ -13,9 +13,8 @@ export type Db = NodePgDatabase<Schema> & {
 
 export const DEADLINES = {
   connectionTimeoutMillis: 10_000,
-  query_timeout: 30_000,
-  statement_timeout: 30_000,
   keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
 } as const;
 
 const TRANSACTION_CONTROL = /^\s*(begin|commit|rollback|savepoint|release)\b/i;

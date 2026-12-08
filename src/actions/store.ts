@@ -1,6 +1,7 @@
 import {
   and,
   eq,
+  gt,
   inArray,
   lt,
   lte,
@@ -87,30 +88,33 @@ export interface Claim {
 }
 
 const claimable = (now: Date, running: readonly number[]): SQL | undefined =>
-  or(
-    and(eq(action.status, "QUEUED"), lte(action.runAt, now)),
-    and(
-      eq(action.status, "RUNNING"),
-      lt(action.leaseUntil, now),
-      running.length === 0 ? undefined : notInArray(action.id, [...running]),
+  and(
+    or(
+      and(eq(action.status, "QUEUED"), lte(action.runAt, now)),
+      and(eq(action.status, "RUNNING"), lt(action.leaseUntil, now)),
     ),
+    running.length === 0 ? undefined : notInArray(action.id, [...running]),
   );
 
 export async function renewLeases(
   db: Db,
   workerId: string,
-  ids: readonly number[],
+  held: readonly { readonly id: number; readonly attempts: number }[],
   now: Date,
 ): Promise<void> {
-  if (ids.length === 0) return;
+  if (held.length === 0) return;
   await db
     .update(action)
     .set({ leaseUntil: leaseFrom(now) })
     .where(
       and(
-        inArray(action.id, [...ids]),
         eq(action.status, "RUNNING"),
         eq(action.workerId, workerId),
+        or(
+          ...held.map((h) =>
+            and(eq(action.id, h.id), eq(action.attempts, h.attempts)),
+          ),
+        ),
       ),
     );
 }
@@ -118,6 +122,7 @@ export async function renewLeases(
 export async function nextRunAt(
   db: Db,
   kinds: readonly string[],
+  now: Date,
 ): Promise<Date | undefined> {
   if (kinds.length === 0) return undefined;
   const [row] = await db
@@ -125,7 +130,13 @@ export async function nextRunAt(
       runAt: sql<Date | null>`min(${action.runAt})`.mapWith(action.runAt),
     })
     .from(action)
-    .where(and(eq(action.status, "QUEUED"), inArray(action.kind, [...kinds])));
+    .where(
+      and(
+        eq(action.status, "QUEUED"),
+        inArray(action.kind, [...kinds]),
+        gt(action.runAt, now),
+      ),
+    );
   return row?.runAt ?? undefined;
 }
 

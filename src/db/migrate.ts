@@ -133,8 +133,7 @@ export async function migrate(
   ]);
   const client = new Client({
     connectionString,
-    connectionTimeoutMillis: DEADLINES.connectionTimeoutMillis,
-    keepAlive: true,
+    ...DEADLINES,
   });
   await client.connect();
   try {

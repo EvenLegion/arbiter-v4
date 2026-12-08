@@ -39,6 +39,11 @@ const withNote = (headline: string, note: string | undefined) =>
 
 export const CANCELLED = "Stopped with `/staff actions cancel`.";
 
+const isEmpty = (steps: unknown) =>
+  typeof steps === "object" &&
+  steps !== null &&
+  Object.keys(steps).length === 0;
+
 export const NOT_STARTED_LIMIT_MS = 24 * 60 * 60_000;
 
 export const NOT_STARTED =
@@ -185,7 +190,8 @@ export async function execute(
   }
   const discord = services.discord.as(definition.priority);
   const stale =
-    clock.now().getTime() - row.createdAt.getTime() > NOT_STARTED_LIMIT_MS;
+    clock.now().getTime() - row.createdAt.getTime() > NOT_STARTED_LIMIT_MS &&
+    isEmpty(row.steps);
   if (
     (row.cancelRequestedAt !== null || stale) &&
     Object.keys(readSteps(row.steps)).length === 0 &&

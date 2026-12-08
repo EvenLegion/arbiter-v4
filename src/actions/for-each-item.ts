@@ -38,6 +38,7 @@ export interface ItemRun {
   lastChance(): boolean;
   progress(progress: Progress): Promise<void>;
   lost(): Error;
+  uncertain(): void;
 }
 
 const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
