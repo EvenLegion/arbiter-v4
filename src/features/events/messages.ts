@@ -206,8 +206,7 @@ export async function postTimeline(
   }
   if (failures.length === 0) return;
   const worst = worstOf(failures);
-  const partial = failures.length < channels.length;
-  if (!partial || classify(worst).kind !== "rate_limited") throw worst;
+  if (failures.length === channels.length) throw worst;
   throw new DiscordError(
     "unavailable",
     `Timeline sent to ${channels.length - failures.length} of ${channels.length} channels`,

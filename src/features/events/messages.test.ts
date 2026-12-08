@@ -48,7 +48,7 @@ test("a channel that refuses a timeline line does not stop the others", async ()
     view,
   );
 
-  await expect(posted).rejects.toThrow("unknown_channel");
+  await expect(posted).rejects.toThrow("Timeline sent to 2 of 3 channels");
   expect(discord.calls.map((call) => call.args[0])).toEqual(["main", "sub"]);
 });
 
