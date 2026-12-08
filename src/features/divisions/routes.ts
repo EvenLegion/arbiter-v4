@@ -1,5 +1,22 @@
-import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { button, command, group, type Route } from "../../discord/routes.ts";
+import {
+  ApplicationCommandOptionType,
+  ChannelType,
+  type APIApplicationCommandBasicOption,
+} from "discord-api-types/v10";
+import {
+  autocomplete,
+  button,
+  command,
+  group,
+  type Route,
+} from "../../discord/routes.ts";
+import {
+  addDivision,
+  postSelector,
+  removeDivision,
+  selectDivision,
+} from "./actions.ts";
+import { divisionChoices } from "./policy.ts";
 import { ladderPage } from "../rank/policy.ts";
 import { breakdownByDivision } from "./store.ts";
 import { breakdownView } from "./view.ts";
@@ -47,8 +64,90 @@ const page = button({
   },
 });
 
+const postSelectorCommand = command({
+  name: "staff division post-selector",
+  description: "Post the Navy, Marines and Support division selection message",
+  options: [
+    {
+      type: ApplicationCommandOptionType.Channel,
+      name: "channel",
+      description: "Channel to post the selection message in",
+      required: true,
+      channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+    },
+  ],
+  requires: "staff",
+  kind: "action",
+  action: postSelector,
+  reply: "ephemeral",
+});
+
+const select = button({
+  id: "divisions:select",
+  requires: "member",
+  kind: "action",
+  action: selectDivision,
+});
+
+const membershipOptions = (
+  verb: "add" | "remove",
+): APIApplicationCommandBasicOption[] => [
+  {
+    type: ApplicationCommandOptionType.User,
+    name: "member",
+    description: "Member whose division to change",
+    required: true,
+  },
+  {
+    type: ApplicationCommandOptionType.String,
+    name: "division",
+    description: `Division to ${verb}`,
+    required: true,
+    autocomplete: true,
+  },
+  {
+    type: ApplicationCommandOptionType.Boolean,
+    name: "sync_nickname",
+    description:
+      "Whether to sync the member's nickname after the change. Defaults to true.",
+    required: false,
+  },
+];
+
+const membershipRoutes = (
+  verb: "add" | "remove",
+  action: typeof addDivision,
+): Route[] => {
+  const name = `staff division ${verb}`;
+  return [
+    command({
+      name,
+      description:
+        verb === "add"
+          ? "Add a division to a member: its role, or its membership when it has no role"
+          : "Remove a division from a member: its role, or its membership when it has no role",
+      options: membershipOptions(verb),
+      requires: "staff",
+      kind: "action",
+      action,
+      reply: "ephemeral",
+    }),
+    autocomplete({
+      command: name,
+      option: "division",
+      requires: "staff",
+      run: async (ix, app) =>
+        divisionChoices(app.divisions.list(), ix.focused.value),
+    }),
+  ];
+};
+
 export const divisionRoutes: readonly Route[] = [
   staffDivision,
   breakdown,
   page,
+  postSelectorCommand,
+  select,
+  ...membershipRoutes("add", addDivision),
+  ...membershipRoutes("remove", removeDivision),
 ];

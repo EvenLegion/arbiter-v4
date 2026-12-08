@@ -71,7 +71,12 @@ async function finish(
   const report = buildReport({ status, headline, steps });
   const message = renderReport(report);
   const now = services.clock.now();
-  const targets = reportTargets(row, status, now, definition.bulk);
+  const targets = reportTargets(
+    row,
+    status,
+    now,
+    definition.bulk || definition.reportsSuccess,
+  );
   const planned = targets[0] ?? null;
   const close = (db: Db | Tx) =>
     transition(db, {

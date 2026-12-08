@@ -2,8 +2,12 @@ import { describe, expect, test } from "vitest";
 import {
   BREAKDOWN_COLUMNS,
   divisionBreakdown,
+  divisionChoices,
+  findDivision,
   heldDivisionRoles,
+  LEAVE,
   planMemberships,
+  planSelection,
 } from "./policy.ts";
 
 const counts = (total: number, codes: string[]) => {
@@ -76,5 +80,112 @@ describe("planMemberships", () => {
     expect(
       heldDivisionRoles(divisions, ["other", "navy-role", "marines-role"]),
     ).toEqual(heldDivisionRoles(divisions, ["marines-role", "navy-role"]));
+  });
+});
+
+describe("planSelection", () => {
+  const divisions = (
+    [
+      ["LGN", "LEGIONNAIRE"],
+      ["NVY", "NAVY"],
+      ["MRN", "MARINES"],
+      ["SUP", "SUPPORT"],
+      ["NVY-L", "LANCEARIUS"],
+    ] as const
+  ).map(([code, kind]) => ({ code, name: code, kind, discordRoleId: code }));
+  const plan = (held: string, target: string) => {
+    const result = planSelection(divisions, held.split(" "), target);
+    if (!("edits" in result)) return result.kind;
+    const edits = result.edits.map(
+      (e) => `${e.edit === "add" ? "+" : "-"}${e.roleId}`,
+    );
+    return `${result.kind} ${edits.join(" ")}`;
+  };
+
+  test.each([
+    [
+      "a switch adds the chosen role before removing the old one",
+      "LGN NVY NVY-L",
+      "MRN",
+      "joined +MRN -NVY",
+    ],
+    [
+      "a run that stopped after its add finishes the removals",
+      "LGN MRN NVY SUP",
+      "MRN",
+      "joined -NVY -SUP",
+    ],
+    [
+      "holding only the chosen role changes nothing",
+      "LGN MRN",
+      "MRN",
+      "already",
+    ],
+    [
+      "leave removes every selectable role and nothing else",
+      "LGN NVY SUP NVY-L",
+      LEAVE,
+      "left -NVY -SUP",
+    ],
+    ["leave with no division changes nothing", "LGN", LEAVE, "none"],
+    ["a non-Legionnaire is refused a join", "NVY", "MRN", "refused"],
+    ["a non-Legionnaire is refused a leave", "NVY", LEAVE, "refused"],
+    ["a division that is not selectable is unknown", "LGN", "NVY-L", "unknown"],
+  ])("%s", (_name, held, target, expected) => {
+    expect(plan(held, target)).toBe(expected);
+  });
+});
+
+const named = (code: string, name: string) => ({
+  code,
+  name,
+  kind: "SPECIAL" as const,
+  discordRoleId: null,
+});
+
+describe("division lookup", () => {
+  const divisions = [
+    named("NVY", "Navy"),
+    named("NVY-L", "Navy Lancearius"),
+    named("SEC", "Security"),
+    named("CMDN", "Navy Commander"),
+    named("TECH", "Tech Dept"),
+    named("TECHDEPT", "Tech Department"),
+  ];
+
+  test.each([
+    ["a code, in any case and with spaces", "  nvy-l ", "NVY-L"],
+    ["a name", "navy commander", "CMDN"],
+    ["the autocomplete label", "Tech Dept (TECH)", "TECH"],
+    ["a code before another division's name", "tech", "TECH"],
+    ["nothing for blank input", "  ", undefined],
+    ["nothing for a partial name", "Nav", undefined],
+  ])("findDivision matches %s", (_name, value, code) => {
+    expect(findDivision(divisions, value)?.code).toBe(code);
+  });
+
+  test("autocomplete puts name prefixes first, then code prefixes, then by name", () => {
+    const values = (query: string) =>
+      divisionChoices(divisions, query).map((c) => c.value);
+    expect(values("nav")).toEqual(["NVY", "CMDN", "NVY-L"]);
+    expect(values("")).toEqual([
+      "NVY",
+      "CMDN",
+      "NVY-L",
+      "SEC",
+      "TECHDEPT",
+      "TECH",
+    ]);
+    expect(values("nvy")).toEqual(["NVY", "NVY-L"]);
+    expect(divisionChoices(divisions, "sec")).toEqual([
+      { name: "Security (SEC)", value: "SEC" },
+    ]);
+  });
+
+  test("autocomplete returns at most 25 choices", () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      named(`D${String(i).padStart(2, "0")}`, `Division ${i}`),
+    );
+    expect(divisionChoices(many, "div")).toHaveLength(25);
   });
 });

@@ -25,11 +25,13 @@ export function reportTargets(
   row: Delivered,
   status: ActionStatus,
   now: Date,
-  bulk = false,
+  reportsSuccess = false,
 ): Via[] {
   if (row.actorDiscordUserId === null) return [];
   if (row.source === "event" || row.source === "system") return [];
-  if (row.source === "button" && status === "SUCCEEDED" && !bulk) return [];
+  if (row.source === "button" && status === "SUCCEEDED" && !reportsSuccess) {
+    return [];
+  }
   const first = row.source === "button" ? "followUp" : "reply";
   return live(row, now) ? [first, "dm"] : ["dm"];
 }

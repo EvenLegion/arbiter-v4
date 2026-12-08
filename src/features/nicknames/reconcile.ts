@@ -43,10 +43,14 @@ export async function settleNickname(
   options: { includeStaff: boolean; reason: string },
   first?: Member,
 ): Promise<NicknameOutcome> {
+  let set: NicknameOutcome | undefined;
   for (let round = 0; round < NICKNAME_ROUNDS; round += 1) {
     const read = round === 0 ? first : undefined;
     const outcome = await reconcileNickname(app, userId, options, read);
-    if (outcome.kind !== "set") return outcome;
+    if (outcome.kind !== "set") {
+      return set !== undefined && outcome.kind === "unchanged" ? set : outcome;
+    }
+    set = outcome;
   }
   throw new DiscordError(
     "unavailable",

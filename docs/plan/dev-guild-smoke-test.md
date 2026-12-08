@@ -63,8 +63,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] Change a test account's division roles by hand twice in quick succession, the second while the bot is still reconciling the first: both changes are mirrored in memberships and the nickname. The bot's REST member reads do not update discord.js's cache, so they cannot swallow a role event.
 - [ ] Remove a test account's badge role by hand: the bot adds it back, the nickname is untouched, and `/staff actions list` shows one `member.roles-changed` and none for the bot's re-add.
 - [ ] Change a division role on an account replaced with `/staff member migrate`: its `member.roles-changed` says it is a replaced account and changes nothing; the new account's divisions stay as they were.
-- [ ] `/staff division post-selector`: the message appears; a Legionnaire can pick Navy, switch to Marines, and leave; a non-Legionnaire is refused.
-- [ ] `/staff division add` and `remove`: role and nickname change, and stay changed after the next role event.
+- [ ] `/staff division post-selector channel:`: the message appears in that channel with the three division buttons and **Leave Division**. A Legionnaire can pick Navy, switch to Marines, and leave; each press gets a private reply ("You have joined the Navy division.") and the nickname prefix follows, and `/staff actions list` shows one `division.select` per press and no `member.roles-changed`. Pressing the division already held says so and changes nothing. A non-Legionnaire is refused privately.
+- [ ] `/staff division add` and `remove`: role and nickname change, including for a staff member, and stay changed after the next role event. With `sync_nickname:false` the nickname is left alone. Run once on a division without a Discord role (clear one in the dev seed): only the membership row changes.
 - [ ] `/staff nickname set`: nickname updates, including for a staff member.
 - [ ] `/staff nickname sync` (preview) lists a hand-edited nickname as a change; `apply` fixes it.
 - [ ] `/staff nickname sync include_staff:true` never lists the server owner, whose nickname stays as it is.
