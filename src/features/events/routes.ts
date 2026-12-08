@@ -1,9 +1,18 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { EVENT_TIERS, MERIT_TYPES } from "../../../db/seed/reference.ts";
-import { button, command, group, type Route } from "../../discord/routes.ts";
+import {
+  autocomplete,
+  button,
+  command,
+  group,
+  type Route,
+} from "../../discord/routes.ts";
 import { merits } from "../rank/view.ts";
 import { eventCancel, eventSetup } from "./actions.ts";
-import { EXPECTED_DURATIONS } from "./policy.ts";
+import { eventAddChannel } from "./add-channel.ts";
+import { liveEventChoices, reservedChannels } from "./channel-store.ts";
+import { channelChoices, EXPECTED_DURATIONS } from "./policy.ts";
+import { stateLabel } from "./view.ts";
 
 const tierChoices = EVENT_TIERS.map((tier) => {
   const type = MERIT_TYPES.find((t) => t.code === tier.meritTypeCode);
@@ -57,6 +66,78 @@ const cancel = button({
   action: eventCancel,
 });
 
-export const eventRoutes: readonly Route[] = [eventGroup, setup, cancel];
+const ADD_CHANNEL = "event add-channel";
 
-export const eventActions = [eventSetup, eventCancel];
+const addChannel = command({
+  name: ADD_CHANNEL,
+  description:
+    "Add a voice channel as a sub channel to a draft or active event.",
+  options: [
+    {
+      type: ApplicationCommandOptionType.Integer,
+      name: "event",
+      description: "Select a draft or active event.",
+      required: true,
+      autocomplete: true,
+    },
+    {
+      type: ApplicationCommandOptionType.String,
+      name: "channel",
+      description:
+        "Voice channel to add. If omitted, your current voice channel is used.",
+      required: false,
+      autocomplete: true,
+    },
+    {
+      type: ApplicationCommandOptionType.String,
+      name: "rename",
+      description:
+        "Name for the added voice channel, if not provided, channel can be renamed manually.",
+      required: false,
+      min_length: 1,
+      max_length: 100,
+    },
+  ],
+  requires: "eventOperator",
+  kind: "action",
+  action: eventAddChannel,
+  reply: "ephemeral",
+});
+
+const addChannelEvent = autocomplete({
+  command: ADD_CHANNEL,
+  option: "event",
+  requires: "eventOperator",
+  run: async (ix, app) =>
+    (await liveEventChoices(app.db, ix.focused.value)).map((event) => ({
+      name: `${event.tierName} | ${event.name} | ${stateLabel(event.state)}`.slice(
+        0,
+        100,
+      ),
+      value: event.id,
+    })),
+});
+
+const addChannelChannel = autocomplete({
+  command: ADD_CHANNEL,
+  option: "channel",
+  requires: "eventOperator",
+  run: async (ix, app) => {
+    const [channels, reserved] = await Promise.all([
+      app.discord.listVoiceChannels(),
+      reservedChannels(app.db),
+    ]);
+    return channelChoices(channels, reserved, ix.focused.value);
+  },
+});
+
+export const eventRoutes: readonly Route[] = [
+  eventGroup,
+  setup,
+  cancel,
+  addChannel,
+  addChannelEvent,
+  addChannelChannel,
+];
+
+export const eventActions = [eventSetup, eventCancel, eventAddChannel];

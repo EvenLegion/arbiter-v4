@@ -139,3 +139,30 @@ export const EXPECTED_DURATIONS = [
 
 export const isExpectedDuration = (minutes: number) =>
   EXPECTED_DURATIONS.some((choice) => choice.value === minutes);
+
+export const CHOICE_LIMIT = 25;
+
+const newestFirst = (a: string, b: string) => {
+  const left = BigInt(a);
+  const right = BigInt(b);
+  return left === right ? 0 : left > right ? -1 : 1;
+};
+
+export function channelChoices(
+  channels: readonly { readonly id: string; readonly name: string }[],
+  reserved: ReadonlySet<string>,
+  typed: string,
+): { name: string; value: string }[] {
+  const query = typed.trim().toLowerCase();
+  return channels
+    .filter((c) => !reserved.has(c.id))
+    .filter((c) => c.name.toLowerCase().includes(query))
+    .toSorted((a, b) => newestFirst(a.id, b.id))
+    .slice(0, CHOICE_LIMIT)
+    .map((c) => ({ name: c.name.slice(0, 100), value: c.id }));
+}
+
+export function childName(rename: string | undefined): string | null {
+  const name = rename?.trim() ?? "";
+  return name.length === 0 ? null : name.slice(0, 100);
+}

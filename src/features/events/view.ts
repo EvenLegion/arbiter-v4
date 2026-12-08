@@ -126,3 +126,28 @@ export const threadFailed = (channelId: string) =>
 
 export const noLongerDraft = (state: EventState) =>
   `This event is no longer in Draft state (current state: ${stateLabel(state)}).`;
+
+const mainChannel = (parentId: string | null) =>
+  parentId === null ? "unknown Main channel" : `<#${parentId}>`;
+
+export const childNotice = (
+  actorId: string,
+  channelId: string,
+  parentId: string | null,
+  eventName: string,
+): Message => ({
+  content: `<@${actorId}> added <#${channelId}> as a sub channel under Main channel ${mainChannel(parentId)} for **${eventName}**.`,
+});
+
+export const childAdded = (
+  channelId: string,
+  parentId: string | null,
+  eventName: string,
+) =>
+  `Added <#${channelId}> as a sub channel under Main channel ${mainChannel(parentId)} for **${eventName}**.`;
+
+export const alreadyTracked = (channelId: string, eventName: string) =>
+  `Channel <#${channelId}> is already tracked for event **${eventName}**.`;
+
+export const alreadyParent = (channelId: string, eventName: string) =>
+  `Channel <#${channelId}> is already the Main channel for event **${eventName}**.`;
