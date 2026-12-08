@@ -100,14 +100,16 @@ export class DiscordError extends Error {
   override readonly name = "DiscordError";
   readonly kind: DiscordErrorKind;
   readonly retryAfterMs: number | undefined;
+  readonly status: number | undefined;
 
   constructor(
     kind: DiscordErrorKind,
     message: string = kind,
-    options: { retryAfterMs?: number; cause?: unknown } = {},
+    options: { retryAfterMs?: number; status?: number; cause?: unknown } = {},
   ) {
     super(message, { cause: options.cause });
     this.kind = kind;
     this.retryAfterMs = options.retryAfterMs;
+    this.status = options.status;
   }
 }

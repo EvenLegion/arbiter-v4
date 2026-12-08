@@ -18,8 +18,8 @@ Every outbound REST call made through the port passes through one `OutboundQueue
 | Backlog              | Waiting calls are held in our queue, never in discord.js, so priority still applies to them.                                                                       |
 | Short rate limits    | A wait of 5 s or less is slept through by discord.js.                                                                                                              |
 | Long rate limits     | A wait over 5 s fails fast as `rate_limited` with `retryAfterMs` (`rejectOnRateLimit`). The step is rescheduled for that time and no attempt is counted.            |
-| Pause on 429         | A `rate_limited` result on a `background` call pauses the `background` class until `retryAfterMs` passes. `interactive` keeps going.                                |
-| Invalid-request guard | More than 30 responses with status 401, 403 or 429 in one minute pauses `background` for 5 minutes and logs an error, well below Discord's 10,000 per 10 minutes ban. |
+| Pause on 429         | A `rate_limited` result on a `background` call pauses the `background` class until `retryAfterMs` passes. `interactive` keeps going. While a pause has more than 5 s left, `background` calls fail fast as `rate_limited` with the time left.                                |
+| Invalid-request guard | More than 30 responses with status 401, 403 or 429 (`DiscordError.status`) in one minute pauses `background` for 5 minutes and logs an error, well below Discord's 10,000 per 10 minutes ban. |
 
 Not queued:
 
