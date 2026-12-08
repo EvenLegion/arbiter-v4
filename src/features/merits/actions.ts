@@ -1,32 +1,12 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import { DiscordError } from "../../discord/port.ts";
-import { reconcileBadge } from "../badges/reconcile.ts";
+import { defineAction } from "../../actions/steps.ts";
+import { settleBadge } from "../badges/reconcile.ts";
 import { ensureUsers } from "../members/store.ts";
 import { baseNicknameFor } from "../members/policy.ts";
 import { checkGive } from "./policy.ts";
 import { giveLookup, meritTotals, saveAwards } from "./store.ts";
 import { awardDm, givenHeadline } from "./view.ts";
-
-export const BADGE_ROUNDS = 3;
-
-async function settleBadge(ctx: ActionContext, memberId: string) {
-  for (let round = 0; round < BADGE_ROUNDS; round += 1) {
-    const member = await ctx.discord.fetchMember(memberId);
-    if (member === null) throw new DiscordError("unknown_member");
-    const totals = await meritTotals(ctx.db, [memberId]);
-    const outcome = await reconcileBadge(
-      ctx,
-      member,
-      totals.get(memberId) ?? 0,
-    );
-    if (outcome.kind !== "change") return;
-  }
-  throw new Error(
-    `Badge roles of ${memberId} still changed after ${BADGE_ROUNDS} rounds`,
-  );
-}
 
 export const giveInput = z.object({
   member: z.string().regex(/^\d{17,20}$/),
@@ -102,7 +82,11 @@ export const giveMerit = defineAction({
       },
       { label: "Award", result: given },
     );
-    await ctx.step("badge", () => settleBadge(ctx, input.member), {
+    const totalOf = async (userId: string) => {
+      const totals = await meritTotals(ctx.db, [userId]);
+      return totals.get(userId) ?? 0;
+    };
+    await ctx.step("badge", () => settleBadge(ctx, input.member, totalOf), {
       label: "Badge role",
       required: false,
     });

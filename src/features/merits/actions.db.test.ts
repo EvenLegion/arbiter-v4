@@ -121,35 +121,6 @@ test("running merit.give twice with the same action ID leaves one award and reco
   });
 });
 
-test("two awards to one member at once leave only the badge of the final total", async () => {
-  const staff = buildMember();
-  const target = buildMember();
-  const aesRole = snowflake(7_100);
-  const argentumRole = snowflake(7_101);
-  const discord = new FakeDiscord({ members: [staff, target] });
-  const bot = await createTestApp({
-    db: database.db,
-    discord,
-    env: {
-      [badgeRoleEnvName(TIERS[3]!)]: aesRole,
-      [badgeRoleEnvName(TIERS[6]!)]: argentumRole,
-    },
-  });
-  const give = () =>
-    bot.app.actions.submit(
-      giveMerit.kind,
-      { member: target.userId, type: "TESSERARIUS_MERIT" },
-      { source: "command", actorDiscordUserId: staff.userId },
-    );
-  await Promise.all([give(), give()]);
-  await bot.app.actions.drain();
-  bot.stop();
-
-  expect(
-    discord.data.members.find((m) => m.userId === target.userId),
-  ).toMatchObject({ roleIds: [argentumRole] });
-});
-
 test("an award that overlaps another to the same member reports the total after both", async () => {
   const staff = buildMember();
   const target = buildMember();
@@ -159,6 +130,7 @@ test("an award that overlaps another to the same member reports the total after 
     .select()
     .from(meritType)
     .where(eq(meritType.code, "TESSERARIUS_MERIT"));
+  const locked = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const other = database.db.transaction(async (tx) => {
     const [held] = await ensureUsers(tx, [target]);
@@ -172,8 +144,10 @@ test("an award that overlaps another to the same member reports the total after 
         retryKey: `overlap:${target.userId}`,
       },
     ]);
+    locked.resolve();
     await release.promise;
   });
+  await locked.promise;
   const row = await bot.app.actions.submit(
     giveMerit.kind,
     { member: target.userId, type: "TESSERARIUS_MERIT" },

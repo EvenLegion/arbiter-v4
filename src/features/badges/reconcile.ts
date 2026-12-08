@@ -1,4 +1,4 @@
-import type { Discord, Member } from "../../discord/port.ts";
+import { DiscordError, type Discord, type Member } from "../../discord/port.ts";
 import { planBadge, type BadgePlan, type BadgeRoles } from "./policy.ts";
 
 export const BADGE_REASON = "Merit badge sync";
@@ -31,4 +31,25 @@ export async function reconcileBadge(
     await discord.removeRole(userId, plan.removeDivider, BADGE_REASON);
   }
   return plan;
+}
+
+export const BADGE_ROUNDS = 3;
+
+export type TotalOf = (userId: string) => Promise<number>;
+
+export async function settleBadge(
+  ctx: Parameters<typeof reconcileBadge>[0],
+  userId: string,
+  totalOf: TotalOf,
+): Promise<void> {
+  for (let round = 0; round < BADGE_ROUNDS; round += 1) {
+    const member = await ctx.discord.fetchMember(userId);
+    if (member === null) throw new DiscordError("unknown_member");
+    const outcome = await reconcileBadge(ctx, member, await totalOf(userId));
+    if (outcome.kind !== "change") return;
+  }
+  throw new DiscordError(
+    "unavailable",
+    `Badge roles of ${userId} still changed after ${BADGE_ROUNDS} rounds`,
+  );
 }
