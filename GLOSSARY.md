@@ -185,6 +185,12 @@ One action that plans changes for many members and applies them item by item.
 **Report**:
 The specific, final account of what an action did, delivered to the caller and stored on the action.
 
+**Remedy**:
+The way to repair one "not done" line of a report, given by the step: what to fix and what to run after (ADR 0018, proposed).
+
+**Retry (of an action)**:
+Starting a `FAILED` action again with `/staff actions retry`: it keeps every finished step and continues where it stopped. Not the same as a step's automatic retries inside one run (ADR 0018, proposed).
+
 **Ingress**:
 The single entry point for interactions and gateway events. It authorises, acknowledges and records.
 
