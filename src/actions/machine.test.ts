@@ -12,6 +12,7 @@ const ALLOWED = new Set([
   "RUNNING>QUEUED",
   "QUEUED>CANCELLED",
   "RUNNING>CANCELLED",
+  "FAILED>QUEUED",
 ]);
 
 test("only the transitions in ADR 0001's table are allowed", () => {

@@ -17,7 +17,7 @@ const TRANSITIONS: Record<Origin, readonly ActionStatus[]> = {
   RUNNING: ["SUCCEEDED", "PARTIAL", "FAILED", "QUEUED", "CANCELLED"],
   SUCCEEDED: [],
   PARTIAL: [],
-  FAILED: [],
+  FAILED: ["QUEUED"],
   CANCELLED: [],
 };
 

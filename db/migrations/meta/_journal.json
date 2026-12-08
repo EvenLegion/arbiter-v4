@@ -15,6 +15,13 @@
       "when": 1796729766950,
       "tag": "0001_v4_additions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796767516132,
+      "tag": "0002_complete_lilith",
+      "breakpoints": true
     }
   ]
 }

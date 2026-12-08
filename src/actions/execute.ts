@@ -93,7 +93,10 @@ async function finish(
   const { status } = end;
   const headline = end.headline;
   const mayHaveItems =
-    definition.bulk || row.attempts > 0 || progress.items === true;
+    definition.bulk ||
+    row.attempts > 0 ||
+    row.retries > 0 ||
+    progress.items === true;
   const unfinished =
     status === "FAILED" && mayHaveItems
       ? await unfinishedFanOuts(services.db, row.id, progress.report)
@@ -194,6 +197,7 @@ export async function execute(
   }
   const discord = services.discord.as(definition.priority);
   const stale =
+    row.retries === 0 &&
     clock.now().getTime() - row.createdAt.getTime() > NOT_STARTED_LIMIT_MS &&
     isEmpty(row.steps);
   if (

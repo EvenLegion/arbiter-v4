@@ -28,6 +28,8 @@ export const action = pgTable(
     singletonKey: text(),
     attempts: integer().default(0).notNull(),
     maxAttempts: integer().default(5).notNull(),
+    retries: integer().default(0).notNull(),
+    retriedByDiscordUserId: text(),
     runAt: instant()
       .notNull()
       .$defaultFn(() => new Date()),

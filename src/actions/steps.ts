@@ -13,6 +13,8 @@ import { saveSteps, type ActionRow, type Tx } from "./store.ts";
 const seq = z.number().int().optional();
 const remedy = z.string().optional().catch(undefined);
 
+const optional = z.literal(true).optional().catch(undefined);
+
 const stepRecord = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("done"),
@@ -25,6 +27,7 @@ const stepRecord = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("started"),
     label: z.string(),
+    optional,
     remedy,
     seq,
   }),
@@ -41,6 +44,7 @@ const stepRecord = z.discriminatedUnion("status", [
     status: z.literal("unknown"),
     label: z.string(),
     effect: z.enum(["commit", "retry"]).optional(),
+    optional,
     remedy,
     seq,
   }),
@@ -67,6 +71,9 @@ export const numbered = (steps: Steps): Steps =>
       { ...record, seq: index },
     ]),
   );
+
+export const stepsReadable = (value: unknown): boolean =>
+  stepsSchema.safeParse(value).success;
 
 export const readSteps = (value: unknown): Steps =>
   ordered(stepsSchema.safeParse(value).data ?? {});
@@ -276,11 +283,12 @@ export function startRun(options: {
     const { label = name, mode = "retry", required = true } = stepOptions;
     const fix =
       stepOptions.remedy === undefined ? {} : { remedy: stepOptions.remedy };
+    const once = required ? {} : ({ optional: true } as const);
     named(name);
     const prior = steps[name];
     if (prior?.status === "done") return read(stepOptions.result, prior);
     if (prior?.status === "started") {
-      steps[name] = { status: "unknown", label, ...fix };
+      steps[name] = { status: "unknown", label, ...once, ...fix };
       return fail(required, label, "interrupted");
     }
     if (prior !== undefined) {
@@ -291,7 +299,7 @@ export function startRun(options: {
     }
     boundary();
     if (mode === "once") {
-      steps[name] = { status: "started", label, ...fix };
+      steps[name] = { status: "started", label, ...once, ...fix };
       await persist().catch((error: unknown) => {
         delete steps[name];
         throw error;
@@ -328,7 +336,7 @@ export function startRun(options: {
         throw error;
       }
       services.log.warn({ err: error, ref, step: name }, "Outcome unknown");
-      steps[name] = { status: "unknown", label, ...fix };
+      steps[name] = { status: "unknown", label, ...once, ...fix };
       return fail(required, label, causeOf(classified));
     }
     const record = done(label, value);
