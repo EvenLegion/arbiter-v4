@@ -14,7 +14,7 @@ import {
 } from "./store.ts";
 import { decisionRefused, reviewFooter, reviewView } from "./view.ts";
 
-function placeReview(review: ReviewView): Placement[] {
+function placeReview(review: ReviewView, intervalSeconds: number): Placement[] {
   if (pendingActionId(review.threadId) !== null) return [];
   const stored = review.stored ?? undefined;
   const target = {
@@ -23,11 +23,12 @@ function placeReview(review: ReviewView): Placement[] {
     channelId: review.threadId,
     footer: reviewFooter(review.id),
   };
-  return [{ target, stored, message: reviewView(review) }];
+  const message = reviewView(review, intervalSeconds);
+  return [{ target, stored, message }];
 }
 
 export async function syncReview(
-  ctx: Pick<ActionContext, "db" | "discord" | "action">,
+  ctx: Pick<ActionContext, "db" | "discord" | "action" | "config">,
   eventId: number,
   page = 1,
   first?: ReviewView,
@@ -38,7 +39,9 @@ export async function syncReview(
       throw new Error(`Event ${eventId} does not exist`);
     return review;
   };
-  await settleMessages(ctx, eventId, read, placeReview, first);
+  const interval = ctx.config.events.trackingIntervalSeconds;
+  const place = (review: ReviewView) => placeReview(review, interval);
+  await settleMessages(ctx, eventId, read, place, first);
 }
 
 export const reviewReady = defineAction({

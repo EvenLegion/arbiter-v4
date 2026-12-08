@@ -53,11 +53,22 @@ const decisionLabel = (decision: Decision) =>
 const decisionOf = (attendee: ReviewRow, durations: Durations): Decision =>
   attendee.decision ?? defaultDecision(attendee.attendedSeconds, durations);
 
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+function truncate(text: string, max: number): string {
+  let kept = "";
+  for (const { segment } of graphemes.segment(text)) {
+    if (kept.length + segment.length > max) break;
+    kept += segment;
+  }
+  return kept;
+}
+
 function buttonLabel(attendee: ReviewRow): string {
   const raw = (attendee.discordNickname || attendee.discordUsername).trim();
-  if (raw.length === 0) return "Unknown";
   const cleaned = stripLegacyRankSymbol(stripPrefixSegments(raw)).trim();
-  return (cleaned.length > 0 ? cleaned : raw).slice(0, LABEL_MAX);
+  const label = truncate(cleaned.length > 0 ? cleaned : raw, LABEL_MAX);
+  return label.length > 0 ? label : "Unknown";
 }
 
 const isOpen = (review: ReviewView) =>
@@ -79,10 +90,15 @@ function attendeeLines(review: ReviewView, durations: Durations): string {
     .join("\n");
 }
 
-function trackedField(review: ReviewView, actual: number): APIEmbedField[] {
-  const tracked = minutes(review.trackedSeconds);
-  if (review.trackedSeconds === 0 || tracked === minutes(actual)) return [];
-  const value = `${tracked} of ${minutes(actual)} min`;
+function trackedField(
+  review: ReviewView,
+  actual: number,
+  intervalSeconds: number,
+): APIEmbedField[] {
+  const { trackedSeconds } = review;
+  const missed = actual - trackedSeconds;
+  if (trackedSeconds === 0 || missed < 2 * intervalSeconds) return [];
+  const value = `${minutes(trackedSeconds)} of ${minutes(actual)} min`;
   return [{ name: "Tracked", value, inline: true }];
 }
 
@@ -144,7 +160,10 @@ function decisionRows(review: ReviewView, durations: Durations) {
   return rows;
 }
 
-export function reviewView(review: ReviewView): Message {
+export function reviewView(
+  review: ReviewView,
+  intervalSeconds: number,
+): Message {
   const actualSeconds = durationSeconds(review.startedAt, review.endedAt);
   const durations = { actualSeconds, expectedMinutes: review.expectedMinutes };
   const pages = pageCount(review.attendees);
@@ -164,7 +183,7 @@ export function reviewView(review: ReviewView): Message {
             value: formatDuration(actualSeconds),
             inline: true,
           },
-          ...trackedField(review, actualSeconds),
+          ...trackedField(review, actualSeconds, intervalSeconds),
           {
             name: "Number of Attendees",
             value: String(review.attendees),

@@ -16,7 +16,8 @@ const page = button({
     }
     const review = await loadReview(app.db, eventId, requested);
     if (review === undefined) throw new UserError("Event session not found.");
-    await ix.update(reviewView(review));
+    const interval = app.config.events.trackingIntervalSeconds;
+    await ix.update(reviewView(review, interval));
   },
 });
 
