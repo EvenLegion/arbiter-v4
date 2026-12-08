@@ -1,4 +1,4 @@
-import { aliasedTable, and, eq, inArray, ne } from "drizzle-orm";
+import { aliasedTable, and, eq, inArray, ne, or } from "drizzle-orm";
 import { UserError } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
 import {
@@ -134,7 +134,18 @@ export async function createNameRequest(
       .where(
         and(
           eq(action.kind, "name.request"),
-          eq(action.actorDiscordUserId, input.member.userId),
+          inArray(
+            action.actorDiscordUserId,
+            tx
+              .select({ discordUserId: user.discordUserId })
+              .from(user)
+              .where(
+                or(
+                  eq(user.id, ensured.id),
+                  eq(user.mergedIntoUserId, ensured.id),
+                ),
+              ),
+          ),
           inArray(action.status, ["QUEUED", "RUNNING"]),
           ne(action.id, input.actionId),
         ),

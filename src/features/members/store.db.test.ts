@@ -70,3 +70,41 @@ test("ensureUsers for 50 members is one statement and keeps existing base nickna
   expect(byId.get(member(4).userId)?.discordNickname).toBe("Global4");
   expect(byId.get(member(5).userId)?.discordNickname).toBe("user5");
 });
+
+test("ensureUsers for a merged account returns the user it was merged into, in one statement", async () => {
+  const { db } = bot.app;
+  const [kept] = await db
+    .insert(user)
+    .values({
+      discordUserId: member(200).userId,
+      discordUsername: "new",
+      discordNickname: "New",
+      discordAvatarUrl: "",
+    })
+    .returning({ id: user.id });
+  await db.insert(user).values({
+    discordUserId: member(201).userId,
+    discordUsername: "old",
+    discordNickname: "Old",
+    discordAvatarUrl: "",
+    mergedIntoUserId: kept?.id,
+    mergedAt: new Date(),
+  });
+
+  for (let run = 0; run < 2; run += 1) {
+    const before = db.statements();
+    const ensured = await ensureUsers(db, [member(201), member(200)]);
+    expect(db.statements() - before).toBe(1);
+    const byDiscordId = new Map(ensured.map((u) => [u.discordUserId, u]));
+    expect(byDiscordId.get(member(201).userId)).toEqual({
+      id: kept?.id,
+      discordUserId: member(201).userId,
+      merged: true,
+    });
+    expect(byDiscordId.get(member(200).userId)).toEqual({
+      id: kept?.id,
+      discordUserId: member(200).userId,
+      merged: false,
+    });
+  }
+});
