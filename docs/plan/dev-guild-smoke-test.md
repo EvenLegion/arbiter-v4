@@ -62,8 +62,9 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff nickname set`: nickname updates, including for a staff member.
 - [ ] `/staff nickname sync` (preview) lists a hand-edited nickname as a change; `apply` fixes it.
 - [ ] `/staff nickname sync include_staff:true` never lists the server owner, whose nickname stays as it is.
-- [ ] `/ticket name_change`: thread created in the requests channel with reviewer pings and three buttons. A second request while one is pending is refused with a link.
-- [ ] **Edit Name** opens a modal and updates the embed. **Approve** changes the nickname, edits the embed, notifies the requester and archives the thread. **Deny** on another request leaves the nickname alone.
+- [ ] `/ticket name_change`: thread `Name Change Request #<id> - <name>` created in the requests channel with the SEC, CMD and TIR roles pinged and three buttons; run it once with the channel as a forum and once as a text channel. A name with a known prefix (`LGN | Name`) is saved without it and the reply says so; a name with a space, a second `|` or a rank symbol is refused. A second request while one is pending is refused with a link.
+- [ ] **Edit Name** opens a modal prefilled with the name, updates the embed and posts who changed it from what to what. **Approve** changes the nickname, edits the embed and disables its buttons, notifies the requester in the thread and archives it. **Deny** on another request leaves the nickname alone. A second press of either is answered "This request has already been reviewed." privately. As the Legionnaire, the three buttons are refused. Submit an Edit Name modal and press Approve straight after: the embed ends showing Approved with the buttons disabled.
+- [ ] Take Create Public Threads from the bot, run `/ticket name_change`: the report says the request was saved and the review thread was not. Give it back and run the command again: the thread opens for the saved request.
 - [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run for the same pair moves nothing and copies only roles that are still missing. A run naming a different new account is refused as already merged.
 - [ ] `/dev members sync` and `/dev nickname transform`: preview, then apply. Confirm in the Discord client that `/dev` commands are present here.
 - [ ] `/staff actions list`, `show` and `cancel` work on the runs above.
@@ -74,7 +75,7 @@ These are the reason v4 exists. Do not skip them.
 
 - [ ] **Crash during a bulk run.** Start `/staff rank sync apply` or an event medal run over at least 20 members. Kill the process (`kill -9`) halfway. Start it again. The run resumes without being asked, the same reply keeps updating, no member gets a second DM, and the report names anyone whose DM "may not have been delivered".
 - [ ] **Missing permission.** Move a badge role above the bot's role, then give a merit that should grant it. The award is saved; the report says the role was not updated and why. Move the role back, run `/staff rank sync member:`; the role is fixed.
-- [ ] **Nickname the bot cannot set.** Accept or rename a member ranked above the bot. The stored name changes; the report says the Discord nickname did not.
+- [ ] **Nickname the bot cannot set.** Accept or rename a member ranked above the bot, and approve a name change request from one. The stored name changes; the report says the Discord nickname did not, and the name change ends `PARTIAL`.
 - [ ] **DMs closed.** Covered above; confirm the action ends `PARTIAL`, not `FAILED`.
 - [ ] **Restart during an active event.** Stop the bot for three minutes mid-event and start it. Tracking resumes on its own; after **End**, nobody is credited for the gap and the review shows tracked time about three minutes short.
 - [ ] **Upgrade during an active event.** With the bot running in Docker, run `deploy/deploy.sh` against the local Docker host with a newer image while an event is active and while clicking a review button every few seconds. No click fails or is handled twice, no tick is lost, a bulk run started before the upgrade finishes after it, and only one container is left.
@@ -101,7 +102,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `voiceMembers`           | attendance; a channel deleted mid-event reads as missing                                    |
 | `renameChannel`          | `/event setup`, **End**; the third rename in ten minutes is rescheduled, not waited    |
 | `createThread`           | `/event setup` (text channel), `/ticket name_change` (forum and text channel)        |
-| `findThread`             | `/event setup`, `/ticket name_change`; finds an archived thread too           |
+| `findThread`             | `/event setup`, `/ticket name_change`; finds an archived thread too, and reports a text-channel thread's first message, or none when it is empty |
 | `archiveThread`          | name change **Approve**                                                              |
 | `sendMessage`            | event summary, review message                                                        |
 | `editMessage`            | event summary updates, review paging                                                 |

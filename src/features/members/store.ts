@@ -9,13 +9,13 @@ export interface EnsuredUser {
   readonly discordUserId: string;
 }
 
-type Profile = Pick<
+export type Profile = Pick<
   Member,
   "userId" | "username" | "globalName" | "nickname" | "avatarUrl"
 >;
 
 export async function ensureUsers(
-  db: Db,
+  db: Pick<Db, "insert">,
   members: readonly Profile[],
 ): Promise<EnsuredUser[]> {
   const unique = [...new Map(members.map((m) => [m.userId, m])).values()];

@@ -70,14 +70,21 @@ function prefixDivision(
   return undefined;
 }
 
-export function buildNickname(
+export function composeNickname(
   baseNickname: string,
   divisions: readonly PrefixDivision[],
 ): string {
   const prefix = prefixDivision(divisions)?.displayNamePrefix;
-  const nickname = stripLegacyRankSymbol(
+  return stripLegacyRankSymbol(
     prefix ? `${prefix} | ${baseNickname}` : baseNickname,
   );
+}
+
+export function buildNickname(
+  baseNickname: string,
+  divisions: readonly PrefixDivision[],
+): string {
+  const nickname = composeNickname(baseNickname, divisions);
   if (nickname.length > NICKNAME_MAX_LENGTH)
     throw new NicknameTooLong(nickname);
   return nickname;

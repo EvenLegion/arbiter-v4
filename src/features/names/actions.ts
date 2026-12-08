@@ -1,0 +1,269 @@
+import { z } from "zod";
+import { UserError } from "../../actions/errors.ts";
+import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import type { Member } from "../../discord/port.ts";
+import { reconcileNickname } from "../nicknames/reconcile.ts";
+import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
+import {
+  createNameRequest,
+  editNameRequest,
+  findNameRequest,
+  linkReviewThread,
+  reviewNameRequest,
+  type NameRequest,
+} from "./store.ts";
+import {
+  createdReply,
+  editedNotice,
+  REQUESTED_NAME_FIELD,
+  reviewedNotice,
+  reviewMessage,
+  threadName,
+} from "./view.ts";
+
+const REVIEWER_CODES = ["SEC", "CMD", "TIR"];
+
+const nameRequest = z.object({
+  id: z.number(),
+  requesterDiscordUserId: z.string(),
+  currentName: z.string(),
+  requestedName: z.string(),
+  reason: z.string(),
+  status: z.enum(["PENDING", "APPROVED", "DENIED"]),
+  reviewThreadId: z.string().nullable(),
+  reviewerDiscordUserId: z.string().nullable(),
+});
+
+const requestId = z.coerce.number().int().positive();
+
+function pingRoleIds(ctx: ActionContext): string[] {
+  const ids = ctx.divisions
+    .list()
+    .filter((d) => REVIEWER_CODES.includes(d.code))
+    .flatMap((d) => (d.discordRoleId === null ? [] : [d.discordRoleId]));
+  return [...new Set(ids)];
+}
+
+async function actingMember(ctx: ActionContext): Promise<Member> {
+  const userId = ctx.action.actorDiscordUserId;
+  const member = userId === null ? null : await ctx.discord.getMember(userId);
+  if (member === null) {
+    throw new UserError(
+      "Could not find you in the server. Nothing was changed.",
+    );
+  }
+  return member;
+}
+
+function normalized(ctx: ActionContext, raw: string) {
+  const prefixes = divisionPrefixes(ctx.divisions.list());
+  const result = normalizeRequestedName(raw, prefixes);
+  if (!result.ok) throw new UserError(result.message);
+  return result;
+}
+
+async function openReviewThread(
+  ctx: ActionContext,
+  request: NameRequest,
+): Promise<string> {
+  const channelId = ctx.config.channels.botRequests;
+  const name = threadName(request);
+  const message = reviewMessage(request, {
+    pingRoleIds: pingRoleIds(ctx),
+    at: ctx.clock.now(),
+  });
+  const found = await ctx.discord.findThread(channelId, name);
+  if (found === null) {
+    return (await ctx.discord.createThread(channelId, { name, message }))
+      .threadId;
+  }
+  if (found.starterMessageId === null) {
+    const nonce = `${ctx.action.id}:review`;
+    await ctx.discord.sendMessage(found.threadId, message, { nonce });
+  }
+  return found.threadId;
+}
+
+const REFRESH_PASSES = 3;
+
+async function refreshReviewMessage(
+  ctx: ActionContext,
+  target: {
+    readonly requestId: number;
+    readonly threadId: string;
+    readonly messageId: string;
+  },
+): Promise<void> {
+  let shown: string | undefined;
+  for (let pass = 0; pass < REFRESH_PASSES; pass += 1) {
+    const latest = await findNameRequest(ctx.db, target.requestId);
+    if (latest === undefined) {
+      throw new Error(`Name change request ${target.requestId} vanished`);
+    }
+    const version = JSON.stringify(latest);
+    if (version === shown) return;
+    const message = reviewMessage(latest, {
+      pingRoleIds: pingRoleIds(ctx),
+      at: ctx.clock.now(),
+    });
+    await ctx.discord.editMessage(target.threadId, target.messageId, message);
+    shown = version;
+  }
+}
+
+function linkedThread(request: NameRequest): string {
+  if (request.reviewThreadId === null) {
+    throw new Error(`Name change request ${request.id} has no review thread`);
+  }
+  return request.reviewThreadId;
+}
+
+export const requestName = defineAction({
+  kind: "name.request",
+  input: z.object({ requested_name: z.string(), reason: z.string() }),
+  async run(ctx, input) {
+    const { name, strippedPrefix } = normalized(ctx, input.requested_name);
+    const reason = input.reason.trim();
+    if (reason === "")
+      throw new UserError("Requested name and reason are required.");
+    const member = await actingMember(ctx);
+    const saved = await ctx.commit(
+      "save",
+      (tx) =>
+        createNameRequest(tx, {
+          member,
+          requestedName: name,
+          reason,
+          actionId: ctx.action.id,
+        }),
+      {
+        label: "Request saved",
+        result: z.object({ request: nameRequest, resumed: z.boolean() }),
+      },
+    );
+    const { request } = saved;
+    const threadId = await ctx.step(
+      "thread",
+      () => openReviewThread(ctx, request),
+      { label: "Review thread", result: z.string() },
+    );
+    await ctx.commit(
+      "link",
+      (tx) => linkReviewThread(tx, request.id, threadId),
+      { label: "Review thread saved" },
+    );
+    const reply = createdReply(threadId, strippedPrefix !== null);
+    if (!saved.resumed) return reply;
+    return `${reply}\nYour earlier request for **${request.requestedName}** had no review thread, so I opened one for it instead of saving a new request.`;
+  },
+});
+
+export const reviewName = defineAction({
+  kind: "name.review",
+  input: z.object({
+    args: z.tuple([requestId, z.enum(["approve", "deny"])]),
+    messageId: z.string(),
+  }),
+  async run(ctx, { args: [id, decision], messageId }) {
+    const reviewer = await actingMember(ctx);
+    const approve = decision === "approve";
+    const request = await ctx.commit(
+      "review",
+      (tx) =>
+        reviewNameRequest(tx, {
+          requestId: id,
+          reviewer,
+          decision,
+          now: ctx.clock.now(),
+        }),
+      {
+        label: approve ? "Approval saved" : "Denial saved",
+        result: nameRequest,
+      },
+    );
+    const requesterId = request.requesterDiscordUserId;
+    if (approve) {
+      await ctx.step(
+        "nickname",
+        () =>
+          reconcileNickname(ctx, requesterId, {
+            includeStaff: true,
+            reason: "Approved name change request",
+          }),
+        { label: "Discord nickname", required: false },
+      );
+    }
+    const threadId = linkedThread(request);
+    await ctx.step(
+      "embed",
+      () => refreshReviewMessage(ctx, { requestId: id, threadId, messageId }),
+      { label: "Review message", required: false },
+    );
+    await ctx.step(
+      "notify",
+      () =>
+        ctx.discord.sendMessage(
+          threadId,
+          reviewedNotice(request, reviewer.userId),
+          { nonce: `${ctx.action.id}:notify` },
+        ),
+      { label: "Requester notified", mode: "once", required: false },
+    );
+    await ctx.step("archive", () => ctx.discord.archiveThread(threadId), {
+      label: "Thread archived",
+      required: false,
+    });
+    return approve
+      ? `Approved. <@${requesterId}>'s stored name is now **${request.requestedName}**.`
+      : `Denied the request from <@${requesterId}>.`;
+  },
+});
+
+export const editName = defineAction({
+  kind: "name.edit",
+  input: z.object({
+    args: z.tuple([requestId, z.string()]),
+    fields: z.object({ [REQUESTED_NAME_FIELD]: z.string() }),
+  }),
+  async run(ctx, { args: [id, messageId], fields }) {
+    const { name } = normalized(ctx, fields[REQUESTED_NAME_FIELD]);
+    const editorId = (await actingMember(ctx)).userId;
+    const edited = await ctx.commit(
+      "edit",
+      (tx) =>
+        editNameRequest(tx, {
+          requestId: id,
+          requestedName: name,
+          now: ctx.clock.now(),
+        }),
+      {
+        label: "Requested name saved",
+        result: z.object({ request: nameRequest, previousName: z.string() }),
+      },
+    );
+    const { request, previousName } = edited;
+    const threadId = linkedThread(request);
+    await ctx.step(
+      "embed",
+      () => refreshReviewMessage(ctx, { requestId: id, threadId, messageId }),
+      { label: "Review message", required: false },
+    );
+    await ctx.step(
+      "announce",
+      () =>
+        ctx.discord.sendMessage(
+          threadId,
+          editedNotice({
+            editorDiscordUserId: editorId,
+            previousName,
+            requestedName: request.requestedName,
+          }),
+          { nonce: `${ctx.action.id}:announce` },
+        ),
+      { label: "Edit announced", mode: "once", required: false },
+    );
+    return `Requested name updated from **${previousName}** to **${request.requestedName}**.`;
+  },
+});
+
+export const nameActions = [requestName, reviewName, editName];
