@@ -9,13 +9,11 @@ import { migrate } from "./db/migrate.ts";
 import { FakeDiscord } from "./discord/fake.ts";
 import { connectDiscord } from "./discord/live/client.ts";
 import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
-import { guildCommands } from "./discord/routes.ts";
 import {
   PRUNE_EVERY_MS,
   PRUNE_RETRY_MS,
   submitPrune,
 } from "./features/admin/actions.ts";
-import { routes } from "./features/index.ts";
 import { createLog } from "./log.ts";
 
 const READY_FILE = join(tmpdir(), "arbiter-ready");
@@ -60,7 +58,6 @@ const bot = await createApp({
   db,
   discord: queuedDiscord(live?.discord ?? new FakeDiscord(), queue),
 });
-await live?.registerCommands(guildCommands(routes, config));
 const stopIngress =
   live?.listen({
     interaction: (ix) => bot.router.ingress(ix),
