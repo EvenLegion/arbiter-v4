@@ -56,6 +56,11 @@ export const giveMerit = defineAction({
     const award = await ctx.commit(
       "save",
       async (tx) => {
+        const members = [actor, target].filter((m) => m !== null);
+        const users = await ensureUsers(
+          tx,
+          members.toSorted((a, b) => a.userId.localeCompare(b.userId)),
+        );
         const found = await giveLookup(tx, {
           code: input.type,
           eventId: input.event,
@@ -69,7 +74,6 @@ export const giveMerit = defineAction({
         });
         if (check.refusal !== null) throw new UserError(check.refusal);
         const reason = input.reason?.trim() || null;
-        const users = await ensureUsers(tx, [check.target, check.actor]);
         const id = (discordUserId: string) => {
           const row = users.find((u) => u.discordUserId === discordUserId);
           if (row === undefined) throw new Error(`No user ${discordUserId}`);

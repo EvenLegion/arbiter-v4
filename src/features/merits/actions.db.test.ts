@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { readSteps } from "../../actions/steps.ts";
 import { badgeRoleEnvName } from "../../config.ts";
-import { action, merit, user } from "../../db/schema/index.ts";
+import { action, merit, meritType, user } from "../../db/schema/index.ts";
 import {
   createTestDatabase,
   type TestDatabase,
@@ -12,7 +12,9 @@ import { DiscordError } from "../../discord/port.ts";
 import { createTestApp } from "../../testing/app.ts";
 import { buildMember, snowflake } from "../../testing/fixtures.ts";
 import { TIERS } from "../rank/policy.ts";
+import { ensureUsers } from "../members/store.ts";
 import { giveMerit } from "./actions.ts";
+import { saveAwards } from "./store.ts";
 
 let database: TestDatabase;
 
@@ -146,4 +148,54 @@ test("two awards to one member at once leave only the badge of the final total",
   expect(
     discord.data.members.find((m) => m.userId === target.userId),
   ).toMatchObject({ roleIds: [argentumRole] });
+});
+
+test("an award that overlaps another to the same member reports the total after both", async () => {
+  const staff = buildMember();
+  const target = buildMember();
+  const discord = new FakeDiscord({ members: [staff, target] });
+  const bot = await createTestApp({ db: database.db, discord });
+  const [type] = await database.db
+    .select()
+    .from(meritType)
+    .where(eq(meritType.code, "TESSERARIUS_MERIT"));
+  const release = Promise.withResolvers<void>();
+  const other = database.db.transaction(async (tx) => {
+    const [held] = await ensureUsers(tx, [target]);
+    await saveAwards(tx, [
+      {
+        userId: held!.id,
+        awardedByUserId: held!.id,
+        meritTypeId: type!.id,
+        points: 4,
+        source: "MANUAL",
+        retryKey: `overlap:${target.userId}`,
+      },
+    ]);
+    await release.promise;
+  });
+  const row = await bot.app.actions.submit(
+    giveMerit.kind,
+    { member: target.userId, type: "TESSERARIUS_MERIT" },
+    { source: "command", actorDiscordUserId: staff.userId },
+  );
+  const drained = bot.app.actions.drain();
+  for (;;) {
+    const waiting = await database.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+    );
+    if ((waiting.rows[0]?.n ?? 0) > 0) break;
+  }
+  release.resolve();
+  await other;
+  await drained;
+  bot.stop();
+
+  const [stored] = await database.db
+    .select({ report: action.report })
+    .from(action)
+    .where(eq(action.id, row!.id));
+  expect(stored?.report).toMatchObject({
+    headline: `+4 to <@${target.userId}> (total 8)`,
+  });
 });
