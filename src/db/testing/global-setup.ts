@@ -24,6 +24,7 @@ declare module "vitest" {
 const REUSE_TEMPLATE_MS = 12 * 60 * 60 * 1000;
 
 const TEMPLATE_INPUTS = [
+  new URL(import.meta.url),
   new URL("../migrate.ts", import.meta.url),
   new URL("../../../db/seed/reference.ts", import.meta.url),
   new URL("../../testing/fixtures.ts", import.meta.url),

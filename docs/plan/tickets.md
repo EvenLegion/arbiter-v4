@@ -152,7 +152,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-07 Action engine core
 
-**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`. A `rate_limited` refusal from the outbound queue means the call was not sent: a `once` step that gets one clears its mark and is rescheduled, and is never reported as "may not have been delivered" (D12).
+**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`. A `rate_limited` refusal from the outbound queue means the call was not sent: a `once` step that gets one clears its mark and is rescheduled, and is never reported as "may not have been delivered" (D12). `runAt` is written from the app clock, so the claim query compares it with the app clock passed as a parameter, never Postgres `now()`: clock skew between the two would strand fresh `QUEUED` rows until the 15-minute fallback.
 
 **Tests.**
 - unit: the transition table is exhaustive: every pair not in the ADR's table is rejected.
@@ -310,11 +310,12 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-40 End event and review readiness
 
-**Scope.** **End** button: action `event.end`. The transaction of [ADR 0007](../adr/0007-attendance-without-redis.md) ("Ending an event"), `features/review/policy.ts` (the default decision), then: rename the parent channel to "Post Event Hangout", sync the summary, post the timeline line, post the feedback message in tracked channels (`once`, when the form URL is set), post the review message (check first). An event whose review v3 ended during the rollback window has no `reviewReadyAt` (D24 in [decisions-for-owner.md](decisions-for-owner.md)): detect it and backfill or set `reviewReadyAt`, so v4 can still finalize it.
+**Scope.** **End** button: action `event.end`. The transaction of [ADR 0007](../adr/0007-attendance-without-redis.md) ("Ending an event"), `features/review/policy.ts` (the default decision), then: rename the parent channel to "Post Event Hangout", sync the summary, post the timeline line, post the feedback message in tracked channels (`once`, when the form URL is set), post the review message (check first). An event v3 ended during the rollback window is in `ENDED_PENDING_REVIEW` with no `reviewReadyAt` (D24 in [decisions-for-owner.md](decisions-for-owner.md)). On startup, the event reload records a `system` action `review.ready` (`dedupeKey` `review-ready:<eventId>`) for each such event: one commit step inserts the missing default decisions and sets `reviewReadyAt`, then the review message is synced (check first). v4 can then finalize it.
 
 **Tests.**
 - unit: exactly half the denominator is `MERIT`, one second less is `NO_MERIT`; the denominator is the smaller of actual and expected; zero duration is `NO_MERIT`.
 - db, the end transaction: stats are capped at the duration, every stat has a decision, decisions that already exist are kept, an event nobody attended is ready, and running it twice changes nothing.
+- db, `review.ready` on an event v3 ended: missing decisions are inserted with the default, existing ones are kept, `reviewReadyAt` is set, and running it twice (or recording it twice) changes nothing.
 
 **v3.** `src/lib/services/event-lifecycle/initializeEventReviewState.ts`, `src/lib/services/event-review/eventAttendancePolicy.ts`.
 
