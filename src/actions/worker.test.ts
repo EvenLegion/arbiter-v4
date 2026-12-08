@@ -13,7 +13,7 @@ import { createLog } from "../log.ts";
 import { commandInteraction } from "../testing/interaction.ts";
 import { defineAction } from "./steps.ts";
 import { Slots, SLOTS } from "./slots.ts";
-import { createActions } from "./worker.ts";
+import { claimRetryDelay, createActions } from "./worker.ts";
 
 function pingRouter() {
   const unreachable = "postgres://127.0.0.1:1/arbiter_test";
@@ -98,4 +98,10 @@ test("a running bulk action leaves the other slots to interactive actions", () =
   expect(slots.has(true)).toBe(false);
   expect(slots.has(false)).toBe(true);
   expect(slots.reserveFree()).toEqual({ free: SLOTS - 1, bulkFree: 0 });
+});
+
+test("a failed claim is tried again after 5 s, then 30 s, then every 2 minutes", () => {
+  expect([1, 2, 3, 4, 10].map(claimRetryDelay)).toEqual([
+    5_000, 30_000, 120_000, 120_000, 120_000,
+  ]);
 });

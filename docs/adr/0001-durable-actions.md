@@ -120,7 +120,7 @@ Statement count is a design goal. Rules:
 - A bulk action's statements grow with its duration, not its member count. Items are inserted in one multi-row statement. Results are buffered in memory and flushed every 15 s or 50 results as one multi-row upsert plus one `Action` update (progress, lease, fencing check). `once` effects are pre-marked 25 members at a time.
 - A worker adds one lease renewal every 20 s while any of its actions runs, one claim after each action ends, and, after its first five minutes, one read of the next due time per poll or timed claim (D370, D372).
 - Domain writes are multi-row too: 100 awards are one `INSERT … ON CONFLICT (retryKey) DO NOTHING`.
-- The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 5 minutes after startup (to pick up work an older instance handed back; the window outlasts the longest upgrade overlap, [ADR 0015](0015-zero-downtime-upgrades.md)).
+- The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 5 minutes after startup (to pick up work an older instance handed back; the window outlasts the longest upgrade overlap, [ADR 0015](0015-zero-downtime-upgrades.md)). A failed claim is tried again after 5 s, 30 s, then every 2 minutes, and holds back these automatic wakes meanwhile (D490).
 - A crash loses at most one unflushed buffer. Those members are checked again, which is harmless for `retry` effects; pre-marked `once` items become `WARNED`, noted "may not have been delivered".
 
 Rough count for finalising an event with 100 attendees, then giving all of them a medal:
