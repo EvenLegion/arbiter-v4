@@ -14,6 +14,7 @@ import {
   Routes,
 } from "discord.js";
 import type { Log } from "../../log.ts";
+import { createInboundGate } from "../inbound-gate.ts";
 import type { Interaction, MemberEvent } from "../interactions.ts";
 import { LIMITS } from "../outbound-queue.ts";
 import { DiscordError, type Discord } from "../port.ts";
@@ -32,6 +33,7 @@ export interface Inbound {
 export interface LiveDiscord {
   readonly discord: Discord;
   listen(inbound: Inbound): () => void;
+  settled(timeoutMs: number): Promise<number>;
   destroy(): Promise<void>;
 }
 
@@ -66,6 +68,51 @@ export async function connectDiscord(options: {
   client.on(Events.Warn, (message) => {
     log.warn(message);
   });
+
+  const logFailure = (what: string) => (error: unknown) => {
+    log.error({ err: error }, `${what} failed`);
+  };
+  const gate = createInboundGate<MemberEvent>();
+  const onJoin = (member: GuildMember) => {
+    if (member.guild.id !== guildId) return;
+    gate.push(
+      {
+        type: "memberJoined",
+        member: toMember(member),
+        guildName: member.guild.name,
+        joinedAt: member.joinedAt,
+      },
+      logFailure("Member join"),
+    );
+  };
+  const onUpdate = (
+    before: GuildMember | PartialGuildMember,
+    after: GuildMember,
+  ) => {
+    if (after.guild.id !== guildId) return;
+    const member = toMember(after);
+    if (before.partial) {
+      gate.push(
+        {
+          type: "memberRolesChanged",
+          member,
+          added: [],
+          removed: [],
+          unknownBefore: true,
+        },
+        logFailure("Member role change"),
+      );
+      return;
+    }
+    const difference = roleDifference(roleIdsOf(before), member.roleIds);
+    if (difference === null) return;
+    gate.push(
+      { type: "memberRolesChanged", member, ...difference },
+      logFailure("Member role change"),
+    );
+  };
+  client.on(Events.GuildMemberAdd, onJoin);
+  client.on(Events.GuildMemberUpdate, onUpdate);
 
   const ready = once(client, Events.ClientReady);
   await client.login(options.token);
@@ -121,10 +168,6 @@ export async function connectDiscord(options: {
     "Discord gateway ready",
   );
 
-  const logFailure = (what: string) => (error: unknown) => {
-    log.error({ err: error }, `${what} failed`);
-  };
-
   return {
     discord: liveDiscord(guild, applicationId, membersLoaded),
     listen(inbound) {
@@ -137,56 +180,18 @@ export async function connectDiscord(options: {
           );
           return;
         }
-        inbound.interaction(ix).catch(logFailure("Interaction"));
-      };
-      const onJoin = (member: GuildMember) => {
-        if (member.guild.id !== guildId) return;
-        inbound
-          .memberEvent({
-            type: "memberJoined",
-            member: toMember(member),
-            guildName: member.guild.name,
-            joinedAt: member.joinedAt,
-          })
-          .catch(logFailure("Member join"));
-      };
-      const onUpdate = (
-        before: GuildMember | PartialGuildMember,
-        after: GuildMember,
-      ) => {
-        if (after.guild.id !== guildId) return;
-        const member = toMember(after);
-        if (before.partial) {
-          inbound
-            .memberEvent({
-              type: "memberRolesChanged",
-              member,
-              added: [],
-              removed: [],
-              unknownBefore: true,
-            })
-            .catch(logFailure("Member role change"));
-          return;
-        }
-        const difference = roleDifference(roleIdsOf(before), member.roleIds);
-        if (difference === null) return;
-        inbound
-          .memberEvent({
-            type: "memberRolesChanged",
-            member,
-            ...difference,
-          })
-          .catch(logFailure("Member role change"));
+        gate.track(inbound.interaction(ix), logFailure("Interaction"));
       };
       client.on(Events.InteractionCreate, onInteraction);
-      client.on(Events.GuildMemberAdd, onJoin);
-      client.on(Events.GuildMemberUpdate, onUpdate);
+      gate.open((event) => inbound.memberEvent(event));
       return () => {
         client.off(Events.InteractionCreate, onInteraction);
         client.off(Events.GuildMemberAdd, onJoin);
         client.off(Events.GuildMemberUpdate, onUpdate);
+        gate.close();
       };
     },
+    settled: (timeoutMs) => gate.settled(timeoutMs),
     destroy: () => client.destroy(),
   };
 }

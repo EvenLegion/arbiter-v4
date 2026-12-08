@@ -9,6 +9,8 @@ services:
     environment:
       DISCORD_FAKE: "0"
     restart: unless-stopped
+    # Node is not built to be PID 1; a small init forwards signals and reaps children (STE-2068).
+    init: true
     # ADR 0015 step 5: the old instance gets 45 s to hand back its work after SIGTERM.
     stop_grace_period: 45s
     stop_signal: SIGTERM

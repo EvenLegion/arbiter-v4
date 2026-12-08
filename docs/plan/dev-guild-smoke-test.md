@@ -79,6 +79,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 
 - [ ] A test account joins: one welcome message with working channel links; a returning member with awards gets their badge role back. A member who left holding Navy and rejoins with no roles no longer counts as Navy in `/staff medals give` eligibility.
 - [ ] Give a test account a role that is no division, badge or divider role: `/staff actions list` shows no `member.roles-changed` for it.
+- [ ] Stop the bot, start it, and have a test account join while it logs in (before "Ready: ingress on"): the welcome is posted once it is ready. Send SIGTERM while it is still migrating or logging in: it exits at once.
 - [ ] `/staff member accept member: name:`: base nickname stored, Initiate role added, nickname becomes `INT | name` (or the seeded prefix).
 - [ ] `/staff member accept` with a name that would make the nickname over 32 characters: refused, nothing changed. With the bot's role moved below the Initiate role: the report says the base nickname was saved and the Initiate role was not; after moving the bot's role back, running the command again adds the role and sets the nickname. On a staff member, the nickname is set too.
 - [ ] Add and remove a division role by hand in Discord: the nickname prefix follows within a few seconds, and `/staff actions list` shows one `member.roles-changed` per change, none for the bot's own edits.

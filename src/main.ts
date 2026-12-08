@@ -29,6 +29,7 @@ import { createIncidents } from "./incidents/reporter.ts";
 import { createLog } from "./log.ts";
 
 const READY_FILE = join(tmpdir(), "arbiter-ready");
+const INGRESS_SETTLE_MS = 5_000;
 
 const config = loadConfig();
 const log = createLog(config.logLevel);
@@ -54,6 +55,21 @@ const exitOnError = (what: string) => (error: unknown) => {
 };
 process.on("uncaughtException", exitOnError("Uncaught exception"));
 process.on("unhandledRejection", exitOnError("Unhandled rejection"));
+
+let shutdown: ((signal: NodeJS.Signals) => Promise<void>) | undefined;
+let stopping = false;
+let pruneTimer: NodeJS.Timeout | undefined;
+const onSignal = (signal: NodeJS.Signals) => {
+  if (shutdown !== undefined) {
+    void shutdown(signal);
+    return;
+  }
+  notReady();
+  log.info({ signal }, "Stopping during startup, before any work was taken");
+  process.exit(0);
+};
+process.on("SIGTERM", onSignal);
+process.on("SIGINT", onSignal);
 
 const migrated = await migrate(config.databaseUrl);
 log.info(
@@ -121,6 +137,7 @@ const bot = await createApp(
 stopWork = () => {
   void bot.app.actions.stop();
 };
+shutdown = stop;
 stopIngress =
   live?.listen({
     interaction: (ix) => bot.router.ingress(ix),
@@ -129,62 +146,64 @@ stopIngress =
 
 bot.app.actions.start();
 await bot.readyReviews();
-let pruneTimer: NodeJS.Timeout | undefined;
-const schedulePrune = (delayMs: number) => {
-  pruneTimer = setTimeout(prune, delayMs);
-};
-const prunes = streak((incident) => incidents.report(incident), {
-  key: "prune",
-  down: {
-    severity: "warning",
-    title: "The daily cleanup keeps failing",
-    body: "Recording the daily prune of old actions or the daily summary failed 3 times in a row; I try again every 5 minutes.",
-    todo: "Old actions pile up and no daily summary is posted until it works; the log has the error.",
-  },
-});
-function prune(): void {
-  submitPrune(bot.app)
-    .then(() => submitDigest(bot.app))
-    .then(
-      () => {
-        prunes.succeeded();
-        schedulePrune(PRUNE_EVERY_MS);
+if (!stopping) goLive();
+
+function goLive(): void {
+  const schedulePrune = (delayMs: number) => {
+    pruneTimer = setTimeout(prune, delayMs);
+  };
+  const prunes = streak((incident) => incidents.report(incident), {
+    key: "prune",
+    down: {
+      severity: "warning",
+      title: "The daily cleanup keeps failing",
+      body: "Recording the daily prune of old actions or the daily summary failed 3 times in a row; I try again every 5 minutes.",
+      todo: "Old actions pile up and no daily summary is posted until it works; the log has the error.",
+    },
+  });
+  function prune(): void {
+    submitPrune(bot.app)
+      .then(() => submitDigest(bot.app))
+      .then(
+        () => {
+          prunes.succeeded();
+          schedulePrune(PRUNE_EVERY_MS);
+        },
+        (error: unknown) => {
+          prunes.failed();
+          log.error(
+            { err: error, retryInMs: PRUNE_RETRY_MS },
+            "The daily prune or summary was not recorded; retrying",
+          );
+          schedulePrune(PRUNE_RETRY_MS);
+        },
+      );
+  }
+  prune();
+  bot.tracker.start();
+  writeFileSync(READY_FILE, `${process.pid}\n`);
+  incidents.report(readyIncident(version));
+  log.info(
+    {
+      version,
+      discord: live === null ? "fake" : "live",
+      divisions: bot.app.divisions.list().length,
+      readyFile: READY_FILE,
+    },
+    "Ready: ingress on",
+  );
+  if (live !== null) {
+    bot.selfCheck.run().then(
+      (findings) => {
+        log.info({ problems: findings.length }, "Setup check done");
       },
       (error: unknown) => {
-        prunes.failed();
-        log.error(
-          { err: error, retryInMs: PRUNE_RETRY_MS },
-          "The daily prune or summary was not recorded; retrying",
-        );
-        schedulePrune(PRUNE_RETRY_MS);
+        log.error({ err: error }, "Setup check could not run");
       },
     );
-}
-prune();
-bot.tracker.start();
-writeFileSync(READY_FILE, `${process.pid}\n`);
-incidents.report(readyIncident(version));
-log.info(
-  {
-    version,
-    discord: live === null ? "fake" : "live",
-    divisions: bot.app.divisions.list().length,
-    readyFile: READY_FILE,
-  },
-  "Ready: ingress on",
-);
-if (live !== null) {
-  bot.selfCheck.run().then(
-    (findings) => {
-      log.info({ problems: findings.length }, "Setup check done");
-    },
-    (error: unknown) => {
-      log.error({ err: error }, "Setup check could not run");
-    },
-  );
+  }
 }
 
-let stopping = false;
 async function stop(signal: NodeJS.Signals): Promise<void> {
   if (stopping) return;
   stopping = true;
@@ -192,9 +211,18 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   notReady();
   log.info({ signal }, "Stopping: ingress off");
   gateway.stop();
-  bot.stop();
   clearTimeout(pruneTimer);
-  await bot.settleMemberEvents();
+  const [unfinished] = await Promise.all([
+    live?.settled(INGRESS_SETTLE_MS) ?? 0,
+    bot.settleMemberEvents(),
+  ]);
+  if (unfinished > 0) {
+    log.warn(
+      { unfinished },
+      "Stopping with interactions or member events still being handled",
+    );
+  }
+  bot.stop();
   await bot.tracker.stop();
   const handedBack = await bot.app.actions.stop();
   await incidents.flushNow(stoppingIncident(version, handedBack), EXIT_POST_MS);
@@ -205,5 +233,3 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   log.info("Stopped");
   process.exit(0);
 }
-process.on("SIGTERM", (signal) => void stop(signal));
-process.on("SIGINT", (signal) => void stop(signal));
