@@ -164,7 +164,7 @@ export const setupFailedKept = (state: EventState) =>
   `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is.`;
 
 export const STILL_SETTING_UP =
-  "This draft is still being set up. Try again once its thread appears.";
+  "This draft is still being set up. Try again once its thread appears, or cancel the draft.";
 
 export const noLongerIn = (expected: EventState, state: EventState) =>
   `This event is no longer in ${stateLabel(expected)} state (current state: ${stateLabel(state)}).`;

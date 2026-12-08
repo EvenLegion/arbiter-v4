@@ -148,7 +148,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `removeRole`             | badge swap down, division selector leave                                             |
 | `setNickname`            | `/staff nickname set`; clearing a nickname                                           |
 | `listVoiceChannels`      | `/event add-channel` autocomplete lists voice and stage channels                      |
-| `gatewayReady`           | block the bot's outbound traffic for two minutes during an event: the log shows no attendance tick until it reconnects, and the review shows the gap as untracked |
+| `gatewayReady`           | block the bot's outbound traffic for two minutes during an event: once discord.js notices the dead connection (one or two heartbeats, about a minute) the log shows no attendance tick until it reconnects, and the review shows the gap as untracked |
 | `voiceMembers`           | attendance; a member in the parent and a child channel is credited once, a bot in the channel is not; a channel deleted mid-event reads as missing |
 | `voiceChannelOf`         | `/event setup` from a voice channel, a stage channel, and from no channel                   |
 | `renameChannel`          | `/event setup`, **End**; the third rename in ten minutes is rescheduled, not waited    |
