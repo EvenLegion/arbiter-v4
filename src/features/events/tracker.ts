@@ -26,7 +26,11 @@ interface Tracked {
   readonly id: number;
   lastTickAt: Date;
   readonly channelIds: readonly string[];
-  retry?: { readonly sample: readonly Member[]; readonly failures: number };
+  retry?: {
+    readonly sample: readonly Member[];
+    readonly at: Date;
+    readonly failures: number;
+  };
 }
 
 export function createTracker(deps: {
@@ -45,8 +49,25 @@ export function createTracker(deps: {
   const pending = new Set<Promise<void>>();
   let started = false;
   let checking = false;
+  let loading: Promise<void> | undefined;
+  let queued: Promise<void> | undefined;
 
-  async function reload(): Promise<void> {
+  function reload(): Promise<void> {
+    if (loading === undefined) {
+      loading = read().finally(() => {
+        loading = undefined;
+      });
+      return loading;
+    }
+    const next = () => {
+      queued = undefined;
+      return reload();
+    };
+    queued ??= loading.then(next, next);
+    return queued;
+  }
+
+  async function read(): Promise<void> {
     const rows = await db.query.event.findMany({
       where: eq(event.state, "ACTIVE"),
       columns: { id: true, trackingLastTickAt: true, startedAt: true },
@@ -102,7 +123,8 @@ export function createTracker(deps: {
     return voiceSnapshot(lists);
   }
 
-  async function tick(tracked: Tracked, now: Date): Promise<void> {
+  async function tick(tracked: Tracked, checkedAt: Date): Promise<void> {
+    const now = tracked.retry?.at ?? checkedAt;
     let present = tracked.retry?.sample;
     try {
       present ??= await sample(tracked);
@@ -125,7 +147,7 @@ export function createTracker(deps: {
     } catch (error) {
       const failures = (tracked.retry?.failures ?? 0) + 1;
       if (present !== undefined && failures <= RETRIES) {
-        tracked.retry = { sample: present, failures };
+        tracked.retry = { sample: present, at: now, failures };
         log.warn({ err: error, eventId: tracked.id }, "Tick failed; retrying");
         return;
       }
