@@ -130,7 +130,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-05 App wiring and members core
 
-**Scope.** `src/app.ts` (`createApp`) and `createTestApp`. `features/members/`: the division cache, `capabilities(roleIds)` (staff, event operator, Centurion, Optio, Legionnaire), the router's `authorize`, and `ensureUsers(members)` as one multi-row upsert that never overwrites an existing base nickname (a new row uses nickname, else global name, else username). The `DISCORD_FAKE=1` boot path. `./dev` completed.
+**Scope.** `src/app.ts` (`createApp`) and `createTestApp`. `features/members/`: the division cache, `capabilities(roleIds)` (staff, event operator, Centurion, Optio, Legionnaire), the router's `authorize`, and `ensureUsers(members)` as one multi-row upsert that never overwrites an existing base nickname (a new row uses nickname, else global name, else username). The `DISCORD_FAKE=1` boot path. `./dev` completed. Attach `pool.on("error", …)` (`src/db/client.ts`) to the logger, so an idle client dropped by a database restart or failover does not crash the process.
 
 **Tests.**
 - unit: a table of capabilities for a staff division role, `CENT`, `OPT` and none.
@@ -474,5 +474,5 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 ## Blocked on the owner (Spacesai1or)
 
 - **AV4-94 First dev guild smoke pass.** Needs the dev guild and bot credentials (N4 in [decisions-for-owner.md](decisions-for-owner.md)). Run the whole [smoke checklist](dev-guild-smoke-test.md), including the failure drills. This is the first time any command meets Discord, so expect wiring fixes; each ships as its own small PR and a 4.0.x release. It can start as soon as the credentials exist, in step with the slices.
-- **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events).
+- **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, diff the copy's schema (`describeSchema`) against a freshly replayed v3 database, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events).
 - **AV4-96 Contract migration.** Once rollback to v3 is retired: re-run the points backfill, set `Merit.points` `NOT NULL`, drop the join from `meritTotals`, and remove what v3 alone needed.

@@ -56,7 +56,8 @@ env_file() {
 }
 
 db_setup() {
-  say "Database setup arrives with AV4-02 (pnpm db:setup); skipping"
+  say "Setting up this checkout's dev database"
+  pnpm db:setup
 }
 
 start() {
@@ -77,7 +78,9 @@ case "${1:-}" in
     check_tools; install; postgres_up
     DB_TEST_ADMIN_URL="$(admin_url)" pnpm test ;;
   reset)
-    die "reset arrives with AV4-02, which creates this checkout's dev database" ;;
+    check_tools; install; postgres_up; env_file
+    say "Dropping and rebuilding this checkout's dev database"
+    pnpm db:setup --reset ;;
   down)
     docker compose down ;;
   *)

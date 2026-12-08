@@ -5,6 +5,8 @@ catalog:
   "@types/pg": 8.23.1
   discord-api-types: 0.38.62
   discord.js: 14.28.1
+  drizzle-kit: 0.31.11
+  drizzle-orm: 0.45.4
   lint-staged: 17.6.2
   oxlint: 1.95.0
   oxlint-tsgolint: 7.0.2009
@@ -14,3 +16,7 @@ catalog:
   typescript: 7.0.2
   vitest: 5.1.2
   zod: 4.6.7
+
+# Dependency install scripts stay off (ADR 0016). esbuild, under drizzle-kit, works without its own.
+allowBuilds:
+  esbuild: false
