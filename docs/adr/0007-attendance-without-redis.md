@@ -1,0 +1,49 @@
+# 0007: Attendance is checkpointed to Postgres; no Redis
+
+Status: accepted 2026-12-08.
+
+## Context
+
+v3 keeps live attendance in Redis until the event ends and learns which events are active from a Redis set. An interruption between committing `ACTIVE` and registering in Redis strands the event, a Redis loss erases attendance, and each tick credits a fixed interval whatever time has passed. Redis was added to avoid billed Postgres writes. Wyatt accepted keeping v3's sampling and award rules, checkpointing progress, resuming from saved totals and leaving unobserved time uncounted.
+
+## Decision
+
+Drop Redis. Postgres is the only registry of active events and the only store of attendance.
+
+### The tick
+
+- The tracker is an in-process timer, not an action. Every 5 s it checks in memory which `ACTIVE` events are due (`trackingLastTickAt + 60 s`). No statement runs unless a tick is due.
+- A due tick reads the non-bot members of the event's parent and child voice channels from the gateway cache (each member once) and runs **one statement** that does all of this atomically:
+  1. advance `Event.trackingLastTickAt` to now and add 60 to `Event.trackedSeconds`, only if the event is still `ACTIVE` and the stored `trackingLastTickAt` is at least 60 s old;
+  2. if that update matched, add 60 to `EventParticipantStat.attendedSeconds` for every present member (multi-row upsert, user IDs resolved by joining `User` on `discordUserId`).
+- This statement is handwritten SQL (a data-modifying CTE) in `src/features/events/tick.sql.ts`. It is the hottest write in the bot, and one statement is both the cheapest and the only way to make the guard and the credit atomic without a transaction.
+- Voice members with no `User` row are upserted first (one multi-row statement, only when an unseen ID appears; seen IDs are remembered in memory).
+- Cost: 1 statement per active event per minute. A three-hour event is about 180 statements.
+
+The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERVAL_SECONDS`). Nothing is held in memory between ticks, so there is nothing to lose.
+
+### What the guard gives
+
+- **Restart**: the new process loads `ACTIVE` events and their `trackingLastTickAt` and ticks when due. Time the bot was down is credited to nobody.
+- **Two instances during an upgrade**: both try; the guard lets exactly one tick per interval through ([ADR 0015](0015-zero-downtime-upgrades.md)).
+- **Start**: sets `ACTIVE`, `startedAt` and `trackingLastTickAt = startedAt` in one update. There is no second registration step.
+- **End**: no partial-interval credit. As in v3, a member is credited whole intervals only, and each stat is capped at the event's actual duration.
+- If a tick's statement fails, it is retried twice within the interval with the same sample, then dropped and logged as an error.
+
+`trackedSeconds` tells staff how much of the event was observed. The review header shows "Tracked 170 of 180 min" when they differ, and staff adjust decisions by hand. Thresholds are not changed automatically.
+
+### Ending an event
+
+The end action commits in one transaction: lock the `Event` row, set `ENDED_PENDING_REVIEW` and `endedAt`, cap every stat at the duration, insert a default decision for every stat that has none, and set `reviewReadyAt`. A review with no attendees is valid and ready. The review message is posted by a later step of the same action.
+
+Default decision, unchanged from v3: `MERIT` when `attendedSeconds / min(actualSeconds, expectedEventDuration × 60) >= 0.5`. Every v4 event has an expected duration, so v3's legacy threshold setting is not carried over.
+
+### Channel reservation
+
+A voice channel belongs to at most one `DRAFT` or `ACTIVE` event. Setup and add-channel check this inside their transaction ([ADR 0008](0008-postgres-locks.md)). Unlike v3, the check also covers the primary channel, and channel rows are kept after finalization as history.
+
+## Consequences
+
+- One fewer service to run, and an event can no longer be active without being tracked.
+- Tick times are aligned to each event's start rather than a global clock, so a member's credit can differ from v3's by under one interval.
+- AV4-31 measures statements per event-hour and restart loss, and records both in the PR.

@@ -1,0 +1,121 @@
+# Decisions for Wyatt
+
+Calls made while you were away that the grill did not settle. Each has the reason and how to reverse it. Nothing here is irreversible: every schema change is additive, and v3 can still run on the database until the contract migration (AV4-96).
+
+Implementers append to section D when a ticket forces a call.
+
+Decisions you made yourself are recorded in the ADRs, not here: the durable action queue and batching for statement count (ADR 0001), a small test suite and a nimble CI (ADR 0010), Codex and Claude as reviewers (ADR 0012), Changesets starting at 4.0.0 (ADR 0013), WhiskTaker v4's tooling (ADR 0016).
+
+## Needs you
+
+Nothing below blocks slice 1. N4 matters most: with a small test suite, the dev guild is the only place a command is run end to end.
+
+| # | What | Why it is yours |
+| - | ---- | --------------- |
+| N1 | **Claude review trigger.** In Claude's organisation settings, turn Review on for `arbiter-v4` and set its trigger to **Manual**. | A newly added repository defaults to "After every push", which reviews and bills every push. ADR 0012 assumes Manual. |
+| N2 | **Repository settings.** Squash merge only, with the PR title as the commit message. Branch protection on `main` requiring the check `check`. A `production` environment that requires your approval. | Needs repository admin. |
+| N3 | **`RELEASE_TOKEN`**: a fine-grained token or GitHub App token that can open PRs. | Without it, CI does not start on the version PR and must be started by hand. |
+| N4 | **Dev guild**: its guild ID, a bot application and token with the Server Members intent, and its role IDs for `db/seed/dev-guild.ts`. | Only you can create the application. Until it exists, command wiring is checked by types and review only, and AV4-94 (the first full smoke pass) cannot start. Prerequisites are in the [smoke test](dev-guild-smoke-test.md). |
+| N5 | **Is production v4 the same Discord application as v3?** | If yes, the badge emojis and old messages carry over. If not, application emojis must be uploaded again and v3's posted messages cannot be edited by v4. |
+| N6 | **Production Postgres**: which host, plan and major version at cutover, and its price per statement. | The statement budgets in ADR 0001 and 0007 are sized for per-statement billing. The numbers decide whether the 60 s tick is right. Dev and CI use Postgres 17, as v3 does. |
+| N7 | **Deploy access**: the items in the table in [ADR 0014](../adr/0014-deploy-pipeline.md), then `DEPLOY_ENABLED=true`. | The pipeline is inert until you add them. |
+| N8 | **Host award.** v3 gives the host one Centurion Host Merit (2 points) on every finalization with merits, whatever the tier, and v4 keeps that. Confirm it is intended. | A rule about merits, not about code. |
+
+## A. Architecture
+
+**A1. No framework; routes go straight to discord.js** (ADR 0004). v3's Sapphire preconditions and listeners hid the order of acknowledge, authorise and run, and that order is what v4 has to control. Reverse: AV4-09 gives a verdict after the first real command; the router is one file.
+
+**A2. Every state change is an action, including review buttons and the division selector** (ADR 0001). One path means one place for acknowledgement, retry and reporting. A simple action costs 2 extra statements. Reverse: mark a route `ui` and write directly; the engine does not care.
+
+**A3. Acknowledge first, then record.** Discord gives 3 seconds, and it accepts one acknowledgement per interaction, which is also what makes two instances safe. The cost: if the insert fails after the acknowledgement, the user sees "Not recorded, nothing was changed. Try again." No request is accepted and then lost silently.
+
+**A4. Engine numbers**: 4 actions at once, 1 bulk action at a time, 5 attempts, backoff 5 s, 30 s, 2 min, 10 min, lease 60 s, bulk progress saved every 15 s or 50 results. Reverse: constants in `src/actions/`.
+
+**A5. A `once` effect is never repeated blindly.** A DM, ping or new message interrupted by a crash is reported as "may not have been delivered" instead of being sent again. A missed DM is better than a doubled ping to the whole server.
+
+**A6. Reports go to the reply, then a DM, then storage.** After 15 minutes Discord's reply token is dead, so the report is sent by DM and is always in `/staff actions show`. `/staff actions list|show|cancel` is new.
+
+**A7. Failures of background actions have no alert channel.** A failed member-join or role-change action appears in the logs and in `/staff actions list`. Reverse: add a channel ID to config and post there from the report step.
+
+**A8. Outbound queue numbers** (ADR 0003): 8 calls in flight, at most 2 of them background, at most 4 background starts per second, any rate-limit wait over 5 s fails fast and reschedules. Reverse: constants.
+
+**A9. No Redis.** Attendance is a 60 s tick, one SQL statement per active event, kept in Postgres (ADR 0007). About 60 statements per event-hour. A member is credited per whole tick: no credit for part of an interval, and none while the bot is offline. `trackedSeconds` records how much the bot saw, and the review shows it. Reverse: `EVENT_TRACKING_INTERVAL_SECONDS`.
+
+**A10. Postgres is the only lock** (ADR 0008): unique keys, compare-and-set, the event row lock, and a transaction advisory lock for channel reservation. No in-memory locks, no session locks, no LISTEN/NOTIFY.
+
+**A11. v3's schema is adopted, not copied** (ADR 0005). v3's six migrations are the baseline, verified by checksum against `_prisma_migrations`. Every v4 migration is additive until cutover is proven. New tables and columns use v3's naming.
+
+**A12. `Merit.points` is nullable until the contract migration**, so v3 can still insert during a rollback. Totals are `COALESCE(points, type amount)`. Legacy rows have no source. Retry keys: `manual:<actionId>`, `event:<eventId>:attendee:<userId>`, `event:<eventId>:host` (ADR 0006).
+
+**A13. Deleting a user no longer deletes their history.** The foreign keys from awards and hosted events change from cascade to restrict. Nothing in v3 or v4 deletes users, so this only blocks an accident.
+
+**A14. One package, not a pnpm workspace** (ADR 0016). WhiskTaker splits `db` and `env` into packages because three apps share them; here one bot would be their only consumer. The folders keep WhiskTaker's shape, so the split is a rename later. Everything else is copied: versions, tsconfig, oxlint with its custom rules (including no comments in code), prettier and the pre-commit hook, vitest projects, the env check, compose, script names, the CI steps. Different on purpose: CI on GitHub-hosted runners, no build step, zod instead of Effect, v3's table naming.
+
+**A15. Config** (ADR 0009): v3's variable names are kept, about 200 are dropped, and division role IDs live only in the `Division` table. `/dev` commands exist only where `DEV_GUILD_ID` equals the guild ID.
+
+**A16. Custom IDs are new.** Buttons on messages v3 posted answer "This control is no longer active." At cutover, open reviews and name requests are finished on v3 first and the division selector is reposted (AV4-95).
+
+**A17. Finished actions are deleted after 90 days.** Awards and events are never deleted. Reverse: a constant.
+
+**A18. Dev environment** (ADR 0011): `./dev` with Postgres 17 in Docker Compose on port 54329, one database per checkout. Homebrew Postgres works by setting two variables. Compose is the default because it is the same on every machine and in CI. `./dev fake` boots the bot with no credentials to prove boot, shutdown and the deploy script; it is not a simulated Discord and cannot run commands.
+
+**A19. Claude reviews on request, not on every PR** (ADR 0012). Codex gates every PR. `@claude review` is used before a Fable review and to settle a disputed finding. Reverse: change the trigger setting (N1); nothing in the repository changes.
+
+**A20. Which PRs are architecture-sensitive** (ADR 0012): engine, router, outbound queue, migrate runner, tracker, deploy, workflows, any migration, any ADR change. Eleven of the planned tickets.
+
+**A21. Release notes follow WhiskTaker's rules; the version PR is automatic** (ADR 0013). One line per PR starting `Added:`, `Changed:`, `Fixed:`, `Removed:` or `Internal:`, `minor` or `patch`, never `major`, checked by CI. Unlike WhiskTaker, where someone runs a script to open the release PR, the Changesets action keeps it open, as you asked. Conventional Commit titles stay, for a readable history.
+
+**A22. No release candidates.** The version PR stays open until AV4-90 merges; then 4.0.0 is released. Fixes from the dev guild test and the rehearsal ship as 4.0.x. Releasing does not deploy. Reverse: `changeset pre enter rc`.
+
+**A23. Images on GHCR**, private, `ghcr.io/evenlegion/arbiter-v4`. Reverse: change the registry in one workflow.
+
+**A24. The deploy pipeline ships inert** (ADR 0014): two gates, an unset `DEPLOY_ENABLED` variable and an approval on the `production` environment, with no production secret anywhere.
+
+**A25. Upgrades overlap, with no leader** (ADR 0015). The new container starts beside the old one and the old one stops once the new one is healthy. Every kind of work is already safe for two instances, so no proxy, lease or heartbeat is needed. A crash is not covered: for those seconds interactions fail and ticks are not credited.
+
+**A26. What gets a test** (ADR 0010). A rule gets a unit test. A guarantee only Postgres can prove gets one database test. The engine's guarantees are tested once, in the engine. Routes, views, message text, the live adapter and handlers that only compose tested functions get none, and there is one test that crosses features (AV4-90). FakeDiscord is a recorder of about 150 lines. The cost: a wiring mistake in a command is found in the dev guild, not in CI. Reverse: add tests where the smoke pass keeps finding the same kind of mistake.
+
+**A27. CI is one job.** No image build, container start or deploy rehearsal on a pull request; those are run by hand in AV4-80 and AV4-81 and recorded in the PR. The image is built when `main` changes.
+
+## B. Behaviour that differs from v3
+
+**B1. Discord roles are the truth for divisions that have a role.** The table mirrors them. `/staff division add|remove` changes the role, and the mirror follows. v3 wrote the table, then the next role event reverted it. Divisions without a role are rows only and are never touched by reconciliation.
+
+**B2. Browse ranks counts every non-bot member currently in the server**, on the 36-tier ladder. v3 counted database users, including people who had left.
+
+**B3. `/merits` is always private.** v3 had a `private` option.
+
+**B4. `/event setup`** checks the reservation on the caller's voice channel before creating anything, renames the channel last, and leaves its reply in place. Cancelling does not restore the channel's old name.
+
+**B5. `/event add-channel` offers every unreserved voice channel**, newest first, with no age window.
+
+**B6. Tracked channel rows stay after finalization**, as history. Reservation looks only at draft and active events.
+
+**B7. A voice member the database has never seen gets a user row during the tick** and is credited. v3 dropped them.
+
+**B8. Review buttons set a decision; they do not flip it.** Two reviewers clicking at once end in the state the last one asked for. The minimum-attendance variable is gone; the rule is 50% of the shorter of actual and expected duration.
+
+**B9. Name changes**: one pending request per member, and approval sets the Discord nickname for staff too. v3 allowed several pending requests and skipped staff.
+
+**B10. `/staff member accept` creates the user when missing and can be run again** after a partial failure. v3 rolled back by hand and could leave half of it.
+
+**B11. Account replacement** keeps v3's rules and adds a preview with a **Confirm** button. It is refused while either account has attendance in an active or unreviewed event. When both accounts were awarded for the same event, both awards are kept and the preview names them. The old user is marked `mergedIntoUserId`. The API tables are left alone.
+
+**B12. An event medal run asks for confirmation with the number of recipients**, and keeps going past 15 minutes.
+
+**B13. Bulk commands plan first and touch only members who need a change.** v3's 12-minute cutoff is gone; a run continues until done or cancelled.
+
+**B14. Role changes are handled at once, with no debounce**, and the bot's own changes are ignored. v3 waited on a timer and reacted to its own edits.
+
+**B15. Automatic nickname reconciles still skip staff**, as in v3. `/staff nickname set`, member acceptance and name-change approval include them.
+
+**B16. Finalization no longer reconciles nicknames.** Nicknames stopped depending on merits when the rank symbol was retired.
+
+## C. Not decided, by design
+
+- **The contract migration** (`Merit.points NOT NULL`, removing what only v3 needed) waits until rollback to v3 is retired (AV4-96).
+- **The cutover runbook** is written during the rehearsal on a copy of production (AV4-95).
+
+## D. Decisions made during implementation
+
+_Implementers add entries here: the decision, the reason, how to reverse it, the ticket._

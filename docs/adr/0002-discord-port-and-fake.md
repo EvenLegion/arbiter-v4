@@ -1,0 +1,74 @@
+# 0002: A narrow Discord port with a small fake
+
+Status: accepted 2026-12-08.
+
+## Context
+
+There are no dev bot credentials yet, and every feature must be testable without Discord. v3's services take `Guild` and `GuildMember` objects, so its tests mock discord.js in 46 files and stub objects by cast.
+
+## Decision
+
+Feature code never imports `discord.js`. It talks to Discord through two small surfaces defined in `src/discord/`:
+
+- **Inbound**: plain interaction and event objects that the router hands to handlers.
+- **Outbound**: the `Discord` port, bound to the one configured guild.
+
+Only `src/discord/live/` imports `discord.js`; lint enforces it. Message payloads are plain objects typed with `discord-api-types/v10` (type-only imports are allowed anywhere). There are no builders.
+
+```ts
+// src/discord/port.ts (sketch; AV4-03 finalises names)
+export interface Discord {
+  // members and roles (reads come from the gateway cache)
+  getMember(userId: string): Promise<Member | null>;
+  listMembers(): Promise<Member[]>;
+  listRoles(): Promise<Role[]>;
+  addRole(userId: string, roleId: string, reason: string): Promise<void>;
+  removeRole(userId: string, roleId: string, reason: string): Promise<void>;
+  setNickname(userId: string, nickname: string | null, reason: string): Promise<void>;
+  // channels, threads, voice
+  listVoiceChannels(): Promise<VoiceChannel[]>;
+  voiceMembers(channelId: string): Promise<VoiceMember[] | null>; // null: channel missing
+  renameChannel(channelId: string, name: string, reason: string): Promise<void>;
+  createThread(channelId: string, thread: NewThread): Promise<{ threadId: string; starterMessageId?: string }>;
+  findThread(channelId: string, name: string): Promise<{ threadId: string } | null>;
+  archiveThread(threadId: string): Promise<void>;
+  deleteThread(threadId: string): Promise<void>;
+  // messages
+  sendMessage(channelId: string, message: Message, opts?: { nonce?: string }): Promise<{ messageId: string }>;
+  editMessage(channelId: string, messageId: string, message: Message): Promise<void>;
+  sendDm(userId: string, message: Message, opts?: { nonce?: string }): Promise<{ messageId: string }>;
+  // replies to an acknowledged interaction, by token
+  editReply(token: string, message: Message): Promise<void>;
+  followUp(token: string, message: Message, opts: { ephemeral: boolean }): Promise<void>;
+  // scheduling class for everything above (ADR 0003)
+  as(priority: "interactive" | "background"): Discord;
+}
+```
+
+Inbound interactions carry `id`, `token`, `actor` (user ID, role IDs, display fields), parsed `options` or `customId` arguments, and the immediate responses: `reply`, `deferReply`, `deferUpdate`, `showModal`, `respondAutocomplete`. Gateway events are `memberJoined` and `memberRolesChanged`.
+
+Errors from the port are `DiscordError` with `kind`: `permission`, `unknown_member`, `unknown_channel`, `unknown_message`, `cannot_dm`, `invalid`, `rate_limited` (with `retryAfterMs`), `unavailable`, `token_expired`. The action engine classifies them ([ADR 0001](0001-durable-actions.md)).
+
+### FakeDiscord: a recorder, not a simulation
+
+`src/discord/fake.ts` implements the port in about 150 lines:
+
+- **State is plain data the test supplies**: members with their roles and nicknames, roles, voice channels and who is in them. Reads return it.
+- **Every write is recorded** in `fake.calls` as `{ method, args }`, and applied to that data where a later read depends on it (roles, nicknames). IDs for new threads and messages come from a counter.
+- **`fake.failNext(method, error)`** makes the next call to a method reject with a `DiscordError`.
+
+That is all. It does not enforce Discord's limits, model the gateway or the interaction lifecycle, or know about rate limits, and it is not a general mocking tool. Limits our code must respect (a 32-character nickname, a 100-character custom ID, 25 choices) are checked by our own pure functions, which have unit tests. What Discord itself does is verified in the [smoke test](../plan/dev-guild-smoke-test.md).
+
+A test that needs an inbound interaction builds a plain object with `src/testing/interaction.ts`; its response functions record what was sent.
+
+A new port method is added to the port, the fake and the live adapter in the same PR, with a line in the smoke test.
+
+### Live adapter
+
+`src/discord/live/` translates between discord.js and the port and holds no rules. It is checked by types in CI and by the dev-guild smoke test, which is why it must stay free of branching logic.
+
+## Consequences
+
+- No test needs a token, and none mocks discord.js.
+- The fake stays small because it promises nothing about Discord. Behaviour that only real Discord shows (permissions, limits, rate limits, rendering, each command end to end) waits for the smoke test.
+- Swapping or upgrading discord.js touches one folder.

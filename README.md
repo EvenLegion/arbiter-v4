@@ -1,4 +1,10 @@
 # Arbiter v4
 
 The Even Legion Discord bot, rewritten from Arbiter v3 (EvenLegion/Arbiter@26a28b4).
-Development runs locally against Postgres and the Arbiter dev Discord guild.
+
+- Start here: [AGENTS.md](AGENTS.md), then [CODING_STANDARDS.md](CODING_STANDARDS.md) and [GLOSSARY.md](GLOSSARY.md).
+- Decisions: [docs/adr/](docs/adr/). The core is [durable actions](docs/adr/0001-durable-actions.md).
+- The build plan: [docs/plan/tickets.md](docs/plan/tickets.md). How work moves: [docs/workflow.md](docs/workflow.md).
+- Calls waiting for Wyatt: [docs/plan/decisions-for-wyatt.md](docs/plan/decisions-for-wyatt.md).
+
+No application code exists yet. AV4-01 adds the scaffold and `./dev`.
