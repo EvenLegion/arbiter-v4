@@ -12,14 +12,21 @@ Nothing below blocks slice 1. N4 matters most: with a small test suite, the dev 
 
 | # | What | Why it is yours |
 | - | ---- | --------------- |
-| N1 | **Claude review trigger.** In Claude's organisation settings, turn Review on for `arbiter-v4` and set its trigger to **Manual**. | A newly added repository defaults to "After every push", which reviews and bills every push. ADR 0012 assumes Manual. |
-| N2 | **Repository settings.** Squash merge only, with the PR title as the commit message. Branch protection on `main` requiring the check `check`. A `production` environment that requires your approval. | Needs repository admin. |
+| N2 | **Branch protection** on `main` requiring the check `check`. | Needs repository admin. Waits for AV4-01, which adds the check. Squash-only merges with the PR title and the `production` environment requiring your approval are already set. |
 | N3 | **`RELEASE_TOKEN`**: a fine-grained token or GitHub App token that can open PRs. | Without it, CI does not start on the version PR and must be started by hand. |
 | N4 | **Dev guild**: its guild ID, a bot application and token with the Server Members intent, and its role IDs for `db/seed/dev-guild.ts`. | Only you can create the application. Until it exists, command wiring is checked by types and review only, and AV4-94 (the first full smoke pass) cannot start. Prerequisites are in the [smoke test](dev-guild-smoke-test.md). |
-| N5 | **Is production v4 the same Discord application as v3?** | If yes, the badge emojis and old messages carry over. If not, application emojis must be uploaded again and v3's posted messages cannot be edited by v4. |
-| N6 | **Production Postgres**: which host, plan and major version at cutover, and its price per statement. | The statement budgets in ADR 0001 and 0007 are sized for per-statement billing. The numbers decide whether the 60 s tick is right. Dev and CI use Postgres 17, as v3 does. |
 | N7 | **Deploy access**: the items in the table in [ADR 0014](../adr/0014-deploy-pipeline.md), then `DEPLOY_ENABLED=true`. | The pipeline is inert until you add them. |
-| N8 | **Host award.** v3 gives the host one Centurion Host Merit (2 points) on every finalization with merits, whatever the tier, and v4 keeps that. Confirm it is intended. | A rule about merits, not about code. |
+
+## Answered
+
+Your answers of 2026-12-08, in your words.
+
+| # | Question | Answer | What follows |
+| - | -------- | ------ | ------------ |
+| N1 | Turn Claude review on for `arbiter-v4` with the Manual trigger. | Done. | `@claude review` works as [ADR 0012](../adr/0012-automated-code-review.md) describes. |
+| N5 | Is production v4 the same Discord application as v3? | "Same Discord application as v3 (choice 1)" | Badge emojis and v3's posted messages carry over. v4 can edit v3's messages, but their buttons still carry v3's custom IDs (A16). |
+| N6 | Production Postgres host, plan and price per statement. | "Prisma, but I'm open to migrating if there's a cheaper option. We also need to keep in mind v3's use of redis to avoid high write cost to Prisma" | The statement budgets stay as designed: v4 has no Redis, so batching and the one-statement tick (A9) are what keep writes cheap. A comparison of Postgres hosts is being written separately in `docs/research/postgres-hosting.md`. |
+| N8 | Does the host always get one Centurion Host Merit when an event is finalized with merits? | "Yes, the host always gets one Centurion Host Merit (choice 1)" | Kept as v3 has it (AV4-42). |
 
 ## A. Architecture
 
