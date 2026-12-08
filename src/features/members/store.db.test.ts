@@ -29,6 +29,7 @@ const member = (n: number, names: Partial<Member> = {}): Member => ({
   avatarUrl: `https://cdn.example/${n}.png`,
   roleIds: [],
   isBot: false,
+  isOwner: false,
   ...names,
 });
 

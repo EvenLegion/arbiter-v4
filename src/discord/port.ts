@@ -15,6 +15,7 @@ export interface Member {
   readonly avatarUrl: string;
   readonly roleIds: readonly string[];
   readonly isBot: boolean;
+  readonly isOwner: boolean;
 }
 
 export interface Role {
