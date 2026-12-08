@@ -1,13 +1,65 @@
-import { eq, inArray, sql } from "drizzle-orm";
+import { countDistinct, desc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/client.ts";
-import { merit, meritType, user } from "../../db/schema/index.ts";
+import { event, merit, meritType, user } from "../../db/schema/index.ts";
+
+type Queryable = Pick<Db, "insert" | "select">;
+
+export type Award = typeof merit.$inferSelect;
+
+export type NewAward = Omit<
+  typeof merit.$inferInsert,
+  "id" | "points" | "source" | "retryKey"
+> & {
+  readonly points: number;
+  readonly source: NonNullable<Award["source"]>;
+  readonly retryKey: string;
+};
+
+export async function saveAwards(
+  db: Queryable,
+  awards: readonly NewAward[],
+): Promise<Award[]> {
+  const keys = new Set<string>();
+  const unique = awards.filter(
+    (a) => !keys.has(a.retryKey) && Boolean(keys.add(a.retryKey)),
+  );
+  if (unique.length === 0) return [];
+  const inserted = await db
+    .insert(merit)
+    .values(unique)
+    .onConflictDoNothing({ target: merit.retryKey })
+    .returning();
+  const rows =
+    inserted.length === unique.length
+      ? inserted
+      : await db
+          .select()
+          .from(merit)
+          .where(
+            inArray(
+              merit.retryKey,
+              unique.map((a) => a.retryKey),
+            ),
+          );
+  const byKey = new Map(rows.map((row) => [row.retryKey, row]));
+  return unique.map((award) => {
+    const row = byKey.get(award.retryKey);
+    if (row === undefined) {
+      throw new Error(`Award ${award.retryKey} was neither saved nor found`);
+    }
+    return row;
+  });
+}
+
+const points = sql<number>`coalesce(${merit.points}, ${meritType.meritAmount})`;
 
 export async function meritTotals(
   db: Db,
   discordUserIds?: readonly string[],
 ): Promise<Map<string, number>> {
   if (discordUserIds?.length === 0) return new Map();
-  const total = sql<number>`coalesce(sum(coalesce(${merit.points}, ${meritType.meritAmount})), 0)::int`;
+  const total = sql<number>`coalesce(sum(${points}), 0)::int`;
   const query = db
     .select({ discordUserId: user.discordUserId, total })
     .from(merit)
@@ -19,4 +71,79 @@ export async function meritTotals(
       : query.where(inArray(user.discordUserId, [...discordUserIds]))
   ).groupBy(user.discordUserId);
   return new Map(rows.map((row) => [row.discordUserId, row.total]));
+}
+
+export interface MeritSummary {
+  readonly total: number;
+  readonly awards: number;
+  readonly events: number;
+}
+
+export async function meritSummary(
+  db: Db,
+  discordUserId: string,
+): Promise<MeritSummary> {
+  const [row] = await db
+    .select({
+      total: sql<number>`coalesce(sum(${points}), 0)::int`,
+      awards: sql<number>`count(${merit.id})::int`,
+      events: countDistinct(merit.eventSessionId),
+    })
+    .from(merit)
+    .innerJoin(meritType, eq(meritType.id, merit.meritTypeId))
+    .innerJoin(user, eq(user.id, merit.userId))
+    .where(eq(user.discordUserId, discordUserId));
+  return row ?? { total: 0, awards: 0, events: 0 };
+}
+
+export interface HistoryEntry {
+  readonly id: number;
+  readonly points: number;
+  readonly typeName: string;
+  readonly reason: string | null;
+  readonly createdAt: Date;
+  readonly event: { readonly id: number; readonly name: string } | null;
+  readonly awardedByName: string;
+}
+
+const awarder = alias(user, "awarder");
+
+export async function meritHistory(
+  db: Db,
+  discordUserId: string,
+  page: { readonly offset: number; readonly limit: number },
+): Promise<HistoryEntry[]> {
+  const rows = await db
+    .select({
+      id: merit.id,
+      points,
+      typeName: meritType.name,
+      reason: merit.reason,
+      createdAt: merit.createdAt,
+      eventId: event.id,
+      eventName: event.name,
+      awarderNickname: awarder.discordNickname,
+      awarderUsername: awarder.discordUsername,
+    })
+    .from(merit)
+    .innerJoin(meritType, eq(meritType.id, merit.meritTypeId))
+    .innerJoin(user, eq(user.id, merit.userId))
+    .innerJoin(awarder, eq(awarder.id, merit.awardedByUserId))
+    .leftJoin(event, eq(event.id, merit.eventSessionId))
+    .where(eq(user.discordUserId, discordUserId))
+    .orderBy(desc(merit.createdAt), desc(merit.id))
+    .offset(page.offset)
+    .limit(page.limit);
+  return rows.map((row) => ({
+    id: row.id,
+    points: row.points,
+    typeName: row.typeName,
+    reason: row.reason,
+    createdAt: row.createdAt,
+    event:
+      row.eventId === null || row.eventName === null
+        ? null
+        : { id: row.eventId, name: row.eventName },
+    awardedByName: row.awarderNickname || row.awarderUsername,
+  }));
 }
