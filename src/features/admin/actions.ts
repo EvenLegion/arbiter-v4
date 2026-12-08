@@ -34,7 +34,7 @@ export const cancelAction = defineAction({
       status === "QUEUED"
         ? "It ends without running further"
         : "It stops at its next checkpoint";
-    return `${ref}: cancel requested. ${next}; anything already done stays done. Reference ${ref}. Staff can see details with \`/staff actions show action:${input.action}\`.`;
+    return `${ref}: cancel requested. ${next}; anything already done stays done. Staff can see details with \`/staff actions show action:${input.action}\`.`;
   },
 });
 

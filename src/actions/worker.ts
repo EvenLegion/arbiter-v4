@@ -83,6 +83,7 @@ export function createActions(
   let claiming: Promise<void> | undefined;
   let again = false;
   let renewing = false;
+  let armedFor: number | undefined;
   const timers = new Set<NodeJS.Timeout>();
   let startedAt = clock.now().getTime();
 
@@ -212,10 +213,7 @@ export function createActions(
   function at(time: number): void {
     later(time - now().getTime(), () => {
       if (now().getTime() < time) at(time);
-      else {
-        wake();
-        if (now().getTime() - startedAt >= STARTUP_WINDOW_MS) armNext();
-      }
+      else wake();
     });
   }
 
@@ -231,7 +229,15 @@ export function createActions(
   function armNext(): void {
     nextRunAt(db, [...kinds, ...bulkKinds], now())
       .then((next) => {
-        if (next !== undefined && next > now()) at(next.getTime());
+        if (next === undefined || next <= now()) return;
+        const time = next.getTime();
+        if (armedFor !== undefined && armedFor <= time) return;
+        armedFor = time;
+        later(time - now().getTime(), () => {
+          if (armedFor === time) armedFor = undefined;
+          wake();
+          armNext();
+        });
       })
       .catch((error: unknown) => {
         log.warn({ err: error }, "Could not read when the next action is due");

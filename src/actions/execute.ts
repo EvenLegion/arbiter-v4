@@ -47,7 +47,7 @@ const isEmpty = (steps: unknown) =>
 export const NOT_STARTED_LIMIT_MS = 24 * 60 * 60_000;
 
 export const NOT_STARTED =
-  "Not started within a day of being recorded, so it was dropped. Nothing was changed.";
+  "Not started within a day of being recorded, so it was dropped. Nothing was changed. Run it again if it is still needed.";
 
 export const CANCELLED_BEFORE =
   "Stopped with `/staff actions cancel` before it started. Nothing was changed.";

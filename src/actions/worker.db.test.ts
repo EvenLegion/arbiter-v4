@@ -14,7 +14,13 @@ import { RetryLater } from "./errors.ts";
 import { execute, NOT_STARTED, NOT_STARTED_LIMIT_MS } from "./execute.ts";
 import { Reschedule } from "./interrupts.ts";
 import { defineAction } from "./steps.ts";
-import { claimActions, insertAction, LEASE_MS, saveSteps } from "./store.ts";
+import {
+  claimActions,
+  insertAction,
+  LEASE_MS,
+  renewLeases,
+  saveSteps,
+} from "./store.ts";
 
 let database: TestDatabase;
 let bot: TestApp;
@@ -205,6 +211,27 @@ test("a worker never reclaims an action it is still running, even after its leas
     running: [mine!.id],
   });
   expect(rows.map((row) => row.id)).not.toContain(mine!.id);
+  await db.delete(action).where(eq(action.id, mine!.id));
+});
+
+test("renewing leases extends only the actions this worker holds at that attempt", async () => {
+  const { db } = bot.app;
+  const mine = await insertAction(
+    db,
+    { kind: committing.kind, payload: {}, source: "system" },
+    { now: TEST_START, runningOn: "renewer" },
+  );
+  const later = new Date(TEST_START.getTime() + 30_000);
+  const leaseOf = async () => (await load(mine!.id))?.leaseUntil;
+
+  await renewLeases(db, "other", [{ id: mine!.id, attempts: 0 }], later);
+  await renewLeases(db, "renewer", [{ id: mine!.id, attempts: 1 }], later);
+  expect(await leaseOf()).toEqual(new Date(TEST_START.getTime() + LEASE_MS));
+
+  for (let run = 0; run < 2; run += 1) {
+    await renewLeases(db, "renewer", [{ id: mine!.id, attempts: 0 }], later);
+    expect(await leaseOf()).toEqual(new Date(later.getTime() + LEASE_MS));
+  }
   await db.delete(action).where(eq(action.id, mine!.id));
 });
 
