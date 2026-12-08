@@ -76,7 +76,7 @@ export async function connectDiscord(options: {
   const applicationId = client.application.id;
   let refill: Promise<DiscordError | null> = Promise.resolve(null);
   const refetch = (target: Guild) => {
-    refill = target.members.fetch().then(
+    refill = target.members.fetch({ time: 30_000 }).then(
       (members) => {
         log.info({ members: members.size }, "Guild members refetched");
         return null;
@@ -92,9 +92,10 @@ export async function connectDiscord(options: {
     );
   };
   const membersLoaded = async () => {
-    const failure = await refill;
+    const awaited = refill;
+    const failure = await awaited;
     if (failure === null) return;
-    refetch(guild);
+    if (refill === awaited) refetch(guild);
     throw failure;
   };
   client.on(Events.GuildAvailable, (available: Guild) => {
@@ -145,7 +146,7 @@ export async function connectDiscord(options: {
             .memberEvent({
               type: "memberRolesChanged",
               member,
-              added: member.roleIds,
+              added: [],
               removed: [],
               unknownBefore: true,
             })
