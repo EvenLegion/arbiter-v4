@@ -2,7 +2,7 @@ import type {
   APIApplicationCommandOptionChoice,
   APIModalInteractionResponseCallbackData,
 } from "discord-api-types/v10";
-import type { Message } from "./port.ts";
+import type { Member, Message } from "./port.ts";
 
 export type Reply = Message & { readonly ephemeral?: boolean };
 
@@ -70,3 +70,18 @@ export type Interaction =
   | ButtonInteraction
   | ModalInteraction
   | AutocompleteInteraction;
+
+export interface MemberJoined {
+  readonly type: "memberJoined";
+  readonly member: Member;
+  readonly joinedAt: Date | null;
+}
+
+export interface MemberRolesChanged {
+  readonly type: "memberRolesChanged";
+  readonly member: Member;
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+}
+
+export type MemberEvent = MemberJoined | MemberRolesChanged;
