@@ -40,6 +40,7 @@ export async function connectDiscord(options: {
   guildId: string;
   log: Log;
   onInvalidResponse: (status: number) => void;
+  onGatewayState: (state: "down" | "up" | "replaced") => void;
 }): Promise<LiveDiscord> {
   const { guildId, log } = options;
   const client = new Client({
@@ -70,6 +71,18 @@ export async function connectDiscord(options: {
   await client.login(options.token);
   await ready;
   if (!client.isReady()) throw new Error("Discord client is not ready");
+  client.on(Events.ShardDisconnect, () => {
+    options.onGatewayState("down");
+  });
+  client.on(Events.ShardReconnecting, () => {
+    options.onGatewayState("down");
+  });
+  client.on(Events.ShardResume, () => {
+    options.onGatewayState("up");
+  });
+  client.on(Events.ShardReady, () => {
+    options.onGatewayState("replaced");
+  });
   const guild = client.guilds.cache.get(guildId);
   if (guild === undefined) {
     throw new Error(`The bot is not a member of guild ${guildId}`);

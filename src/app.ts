@@ -26,6 +26,7 @@ import { unreadyReviews } from "./features/review/store.ts";
 import { createIncidents, type Incidents } from "./incidents/reporter.ts";
 import { createSelfCheck, type SelfCheck } from "./incidents/self-check.ts";
 import type { Incident } from "./incidents/render.ts";
+import { streak } from "./incidents/watch.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;
@@ -116,13 +117,26 @@ export async function createApp(
     committed: events,
   });
   const app: App = { ...services, actions };
+  const refreshes = streak((incident) => incidents.report(incident), {
+    key: "division-refresh",
+    down: {
+      severity: "warning",
+      title: "Division refresh keeps failing",
+      body: "The hourly reload of the division list failed 3 times in a row. I keep using the list I loaded last.",
+      todo: "A division added or changed since then is not seen until a reload works; the log has the error.",
+    },
+  });
   const refresh = setInterval(() => {
-    divisions.load().catch((error: unknown) => {
-      app.log.error(
-        { err: error },
-        "Division refresh failed; keeping the last loaded divisions",
-      );
-    });
+    divisions.load().then(
+      () => refreshes.succeeded(),
+      (error: unknown) => {
+        refreshes.failed();
+        app.log.error(
+          { err: error },
+          "Division refresh failed; keeping the last loaded divisions",
+        );
+      },
+    );
   }, DIVISION_REFRESH_MS);
   const router = createRouter({
     app,
