@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { settableClock } from "../clock.ts";
+import { action } from "../db/schema/index.ts";
 import {
   createTestDatabase,
   type TestDatabase,
@@ -68,6 +70,14 @@ test("a caller's action still queued after 5 s is told what it waits behind", as
   const { actions } = bot.app;
   actions.start();
   const first = await actions.submit(blocker.kind, {}, { source: "system" });
+  for (let tries = 0; tries < 50; tries += 1) {
+    await settle();
+    const [row] = await database.db
+      .select({ status: action.status })
+      .from(action)
+      .where(eq(action.id, first!.id));
+    if (row?.status === "RUNNING") break;
+  }
   const queued = await actions.submit(
     waiter.kind,
     {},
