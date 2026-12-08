@@ -12,6 +12,7 @@ import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
 import {
   PRUNE_EVERY_MS,
   PRUNE_RETRY_MS,
+  submitDigest,
   submitPrune,
 } from "./features/admin/actions.ts";
 import {
@@ -137,25 +138,27 @@ const prunes = streak((incident) => incidents.report(incident), {
   down: {
     severity: "warning",
     title: "The daily cleanup keeps failing",
-    body: "Recording the daily prune of old actions failed 3 times in a row; I try again every 5 minutes.",
-    todo: "Old actions pile up until it works; the log has the error.",
+    body: "Recording the daily prune of old actions or the daily summary failed 3 times in a row; I try again every 5 minutes.",
+    todo: "Old actions pile up and no daily summary is posted until it works; the log has the error.",
   },
 });
 function prune(): void {
-  submitPrune(bot.app).then(
-    () => {
-      prunes.succeeded();
-      schedulePrune(PRUNE_EVERY_MS);
-    },
-    (error: unknown) => {
-      prunes.failed();
-      log.error(
-        { err: error, retryInMs: PRUNE_RETRY_MS },
-        "The daily prune was not recorded; retrying",
-      );
-      schedulePrune(PRUNE_RETRY_MS);
-    },
-  );
+  submitPrune(bot.app)
+    .then(() => submitDigest(bot.app))
+    .then(
+      () => {
+        prunes.succeeded();
+        schedulePrune(PRUNE_EVERY_MS);
+      },
+      (error: unknown) => {
+        prunes.failed();
+        log.error(
+          { err: error, retryInMs: PRUNE_RETRY_MS },
+          "The daily prune or summary was not recorded; retrying",
+        );
+        schedulePrune(PRUNE_RETRY_MS);
+      },
+    );
 }
 prune();
 bot.tracker.start();
