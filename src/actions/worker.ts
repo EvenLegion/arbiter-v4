@@ -174,7 +174,9 @@ export function createActions(
     input: unknown,
     options: Omit<NewAction, "kind" | "payload">,
   ): Promise<ActionRow | undefined> {
-    const { bulk } = definitionOf(kind);
+    const definition = definitionOf(kind);
+    definition.validate(input);
+    const { bulk } = definition;
     const reserved = hasSlot(bulk);
     if (reserved) take(bulk, 1);
     let row: ActionRow | undefined;
@@ -199,8 +201,7 @@ export function createActions(
     workerId,
     submit,
     async record(ix, ref) {
-      const input = definitionOf(ref.kind).validate(inputOf(ix));
-      await submit(ref.kind, input, {
+      await submit(ref.kind, inputOf(ix), {
         source: ix.type,
         actorDiscordUserId: ix.actor.userId,
         dedupeKey: ix.id,

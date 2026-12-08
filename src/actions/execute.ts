@@ -79,9 +79,6 @@ async function finish(
   const report = buildReport({ status, headline, steps: progress.report });
   const text = renderReport(report);
   const target = delivery(row, status, services.clock.now());
-  const unsent =
-    target?.via === "reply" && !(await send(execution, row, target, text));
-  const reportDeliveredVia = unsent ? null : (target?.via ?? null);
   const ended = await transition(services.db, {
     id: row.id,
     from: "RUNNING",
@@ -91,13 +88,13 @@ async function finish(
       ...written(progress),
       ...failure,
       report,
-      reportDeliveredVia,
+      reportDeliveredVia: target?.via ?? null,
       finishedAt: services.clock.now(),
       leaseUntil: null,
       replyToken: null,
     },
   });
-  if (ended && target?.via === "followUp") {
+  if (ended && target !== null) {
     if (!(await send(execution, row, target, text))) {
       await recordDelivery(services.db, row.id, null);
     }

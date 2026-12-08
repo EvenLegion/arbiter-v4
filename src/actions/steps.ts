@@ -82,7 +82,7 @@ export interface ActionContext extends Services {
 export interface ActionDefinition {
   readonly kind: string;
   readonly bulk: boolean;
-  validate(input: unknown): unknown;
+  validate(input: unknown): void;
   run(ctx: ActionContext, payload: unknown): Promise<string | void>;
 }
 
@@ -96,7 +96,9 @@ export function defineAction<Schema extends z.ZodType>(definition: {
   return {
     kind,
     bulk: definition.bulk ?? false,
-    validate: (value) => input.parse(value),
+    validate: (value) => {
+      input.parse(value);
+    },
     run: (ctx, payload) => definition.run(ctx, input.parse(payload)),
   };
 }
