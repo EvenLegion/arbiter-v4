@@ -7,7 +7,10 @@ import { heldDivisionRoles } from "../divisions/policy.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
 import { meritTotals } from "../merits/store.ts";
 import { NicknameTooLong } from "../nicknames/policy.ts";
-import { settleNickname } from "../nicknames/reconcile.ts";
+import {
+  settleNickname,
+  type NicknameOutcome,
+} from "../nicknames/reconcile.ts";
 import type { EchoFilter } from "./echo.ts";
 import { reconcilesFor } from "./policy.ts";
 import { ensureUsers, isMergedAccount } from "./store.ts";
@@ -141,6 +144,30 @@ export async function settleDivisions(ctx: ActionContext, userId: string) {
   return { kind: "left" } as const;
 }
 
+export async function nicknameStep(
+  ctx: ActionContext,
+  userId: string,
+  options: { includeStaff: boolean; reason: string },
+  first?: Member,
+): Promise<{ outcome?: NicknameOutcome; tooLong?: string }> {
+  const result: { outcome?: NicknameOutcome; tooLong?: string } = {};
+  await ctx.step(
+    "nickname",
+    async () => {
+      try {
+        result.outcome = await settleNickname(ctx, userId, options, first);
+        return result.outcome;
+      } catch (error) {
+        if (!(error instanceof NicknameTooLong)) throw error;
+        result.tooLong = error.message;
+        throw new DiscordError("invalid", error.message, { cause: error });
+      }
+    },
+    { label: "Nickname", required: false },
+  );
+  return result;
+}
+
 export const memberRolesChanged = defineAction({
   kind: "member.roles-changed",
   priority: "background",
@@ -170,21 +197,11 @@ export const memberRolesChanged = defineAction({
       ctx.log.warn({ userId }, "Replaced account; divisions not reconciled");
       return replaced;
     }
-    let tooLong: string | undefined;
-    await ctx.step(
-      "nickname",
-      async () => {
-        try {
-          const reason = "Guild member update nickname sync";
-          const options = { includeStaff: false, reason };
-          return await settleNickname(ctx, userId, options, divisions.member);
-        } catch (error) {
-          if (!(error instanceof NicknameTooLong)) throw error;
-          tooLong = error.message;
-          throw new DiscordError("invalid", error.message, { cause: error });
-        }
-      },
-      { label: "Nickname", required: false },
+    const { tooLong } = await nicknameStep(
+      ctx,
+      userId,
+      { includeStaff: false, reason: "Guild member update nickname sync" },
+      divisions.member,
     );
     await badge(divisions.member);
     const summary = `Reconciled <@${userId}>: ${divisions.added} division(s) added, ${divisions.removed} removed.`;

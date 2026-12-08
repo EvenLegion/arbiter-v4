@@ -3,7 +3,9 @@ import {
   BREAKDOWN_COLUMNS,
   divisionBreakdown,
   heldDivisionRoles,
+  LEAVE,
   planMemberships,
+  planSelection,
 } from "./policy.ts";
 
 const counts = (total: number, codes: string[]) => {
@@ -76,5 +78,58 @@ describe("planMemberships", () => {
     expect(
       heldDivisionRoles(divisions, ["other", "navy-role", "marines-role"]),
     ).toEqual(heldDivisionRoles(divisions, ["marines-role", "navy-role"]));
+  });
+});
+
+describe("planSelection", () => {
+  const divisions = (
+    [
+      ["LGN", "LEGIONNAIRE"],
+      ["NVY", "NAVY"],
+      ["MRN", "MARINES"],
+      ["SUP", "SUPPORT"],
+      ["NVY-L", "LANCEARIUS"],
+    ] as const
+  ).map(([code, kind]) => ({ code, name: code, kind, discordRoleId: code }));
+  const plan = (held: string, target: string) => {
+    const result = planSelection(divisions, held.split(" "), target);
+    if (!("edits" in result)) return result.kind;
+    const edits = result.edits.map(
+      (e) => `${e.edit === "add" ? "+" : "-"}${e.roleId}`,
+    );
+    return `${result.kind} ${edits.join(" ")}`;
+  };
+
+  test.each([
+    [
+      "a switch adds the chosen role before removing the old one",
+      "LGN NVY NVY-L",
+      "MRN",
+      "joined +MRN -NVY",
+    ],
+    [
+      "a run that stopped after its add finishes the removals",
+      "LGN MRN NVY SUP",
+      "MRN",
+      "joined -NVY -SUP",
+    ],
+    [
+      "holding only the chosen role changes nothing",
+      "LGN MRN",
+      "MRN",
+      "already",
+    ],
+    [
+      "leave removes every selectable role and nothing else",
+      "LGN NVY SUP NVY-L",
+      LEAVE,
+      "left -NVY -SUP",
+    ],
+    ["leave with no division changes nothing", "LGN", LEAVE, "none"],
+    ["a non-Legionnaire is refused a join", "NVY", "MRN", "refused"],
+    ["a non-Legionnaire is refused a leave", "NVY", LEAVE, "refused"],
+    ["a division that is not selectable is unknown", "LGN", "NVY-L", "unknown"],
+  ])("%s", (_name, held, target, expected) => {
+    expect(plan(held, target)).toBe(expected);
   });
 });

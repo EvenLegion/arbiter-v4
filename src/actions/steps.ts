@@ -95,6 +95,7 @@ export interface ActionDefinition {
   readonly kind: string;
   readonly bulk: boolean;
   readonly priority: Priority;
+  readonly reportsSuccess: boolean;
   validate(input: unknown): void;
   singletonKey(input: unknown): string | null;
   run(ctx: ActionContext, payload: unknown): Promise<string | void>;
@@ -106,6 +107,7 @@ export function defineAction<Schema extends z.ZodType>(definition: {
   readonly priority?: Priority;
   readonly bulk?: boolean;
   singletonKey?(input: z.output<Schema>): string;
+  readonly reportsSuccess?: boolean;
   run(ctx: ActionContext, input: z.output<Schema>): Promise<string | void>;
 }): ActionDefinition {
   const { kind, input } = definition;
@@ -114,6 +116,7 @@ export function defineAction<Schema extends z.ZodType>(definition: {
     kind,
     bulk,
     priority: definition.priority ?? (bulk ? "background" : "interactive"),
+    reportsSuccess: definition.reportsSuccess ?? false,
     validate: (value) => {
       input.parse(value);
     },
