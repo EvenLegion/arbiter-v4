@@ -37,10 +37,6 @@ export interface VoiceChannel {
   readonly parentId: string | null;
 }
 
-export interface VoiceMember {
-  readonly userId: string;
-}
-
 export interface NewThread {
   readonly name: string;
   readonly message?: Message;
@@ -59,7 +55,7 @@ export interface Discord {
     reason: string,
   ): Promise<void>;
   listVoiceChannels(): Promise<VoiceChannel[]>;
-  voiceMembers(channelId: string): Promise<VoiceMember[] | null>;
+  voiceMembers(channelId: string): Promise<Member[] | null>;
   voiceChannelOf(userId: string): Promise<string | null>;
   renameChannel(channelId: string, name: string, reason: string): Promise<void>;
   createThread(

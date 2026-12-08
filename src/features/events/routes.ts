@@ -8,7 +8,7 @@ import {
   type Route,
 } from "../../discord/routes.ts";
 import { merits } from "../rank/view.ts";
-import { eventCancel, eventSetup } from "./actions.ts";
+import { eventCancel, eventSetup, eventStart } from "./actions.ts";
 import { eventAddChannel } from "./add-channel.ts";
 import { liveEventChoices, reservedChannels } from "./channel-store.ts";
 import { channelChoices, EXPECTED_DURATIONS } from "./policy.ts";
@@ -131,13 +131,26 @@ const addChannelChannel = autocomplete({
   },
 });
 
+const start = button({
+  id: "events:start",
+  requires: "eventOperator",
+  kind: "action",
+  action: eventStart,
+});
+
 export const eventRoutes: readonly Route[] = [
   eventGroup,
   setup,
   cancel,
+  start,
   addChannel,
   addChannelEvent,
   addChannelChannel,
 ];
 
-export const eventActions = [eventSetup, eventCancel, eventAddChannel];
+export const eventActions = [
+  eventSetup,
+  eventCancel,
+  eventStart,
+  eventAddChannel,
+];

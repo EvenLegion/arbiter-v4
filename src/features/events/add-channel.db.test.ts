@@ -49,7 +49,7 @@ const run = async (kind: string, input: object, actor: string) => {
 };
 
 const draftOn = async (voice: string, actor: string, name: string) => {
-  discord.data.voice = { [voice]: [{ userId: actor }] };
+  discord.data.voice = { [voice]: [buildMember({ userId: actor })] };
   const input = { tier: "TIER_1", name, expected_duration: 60 };
   expect(await run("event.setup", input, actor)).toMatchObject({
     status: "SUCCEEDED",

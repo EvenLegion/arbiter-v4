@@ -6,7 +6,6 @@ import type {
   NewThread,
   Role,
   VoiceChannel,
-  VoiceMember,
 } from "./port.ts";
 
 export type Method = Exclude<keyof Discord, "as">;
@@ -33,7 +32,7 @@ export interface FakeData {
   members: Member[];
   roles: Role[];
   voiceChannels: VoiceChannel[];
-  voice: Record<string, VoiceMember[]>;
+  voice: Record<string, Member[]>;
   threads: FakeThread[];
   messages: FakeMessage[];
 }

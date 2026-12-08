@@ -106,6 +106,10 @@ export const setupLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** created by <@${actorId}>.`,
 });
 
+export const startLine = (eventName: string, actorId: string): Message => ({
+  content: `Event **${eventName}** started by <@${actorId}>.`,
+});
+
 export const cancelLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** was cancelled by <@${actorId}>.`,
 });

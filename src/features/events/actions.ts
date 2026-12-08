@@ -2,6 +2,7 @@ import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import type { Message } from "../../discord/port.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { postTimeline, syncEventMessages } from "./messages.ts";
 import {
@@ -27,6 +28,7 @@ import {
   reservedMessage,
   setupDone,
   setupLine,
+  startLine,
   threadFailed,
   threadStarter,
 } from "./view.ts";
@@ -222,21 +224,30 @@ function eventIdOf(args: readonly string[]): number {
   return eventId;
 }
 
-export const eventCancel = defineAction({
-  kind: "event.cancel",
+const fromDraft = (change: {
+  readonly name: string;
+  readonly to: "ACTIVE" | "CANCELLED";
+  readonly label: string;
+  readonly line: (eventName: string, actorId: string) => Message;
+}) => ({
   input: button,
-  async run(ctx, input) {
+  async run(ctx: ActionContext, input: z.output<typeof button>) {
     const eventId = eventIdOf(input.args);
     const actorId = actorOf(ctx);
     const name = await ctx.commit(
-      "cancel",
+      change.name,
       async (tx) => {
-        const cancelled = await transitionEvent(tx, {
+        const now = ctx.clock.now();
+        const moved = await transitionEvent(tx, {
           eventId,
           from: "DRAFT",
-          to: "CANCELLED",
+          to: change.to,
+          set:
+            change.to === "ACTIVE"
+              ? { startedAt: now, trackingLastTickAt: now }
+              : {},
         });
-        if (cancelled !== undefined) return cancelled.name;
+        if (moved !== undefined) return moved.name;
         const state = await eventState(tx, eventId);
         throw new UserError(
           state === undefined
@@ -244,7 +255,7 @@ export const eventCancel = defineAction({
             : noLongerDraft(state),
         );
       },
-      { label: "Draft cancelled", result: z.string() },
+      { label: change.label, result: z.string() },
     );
     let view: EventView | undefined;
     await ctx.step(
@@ -256,8 +267,28 @@ export const eventCancel = defineAction({
     );
     await ctx.step(
       "timeline",
-      () => postTimeline(ctx, eventId, cancelLine(name, actorId), view),
+      () => postTimeline(ctx, eventId, change.line(name, actorId), view),
       { label: "Timeline line posted", mode: "once", required: false },
     );
   },
+});
+
+export const eventCancel = defineAction({
+  kind: "event.cancel",
+  ...fromDraft({
+    name: "cancel",
+    to: "CANCELLED",
+    label: "Draft cancelled",
+    line: cancelLine,
+  }),
+});
+
+export const eventStart = defineAction({
+  kind: "event.start",
+  ...fromDraft({
+    name: "start",
+    to: "ACTIVE",
+    label: "Event started",
+    line: startLine,
+  }),
 });

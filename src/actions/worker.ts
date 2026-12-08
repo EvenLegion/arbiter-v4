@@ -52,6 +52,7 @@ const inputOf: (ix: Parameters<RecordAction>[0]) => unknown = (ix) => {
 export function createActions(
   services: Services,
   definitions: readonly ActionDefinition[],
+  hooks: { readonly settled?: (kind: string) => void } = {},
 ): Actions {
   const { db, clock, log } = services;
   const workerId = `worker-${randomUUID().slice(0, 8)}`;
@@ -111,6 +112,7 @@ export function createActions(
         if (running.get(row.id) === done) running.delete(row.id);
         take(definition.bulk, -1);
         if (maybeQueued || definition.bulk) wake();
+        hooks.settled?.(row.kind);
       });
     running.set(row.id, done);
   }

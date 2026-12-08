@@ -113,6 +113,9 @@ The seconds a member was seen in an event's tracked channels (`attendedSeconds`)
 **Tick**:
 One attendance sample, every 60 seconds, crediting 60 seconds to each member present.
 
+**Tracker**:
+The in-process timer that ticks each active event when its interval is due. It is not an action; Postgres decides which tick counts.
+
 **Tracked seconds**:
 How much of an event the bot actually observed. Less than the event's duration when the bot was offline.
 

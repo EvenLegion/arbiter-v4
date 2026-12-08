@@ -196,12 +196,9 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
         .filter((channel) => channel.isVoiceBased())
         .map(({ id, name, parentId }) => ({ id, name, parentId })),
     voiceMembers: async (channelId) => {
-      if (guild.channels.cache.get(channelId)?.isVoiceBased() !== true) {
-        return null;
-      }
-      return guild.voiceStates.cache
-        .filter((state) => state.channelId === channelId)
-        .map((state) => ({ userId: state.id }));
+      const channel = guild.channels.cache.get(channelId);
+      if (channel?.isVoiceBased() !== true) return null;
+      return channel.members.map(toMember);
     },
     voiceChannelOf: async (userId) =>
       guild.voiceStates.cache.get(userId)?.channelId ?? null,
