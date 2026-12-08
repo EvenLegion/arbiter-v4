@@ -15,14 +15,18 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check:env": "node scripts/check-env-example.ts",
-    "check": "pnpm format:check && pnpm lint && pnpm check:env && pnpm typecheck && pnpm test",
+    "check": "pnpm format:check && pnpm lint && pnpm check:env && pnpm check:migrations && pnpm typecheck && pnpm test",
     "changeset": "changeset",
     "prepare": "node scripts/install-hooks.ts",
-    "check:pr-title": "node scripts/check-pr-title.ts"
+    "check:pr-title": "node scripts/check-pr-title.ts",
+    "check:migrations": "node scripts/check-migrations.ts",
+    "db:setup": "node --env-file-if-exists=.env scripts/db-setup.ts",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "discord-api-types": "catalog:",
     "discord.js": "catalog:",
+    "drizzle-orm": "catalog:",
     "pg": "catalog:",
     "pino": "catalog:",
     "zod": "catalog:"
@@ -31,6 +35,7 @@
     "@changesets/cli": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
+    "drizzle-kit": "catalog:",
     "lint-staged": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",

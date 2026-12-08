@@ -18,6 +18,8 @@ export default defineConfig({
         test: {
           name: "db",
           include: ["src/**/*.db.test.ts"],
+          globalSetup: ["src/db/testing/global-setup.ts"],
+          env: { TZ: "Pacific/Chatham" },
           testTimeout: 60_000,
           hookTimeout: 60_000,
         },

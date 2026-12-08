@@ -72,6 +72,8 @@ jobs:
         run: shellcheck --severity=warning dev .githooks/pre-commit
       - name: Env example
         run: pnpm check:env
+      - name: Migrations
+        run: pnpm check:migrations
       - name: Typecheck
         run: pnpm typecheck
       - name: Test
