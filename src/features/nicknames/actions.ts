@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type Services } from "../../actions/steps.ts";
-import { DiscordError, type Member } from "../../discord/port.ts";
+import type { Member } from "../../discord/port.ts";
+import { nicknameStep, settleDivisions } from "../members/actions.ts";
 import { isMergedAccount, saveBaseNickname } from "../members/store.ts";
 import {
   buildNickname,
@@ -14,7 +15,7 @@ import {
   type SyncMember,
   type SyncRow,
 } from "./policy.ts";
-import { settleNickname, type NicknameOutcome } from "./reconcile.ts";
+import { settleNickname } from "./reconcile.ts";
 import { syncUsers } from "./store.ts";
 import {
   memberSynced,
@@ -75,19 +76,15 @@ export const setNickname = defineAction({
       },
       { label: "Base nickname saved" },
     );
-    let outcome: NicknameOutcome | undefined;
-    await ctx.step(
-      "nickname",
-      async () => {
-        try {
-          const options = { includeStaff: true, reason: SET_REASON };
-          outcome = await settleNickname(ctx, userId, options, member);
-        } catch (error) {
-          if (!(error instanceof NicknameTooLong)) throw error;
-          throw new DiscordError("invalid", error.message, { cause: error });
-        }
-      },
-      { label: "Discord nickname", required: false },
+    const settled = await settleDivisions(ctx, userId);
+    if (settled.kind !== "settled") {
+      return nicknameSaved(userId, name, { kind: "missing" });
+    }
+    const { outcome } = await nicknameStep(
+      ctx,
+      userId,
+      { includeStaff: true, reason: SET_REASON },
+      settled.member,
     );
     return nicknameSaved(userId, name, outcome);
   },
