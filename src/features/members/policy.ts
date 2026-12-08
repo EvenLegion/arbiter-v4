@@ -55,3 +55,19 @@ export function baseNicknameFor(
 ): string {
   return member.nickname ?? member.globalName ?? member.username;
 }
+
+export type Reconciles = "badge" | "full";
+
+export function reconcilesFor(
+  divisions: readonly Pick<DivisionRole, "discordRoleId">[],
+  change: {
+    readonly added: readonly string[];
+    readonly removed: readonly string[];
+  },
+): Reconciles {
+  const divisionRoles = new Set(divisions.map((d) => d.discordRoleId));
+  const changed = [...change.added, ...change.removed];
+  const cheap =
+    changed.length > 0 && changed.every((roleId) => !divisionRoles.has(roleId));
+  return cheap ? "badge" : "full";
+}

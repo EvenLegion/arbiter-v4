@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { BREAKDOWN_COLUMNS, divisionBreakdown } from "./policy.ts";
+import {
+  BREAKDOWN_COLUMNS,
+  divisionBreakdown,
+  heldDivisionRoles,
+  planMemberships,
+} from "./policy.ts";
 
 const counts = (total: number, codes: string[]) => {
   const breakdown = divisionBreakdown([{ total, codes }]);
@@ -29,5 +34,47 @@ describe("divisionBreakdown", () => {
     ["the top tier", 5000, ["SUP-L"], [36], ["SUP-L"]],
   ] as const)("%s", (_name, total, codes, tiers, labels) => {
     expect(counts(total, [...codes])).toEqual({ tiers, labels });
+  });
+});
+
+describe("planMemberships", () => {
+  const navy = { id: 1, discordRoleId: "navy-role" };
+  const marines = { id: 2, discordRoleId: "marines-role" };
+  const roleless = { id: 3, discordRoleId: null };
+  const divisions = [navy, marines, roleless];
+
+  test("adds a held role's division, removes an unheld one, and leaves matches and others alone", () => {
+    const plan = planMemberships(
+      divisions,
+      [
+        { userId: "u1", roleIds: ["navy-role", "other"] },
+        { userId: "u2", roleIds: ["marines-role"] },
+      ],
+      [
+        { id: 10, userId: "u1", divisionId: marines.id },
+        { id: 11, userId: "u2", divisionId: marines.id },
+        { id: 12, userId: "u3", divisionId: navy.id },
+      ],
+    );
+    expect(plan).toEqual({
+      add: [{ userId: "u1", divisionId: navy.id }],
+      remove: [{ id: 10, userId: "u1", divisionId: marines.id }],
+    });
+  });
+
+  test("never adds or removes a division without a role", () => {
+    const kept = { id: 13, userId: "u1", divisionId: roleless.id };
+    const plan = planMemberships(
+      divisions,
+      [{ userId: "u1", roleIds: [] }],
+      [kept],
+    );
+    expect(plan).toEqual({ add: [], remove: [] });
+  });
+
+  test("the held division roles ignore other roles and their order", () => {
+    expect(
+      heldDivisionRoles(divisions, ["other", "navy-role", "marines-role"]),
+    ).toEqual(heldDivisionRoles(divisions, ["marines-role", "navy-role"]));
   });
 });

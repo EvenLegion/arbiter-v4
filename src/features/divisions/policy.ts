@@ -58,3 +58,65 @@ export function divisionBreakdown(
   }
   return counts;
 }
+
+export interface RoleDivision {
+  readonly id: number;
+  readonly discordRoleId: string | null;
+}
+
+export interface MemberRoles {
+  readonly userId: string;
+  readonly roleIds: readonly string[];
+}
+
+export interface Membership {
+  readonly userId: string;
+  readonly divisionId: number;
+}
+
+export interface MembershipPlan {
+  readonly add: readonly Membership[];
+  readonly remove: readonly (Membership & { readonly id: number })[];
+}
+
+export function planMemberships(
+  divisions: readonly RoleDivision[],
+  members: readonly MemberRoles[],
+  current: readonly (Membership & { readonly id: number })[],
+): MembershipPlan {
+  const tracked = divisions.filter((d) => d.discordRoleId !== null);
+  const trackedIds = new Set(tracked.map((d) => d.id));
+  const byUser = Map.groupBy(current, (row) => row.userId);
+  const add: Membership[] = [];
+  const remove: (Membership & { id: number })[] = [];
+  for (const { userId, roleIds } of members) {
+    const held = new Set(roleIds);
+    const wanted = new Set(
+      tracked
+        .filter((d) => d.discordRoleId !== null && held.has(d.discordRoleId))
+        .map((d) => d.id),
+    );
+    const mine = byUser.get(userId) ?? [];
+    const has = new Set(mine.map((row) => row.divisionId));
+    for (const divisionId of wanted) {
+      if (!has.has(divisionId)) add.push({ userId, divisionId });
+    }
+    for (const row of mine) {
+      if (trackedIds.has(row.divisionId) && !wanted.has(row.divisionId)) {
+        remove.push(row);
+      }
+    }
+  }
+  return { add, remove };
+}
+
+export function heldDivisionRoles(
+  divisions: readonly RoleDivision[],
+  roleIds: readonly string[],
+): string[] {
+  const held = new Set(roleIds);
+  return divisions
+    .flatMap((d) => (d.discordRoleId === null ? [] : [d.discordRoleId]))
+    .filter((roleId) => held.has(roleId))
+    .toSorted();
+}

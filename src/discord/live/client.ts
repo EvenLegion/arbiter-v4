@@ -108,6 +108,7 @@ export async function connectDiscord(options: {
         void inbound.memberEvent({
           type: "memberJoined",
           member: toMember(member),
+          guildName: member.guild.name,
           joinedAt: member.joinedAt,
         });
       };

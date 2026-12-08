@@ -57,6 +57,9 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] A test account joins: one welcome message with working channel links; a returning member with awards gets their badge role back.
 - [ ] `/staff member accept member: name:`: base nickname stored, Initiate role added, nickname becomes `INT | name` (or the seeded prefix).
 - [ ] Add and remove a division role by hand in Discord: the nickname prefix follows within a few seconds, and `/staff actions list` shows one `member.roles-changed` per change, none for the bot's own edits.
+- [ ] Change a test account's division roles by hand twice in quick succession, the second while the bot is still reconciling the first: both changes are mirrored in memberships and the nickname. The bot's REST member reads do not update discord.js's cache, so they cannot swallow a role event.
+- [ ] Remove a test account's badge role by hand: the bot adds it back, the nickname is untouched, and `/staff actions list` shows one `member.roles-changed` and none for the bot's re-add.
+- [ ] Change a division role on an account replaced with `/staff member migrate`: its `member.roles-changed` says it is a replaced account and changes nothing; the new account's divisions stay as they were.
 - [ ] `/staff division post-selector`: the message appears; a Legionnaire can pick Navy, switch to Marines, and leave; a non-Legionnaire is refused.
 - [ ] `/staff division add` and `remove`: role and nickname change, and stay changed after the next role event.
 - [ ] `/staff nickname set`: nickname updates, including for a staff member.
@@ -94,7 +97,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | Port method              | Exercised by                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `getMember`              | `/staff merits give`; a new `User` row has the member's avatar URL                    |
-| `fetchMember`            | `/staff merits give` across a badge floor: the member ends with exactly one badge role, and giving a second award right after the first still leaves one |
+| `fetchMember`            | `/staff merits give` across a badge floor: the member ends with exactly one badge role, and giving a second award right after the first still leaves one; adding then quickly removing a division role by hand leaves the prefix of the final roles |
 | `listMembers`            | `/staff rank sync`; the count matches the server's member list                        |
 | `listRoles`              | `/staff medals give` autocomplete; `@everyone` is not listed; `/staff rank sync` flags a badge role moved above the bot's role as one it cannot manage |
 | `addRole`                | badge swap up, division selector join; the audit log shows the reason                 |
@@ -114,7 +117,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | inbound: commands        | every command, with options, subcommands and subcommand groups                        |
 | inbound: buttons, modals | every button; a modal's text fields arrive by custom ID                              |
 | inbound: autocomplete    | every autocomplete option                                                            |
-| inbound: member joined   | the join test                                                                        |
+| inbound: member joined   | the join test; the welcome names the server                                          |
 | inbound: roles changed   | the manual role change test; a nickname-only change records nothing                   |
 
 ### Live boot
