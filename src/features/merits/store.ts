@@ -1,7 +1,24 @@
-import { countDistinct, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  countDistinct,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "../../db/client.ts";
-import { event, merit, meritType, user } from "../../db/schema/index.ts";
+import {
+  event,
+  eventTier,
+  merit,
+  meritType,
+  meritTypeCode,
+  user,
+} from "../../db/schema/index.ts";
 
 type Queryable = Pick<Db, "insert" | "select">;
 
@@ -67,7 +84,7 @@ export function meritTotalsByUser(db: Db) {
 }
 
 export async function meritTotals(
-  db: Db,
+  db: Pick<Db, "select">,
   discordUserIds?: readonly string[],
 ): Promise<Map<string, number>> {
   if (discordUserIds?.length === 0) return new Map();
@@ -158,4 +175,87 @@ export async function meritHistory(
         : { id: row.eventId, name: row.eventName },
     awardedByName: row.awarderNickname || row.awarderUsername,
   }));
+}
+
+export interface GiveLookup {
+  readonly type: {
+    readonly id: number;
+    readonly name: string;
+    readonly meritAmount: number;
+    readonly isManualAwardable: boolean;
+  } | null;
+  readonly event:
+    | { readonly id: number; readonly name: string; readonly createdAt: Date }
+    | null
+    | undefined;
+}
+
+type TypeCode = (typeof meritTypeCode.enumValues)[number];
+
+const isTypeCode = (code: string): code is TypeCode =>
+  meritTypeCode.enumValues.some((value) => value === code);
+
+export async function giveLookup(
+  db: Pick<Db, "select">,
+  code: string,
+  eventId: number | undefined,
+): Promise<GiveLookup> {
+  if (!isTypeCode(code)) return { type: null, event: undefined };
+  const [row] = await db
+    .select({
+      type: {
+        id: meritType.id,
+        name: meritType.name,
+        meritAmount: meritType.meritAmount,
+        isManualAwardable: meritType.isManualAwardable,
+      },
+      event: { id: event.id, name: event.name, createdAt: event.createdAt },
+    })
+    .from(meritType)
+    .leftJoin(event, eventId === undefined ? sql`false` : eq(event.id, eventId))
+    .where(eq(meritType.code, code));
+  return {
+    type: row?.type ?? null,
+    event: eventId === undefined ? undefined : (row?.event ?? null),
+  };
+}
+
+const CHOICES = 25;
+
+const containing = (text: string) =>
+  `%${text.trim().replace(/[\\%_]/g, "\\$&")}%`;
+
+export function manualTypes(db: Db, text: string) {
+  return db
+    .select({
+      code: meritType.code,
+      name: meritType.name,
+      meritAmount: meritType.meritAmount,
+    })
+    .from(meritType)
+    .where(
+      and(
+        eq(meritType.isManualAwardable, true),
+        ilike(meritType.name, containing(text)),
+      ),
+    )
+    .orderBy(desc(meritType.meritAmount), asc(meritType.name))
+    .limit(CHOICES);
+}
+
+export function recentEvents(db: Db, since: Date, text: string) {
+  return db
+    .select({
+      id: event.id,
+      name: event.name,
+      createdAt: event.createdAt,
+      tierName: eventTier.name,
+    })
+    .from(event)
+    .innerJoin(eventTier, eq(eventTier.id, event.eventTierId))
+    .where(
+      and(gte(event.createdAt, since), ilike(event.name, containing(text))),
+    )
+    .orderBy(desc(event.createdAt), desc(event.id))
+    .limit(CHOICES);
 }

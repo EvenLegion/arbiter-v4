@@ -15,7 +15,7 @@ type Profile = Pick<
 >;
 
 export async function ensureUsers(
-  db: Db,
+  db: Pick<Db, "insert">,
   members: readonly Profile[],
 ): Promise<EnsuredUser[]> {
   const unique = [...new Map(members.map((m) => [m.userId, m])).values()];

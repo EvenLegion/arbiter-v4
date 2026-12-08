@@ -1,0 +1,99 @@
+import { z } from "zod";
+import { UserError } from "../../actions/errors.ts";
+import { defineAction } from "../../actions/steps.ts";
+import { DiscordError } from "../../discord/port.ts";
+import { reconcileBadge } from "../badges/reconcile.ts";
+import { ensureUsers } from "../members/store.ts";
+import { baseNicknameFor } from "../members/policy.ts";
+import { checkGive } from "./policy.ts";
+import { giveLookup, meritTotals, saveAwards } from "./store.ts";
+import { awardDm, givenHeadline } from "./view.ts";
+
+export const giveInput = z.object({
+  member: z.string().regex(/^\d{17,20}$/),
+  type: z.string().max(100),
+  reason: z.string().max(100).optional(),
+  event: z.number().int().positive().optional(),
+});
+
+const given = z.object({
+  awarderName: z.string(),
+  typeName: z.string(),
+  points: z.number().int(),
+  reason: z.string().nullable(),
+  eventName: z.string().nullable(),
+  total: z.number().int(),
+});
+
+export const giveMerit = defineAction({
+  kind: "merit.give",
+  input: giveInput,
+  async run(ctx, input) {
+    const actorId = ctx.action.actorDiscordUserId;
+    const [actor, target] = await Promise.all([
+      actorId === null ? null : ctx.discord.getMember(actorId),
+      ctx.discord.getMember(input.member),
+    ]);
+    const award = await ctx.commit(
+      "save",
+      async (tx) => {
+        const found = await giveLookup(tx, input.type, input.event);
+        const check = checkGive({
+          actor,
+          target,
+          ...found,
+          now: ctx.clock.now(),
+        });
+        if (check.refusal !== null) throw new UserError(check.refusal);
+        const reason = input.reason?.trim() || null;
+        const users = await ensureUsers(tx, [check.target, check.actor]);
+        const id = (discordUserId: string) => {
+          const row = users.find((u) => u.discordUserId === discordUserId);
+          if (row === undefined) throw new Error(`No user ${discordUserId}`);
+          return row.id;
+        };
+        await saveAwards(tx, [
+          {
+            userId: id(check.target.userId),
+            awardedByUserId: id(check.actor.userId),
+            meritTypeId: check.type.id,
+            reason,
+            eventSessionId: check.event?.id ?? null,
+            points: check.type.meritAmount,
+            source: "MANUAL",
+            retryKey: `manual:${ctx.action.id}`,
+          },
+        ]);
+        const totals = await meritTotals(tx, [check.target.userId]);
+        return {
+          awarderName: baseNicknameFor(check.actor),
+          typeName: check.type.name,
+          points: check.type.meritAmount,
+          reason,
+          eventName: check.event?.name ?? null,
+          total: totals.get(check.target.userId) ?? 0,
+        };
+      },
+      { label: "Award", result: given },
+    );
+    await ctx.step(
+      "badge",
+      async () => {
+        if (target === null) throw new DiscordError("unknown_member");
+        await reconcileBadge(ctx, target, award.total);
+      },
+      { label: "Badge role", required: false },
+    );
+    await ctx.step(
+      "dm",
+      () =>
+        ctx.discord.sendDm(
+          input.member,
+          awardDm(award, ctx.config.badges.emojiIds),
+          { nonce: `${ctx.action.id}:dm` },
+        ),
+      { label: "DM", mode: "once", required: false },
+    );
+    return givenHeadline(award, input.member);
+  },
+});

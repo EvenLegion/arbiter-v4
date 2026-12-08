@@ -1,0 +1,101 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { readSteps } from "../../actions/steps.ts";
+import { badgeRoleEnvName } from "../../config.ts";
+import { action, merit, user } from "../../db/schema/index.ts";
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from "../../db/testing/test-database.ts";
+import { FakeDiscord } from "../../discord/fake.ts";
+import { DiscordError } from "../../discord/port.ts";
+import { createTestApp } from "../../testing/app.ts";
+import { buildMember, snowflake } from "../../testing/fixtures.ts";
+import { TIERS } from "../rank/policy.ts";
+import { giveMerit } from "./actions.ts";
+
+let database: TestDatabase;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+});
+
+afterAll(async () => {
+  await database.drop();
+});
+
+test("running merit.give twice with the same action ID leaves one award and records one DM, in at most 8 statements", async () => {
+  const staff = buildMember();
+  const target = buildMember();
+  const aesI = TIERS[3]!;
+  const badgeRole = snowflake(7_000);
+  const discord = new FakeDiscord({ members: [staff, target] });
+  const bot = await createTestApp({
+    db: database.db,
+    discord,
+    env: { [badgeRoleEnvName(aesI)]: badgeRole },
+  });
+  const give = (memberId: string) =>
+    bot.app.actions
+      .submit(
+        giveMerit.kind,
+        { member: memberId, type: "TESSERARIUS_MERIT", reason: " Logistics " },
+        { source: "command", actorDiscordUserId: staff.userId },
+      )
+      .then((row) => row!);
+  const load = async (id: number) => {
+    const [row] = await database.db
+      .select()
+      .from(action)
+      .where(eq(action.id, id));
+    return row!;
+  };
+
+  const before = database.db.statements();
+  const clean = await give(staff.userId);
+  await bot.app.actions.drain();
+  const drainClaim = 1;
+  expect(database.db.statements() - before - drainClaim).toBeLessThanOrEqual(8);
+  expect(await load(clean.id)).toMatchObject({
+    status: "SUCCEEDED",
+    report: { headline: `+4 to <@${staff.userId}> (total 4)` },
+  });
+
+  discord.failNext("addRole", new DiscordError("unavailable"));
+  const row = await give(target.userId);
+  await bot.app.actions.drain();
+  expect(await load(row.id)).toMatchObject({ status: "QUEUED", attempts: 1 });
+
+  bot.clock.advance(5_000);
+  await bot.app.actions.drain();
+
+  const { save: _, ...withoutSave } = readSteps((await load(row.id)).steps);
+  await database.db
+    .update(action)
+    .set({ status: "QUEUED", steps: withoutSave, runAt: bot.clock.now() })
+    .where(eq(action.id, row.id));
+  await bot.app.actions.drain();
+  bot.stop();
+
+  expect(await load(row.id)).toMatchObject({
+    status: "SUCCEEDED",
+    steps: { save: { status: "done" }, dm: { status: "done" } },
+  });
+  const awards = await database.db
+    .select({ award: merit })
+    .from(merit)
+    .innerJoin(user, eq(user.id, merit.userId))
+    .where(eq(user.discordUserId, target.userId));
+  expect(awards.map(({ award }) => award)).toMatchObject([
+    {
+      points: 4,
+      source: "MANUAL",
+      reason: "Logistics",
+      retryKey: `manual:${row.id}`,
+    },
+  ]);
+  const toTarget = discord.calls.filter(
+    (call) => call.args[0] === target.userId,
+  );
+  expect(toTarget.map((call) => call.method)).toEqual(["addRole", "sendDm"]);
+});

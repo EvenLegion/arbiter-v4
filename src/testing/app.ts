@@ -18,6 +18,7 @@ export async function createTestApp(options: {
   readonly discord?: FakeDiscord;
   readonly clock?: SettableClock;
   readonly actions?: readonly ActionDefinition[];
+  readonly env?: Readonly<Record<string, string>>;
 }): Promise<TestApp> {
   const discord = options.discord ?? new FakeDiscord();
   const clock = options.clock ?? settableClock(TEST_START);
@@ -25,6 +26,7 @@ export async function createTestApp(options: {
     DATABASE_URL: "postgres://localhost/arbiter_test",
     DISCORD_FAKE: "1",
     LOG_LEVEL: "silent",
+    ...options.env,
   });
   const log = createLog(config.logLevel);
   const parts = { config, clock, log, db: options.db, discord };

@@ -4,17 +4,32 @@ import type { App } from "../../app.ts";
 import type { Actor } from "../../discord/interactions.ts";
 import type { Message } from "../../discord/port.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
-import { button, command, type Route } from "../../discord/routes.ts";
+import {
+  autocomplete,
+  button,
+  command,
+  group,
+  type Route,
+} from "../../discord/routes.ts";
+import { giveMerit } from "./actions.ts";
 import { baseNicknameFor } from "../members/policy.ts";
 import { progressFor } from "../rank/policy.ts";
 import {
   AWARDS_PER_PAGE,
+  daysAgoLabel,
+  eventLinkSince,
   historyPage,
   mayReadHistory,
   pageCount,
   pageRequest,
+  signed,
 } from "./policy.ts";
-import { meritHistory, meritSummary } from "./store.ts";
+import {
+  manualTypes,
+  meritHistory,
+  meritSummary,
+  recentEvents,
+} from "./store.ts";
 import { historyView } from "./view.ts";
 
 const NOT_FOUND = "Selected user was not found.";
@@ -99,4 +114,87 @@ const page = button({
   },
 });
 
-export const meritRoutes: readonly Route[] = [merits, page];
+const staffMerits = group({ name: "staff merits", description: "Merit tools" });
+
+const GIVE = "staff merits give";
+
+const give = command({
+  name: GIVE,
+  description: "Give a merit award to a member",
+  options: [
+    {
+      type: ApplicationCommandOptionType.User,
+      name: "member",
+      description: "Member to give the award to",
+      required: true,
+    },
+    {
+      type: ApplicationCommandOptionType.String,
+      name: "type",
+      description: "Merit type to give",
+      required: true,
+      autocomplete: true,
+    },
+    {
+      type: ApplicationCommandOptionType.String,
+      name: "reason",
+      description: "Optional reason for this award",
+      required: false,
+      min_length: 1,
+      max_length: 100,
+    },
+    {
+      type: ApplicationCommandOptionType.Integer,
+      name: "event",
+      description: "Optional event from the last 5 days to link this award to",
+      required: false,
+      autocomplete: true,
+    },
+  ],
+  requires: "staff",
+  kind: "action",
+  action: giveMerit,
+  reply: "ephemeral",
+});
+
+const clip = (name: string) => name.slice(0, 100);
+
+const giveType = autocomplete({
+  command: GIVE,
+  option: "type",
+  requires: "staff",
+  run: async (ix, app) =>
+    (await manualTypes(app.db, ix.focused.value)).map((type) => ({
+      name: clip(`${type.name} (${signed(type.meritAmount)} merits)`),
+      value: type.code,
+    })),
+});
+
+const giveEvent = autocomplete({
+  command: GIVE,
+  option: "event",
+  requires: "staff",
+  run: async (ix, app) => {
+    const now = app.clock.now();
+    const events = await recentEvents(
+      app.db,
+      eventLinkSince(now),
+      ix.focused.value,
+    );
+    return events.map((event) => ({
+      name: clip(
+        `${daysAgoLabel(event.createdAt, now)} | ${event.tierName} | ${event.name}`,
+      ),
+      value: event.id,
+    }));
+  },
+});
+
+export const meritRoutes: readonly Route[] = [
+  merits,
+  page,
+  staffMerits,
+  give,
+  giveType,
+  giveEvent,
+];
