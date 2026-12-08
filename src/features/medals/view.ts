@@ -1,4 +1,5 @@
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
+import { QUIET } from "../../actions/report.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { row } from "../rank/view.ts";
@@ -10,7 +11,7 @@ const plural = (n: number, one: string, many = `${one}s`) =>
 export function medalDm(roleName: string, eventName: string | null): Message {
   const lines = [`You were awarded the **${roleName}** medal.`];
   if (eventName !== null) lines.push(`Related event: ${eventName}`);
-  return { content: lines.join("\n") };
+  return { content: lines.join("\n"), ...QUIET };
 }
 
 export const medalReason = (roleName: string, eventName: string | null) =>
@@ -37,9 +38,12 @@ export function previewView(plan: {
   if (recipients.absent > 0) {
     lines.push(`Not in the server: ${recipients.absent}.`);
   }
-  if (count === 0) return { content: lines.join("\n"), components: [] };
+  if (count === 0) {
+    return { content: lines.join("\n"), components: [], ...QUIET };
+  }
   return {
     content: lines.join("\n"),
+    ...QUIET,
     components: [
       row({
         type: ComponentType.Button,

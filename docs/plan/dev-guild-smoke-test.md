@@ -61,6 +61,7 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff medals give medal: member:`: role added, DM received. Run again: "already has", no second DM. A member outside INT, LGN and RES without an event is refused.
 - [ ] `/staff medals give` with a `Medal:` role moved above the bot's role: refused with the role named, nothing changed, for both the member and the event form.
 - [ ] `/staff medals give medal: event:`: preview shows the count; **Confirm** gives the role to each eligible attendee; progress updates in place; a second run reports nothing to give. The "Confirm (batches of 20)" line is in the report; time one batch of live member reads.
+- [ ] An event medal run with 2 or more recipients: each recipient gets their own DM (the per-member nonce is not deduplicated across DM channels).
 
 ### Membership and names
 

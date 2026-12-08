@@ -70,7 +70,7 @@ const checked = z.object({
 export const giveMedal = defineAction({
   kind: "medal.give",
   input: z.object({
-    medal: snowflake,
+    medal: z.string().max(100),
     member: snowflake,
     event: z.number().int().positive().optional(),
   }),
@@ -218,7 +218,7 @@ export const giveEventMedal = defineAction({
             throw new DiscordError("unknown_member");
           }
           await ctx.discord.sendDm(member.key, medalDm(roleName, eventName), {
-            nonce: `${ctx.action.id}:dm`,
+            nonce: `${ctx.action.id}:${BigInt(member.key).toString(36)}`,
           });
         },
         { label: "DMs", mode: "once", required: false },
