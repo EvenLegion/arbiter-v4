@@ -5,6 +5,7 @@ import {
   type APIEmbedField,
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
+import { QUIET } from "../../actions/report.ts";
 import type { Message } from "../../discord/port.ts";
 import {
   stripLegacyRankSymbol,
@@ -22,6 +23,8 @@ import {
   type Durations,
 } from "./policy.ts";
 import type { ReviewRow, ReviewView } from "./store.ts";
+
+export type SubmitMode = "with" | "without";
 
 const REVIEW_COLOR = 0xf59e0b;
 const LABEL_MAX = 24;
@@ -115,6 +118,16 @@ const pageButton = (
   disabled: target < 1 || target > pages,
 });
 
+const submitButton = (
+  eventId: number,
+  mode: SubmitMode,
+): APIButtonComponent => ({
+  type: ComponentType.Button,
+  style: mode === "with" ? ButtonStyle.Success : ButtonStyle.Danger,
+  label: mode === "with" ? "Submit With Merits" : "Submit Without Merits",
+  custom_id: customId("review:submit", eventId, mode),
+});
+
 function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
   const { id, page } = review;
   return [
@@ -127,6 +140,9 @@ function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
       disabled: true,
     },
     pageButton(id, "Next", page + 1, pages),
+    ...(isOpen(review)
+      ? [submitButton(id, "without"), submitButton(id, "with")]
+      : []),
   ];
 }
 
@@ -222,4 +238,47 @@ export function decisionRefused(
     return "This event's review is still being prepared. Try again in a minute.";
   }
   return "Could not resolve the current attendee review state. Please refresh the review page and try again.";
+}
+
+export function finalizeRefused(
+  found:
+    { readonly state: EventState; readonly readyAt: Date | null } | undefined,
+): string {
+  if (found === undefined) return "Event session not found.";
+  if (found.state.startsWith("FINALIZED_")) {
+    return "This event review has already been finalized.";
+  }
+  if (found.state === "ENDED_PENDING_REVIEW" && found.readyAt !== null) {
+    return "Unable to finalize event review. It may have already been finalized by another reviewer.";
+  }
+  return decisionRefused(found);
+}
+
+export const NO_FINALIZER =
+  "Could not resolve your database user for review finalization.";
+
+export const submittedLine = (
+  eventName: string,
+  actorId: string,
+  mode: SubmitMode,
+): Message => ({
+  content: `Event review for **${eventName}** was submitted by <@${actorId}> with **${mode === "with" ? "merits awarded" : "no merits awarded"}**.`,
+  ...QUIET,
+});
+
+export const hostMeritLine = (hostId: string): Message => ({
+  content: `<@${hostId}> was awarded the **Centurion Host Merit**.`,
+  ...QUIET,
+});
+
+export function finalizedHeadline(
+  eventName: string,
+  mode: SubmitMode,
+  awards: number,
+): string {
+  if (mode === "without") {
+    return `Review of **${eventName}** submitted with no merits awarded.`;
+  }
+  const unit = awards === 1 ? "member" : "members";
+  return `Review of **${eventName}** submitted: merits awarded to ${awards} ${unit}.`;
 }
