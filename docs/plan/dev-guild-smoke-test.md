@@ -96,7 +96,7 @@ Every method of the live adapter must be exercised by at least one line above. T
 | Port method              | Exercised by                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `getMember`              | `/staff merits give`; a new `User` row has the member's avatar URL                    |
-| `fetchMember`            | `/staff merits give` across a badge floor: the member ends with exactly one badge role, and giving a second award right after the first still leaves one |
+| `fetchMember`            | `/staff merits give` across a badge floor: the member ends with exactly one badge role, and giving a second award right after the first still leaves one; adding then quickly removing a division role by hand leaves the prefix of the final roles |
 | `listMembers`            | `/staff rank sync`; the count matches the server's member list                        |
 | `listRoles`              | `/staff medals give` autocomplete; `@everyone` is not listed; `/staff rank sync` flags a badge role moved above the bot's role as one it cannot manage |
 | `addRole`                | badge swap up, division selector join; the audit log shows the reason                 |

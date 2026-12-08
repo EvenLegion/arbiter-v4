@@ -5,7 +5,7 @@ import { settleBadge } from "../badges/reconcile.ts";
 import { heldDivisionRoles } from "../divisions/policy.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
 import { meritTotals } from "../merits/store.ts";
-import { reconcileNickname } from "../nicknames/reconcile.ts";
+import { settleNickname } from "../nicknames/reconcile.ts";
 import type { EchoFilter } from "./echo.ts";
 import { reconcilesFor } from "./policy.ts";
 import { ensureUsers, isMergedAccount } from "./store.ts";
@@ -141,7 +141,7 @@ export const memberRolesChanged = defineAction({
     await ctx.step(
       "nickname",
       () =>
-        reconcileNickname(ctx, userId, {
+        settleNickname(ctx, userId, {
           includeStaff: false,
           reason: "Guild member update nickname sync",
         }),
