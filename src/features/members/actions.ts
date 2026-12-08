@@ -44,6 +44,7 @@ export const memberJoined = defineAction({
     guildName: z.string(),
     isBot: z.boolean().optional(),
   }),
+  describe: ({ member }) => `A member joining: <@${member.userId}>`,
   async run(ctx, { member, guildName, isBot }) {
     await ctx.commit(
       "user",
@@ -184,6 +185,7 @@ export const memberRolesChanged = defineAction({
     added: z.array(z.string()),
     removed: z.array(z.string()),
   }),
+  describe: ({ userId }) => `A role change on <@${userId}>`,
   async run(ctx, input) {
     const { userId } = input;
     const replaced = `<@${userId}> is a replaced account, so its divisions, nickname and badge were left alone.`;
