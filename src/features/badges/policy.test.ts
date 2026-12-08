@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { planBadge, type BadgeRoles } from "./policy.ts";
+import { checkBadgeRoles, planBadge, type BadgeRoles } from "./policy.ts";
 
 const roles: BadgeRoles = {
   roleIds: new Map([
@@ -61,4 +61,30 @@ test("a member who holds the right badge and the divider needs no change", () =>
     addDivider: null,
     removeDivider: null,
   });
+});
+
+const guildRole = (id: string, manageable = true) => ({
+  id,
+  name: id,
+  position: 1,
+  manageable,
+});
+
+test("the role check reports missing and unmanageable roles, divider included", () => {
+  const guild = [guildRole("ferrum-1"), guildRole("aes-1", false)];
+  expect(checkBadgeRoles(roles, guild)).toEqual([
+    { label: "Aes I", roleId: "aes-1", problem: "unmanageable" },
+    { label: "Aes III", roleId: "aes-3", problem: "missing" },
+    { label: "Divider", roleId: "divider", problem: "missing" },
+  ]);
+  const all = [...guild, guildRole("aes-3"), guildRole("divider")];
+  expect(
+    checkBadgeRoles(
+      roles,
+      all.map((r) => ({ ...r, manageable: true })),
+    ),
+  ).toEqual([]);
+  expect(
+    checkBadgeRoles({ roleIds: new Map(), dividerRoleId: "divider" }, []),
+  ).toEqual([]);
 });
