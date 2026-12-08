@@ -116,7 +116,7 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
       status: "RUNNING",
       workerId: claim.workerId,
       leaseUntil: leaseFrom(now),
-      startedAt: sql`coalesce(${action.startedAt}, ${now})`,
+      startedAt: sql`coalesce(${action.startedAt}, ${sql.param(now, action.startedAt)})`,
       attempts: sql`${action.attempts} + case when ${action.status} = 'RUNNING' then 1 else 0 end`,
     })
     .where(

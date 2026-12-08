@@ -120,6 +120,7 @@ test("two claimers on one database never claim the same action", async () => {
           bulkFree: 0,
         });
         claimed[workerId]!.push(...rows.map((row) => row.id));
+        for (const row of rows) expect(row.startedAt).toEqual(TEST_START);
       }),
     );
   }
