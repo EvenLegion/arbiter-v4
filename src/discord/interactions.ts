@@ -83,6 +83,7 @@ export interface MemberRolesChanged {
   readonly member: Member;
   readonly added: readonly string[];
   readonly removed: readonly string[];
+  readonly unknownBefore?: boolean;
 }
 
 export type MemberEvent = MemberJoined | MemberRolesChanged;

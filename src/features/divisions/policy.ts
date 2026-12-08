@@ -1,7 +1,9 @@
 import {
   capabilities,
+  CENTURION,
   type DivisionKind,
   type DivisionRole,
+  OPTIO,
 } from "../members/policy.ts";
 import { TIERS, tierFor } from "../rank/policy.ts";
 
@@ -200,6 +202,21 @@ export function planSelection(
 }
 
 const normal = (value: string) => value.trim().toLowerCase();
+
+const privileged = (d: DivisionRole) =>
+  d.kind === "STAFF" || d.code === CENTURION || d.code === OPTIO;
+
+export function grantsCapability<D extends DivisionRole>(
+  division: D,
+  divisions: readonly D[],
+): boolean {
+  if (privileged(division)) return true;
+  const roleId = division.discordRoleId;
+  return (
+    roleId !== null &&
+    divisions.some((d) => privileged(d) && d.discordRoleId === roleId)
+  );
+}
 
 export function findDivision<D extends NamedDivision>(
   divisions: readonly D[],

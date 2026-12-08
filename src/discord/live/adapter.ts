@@ -165,7 +165,9 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
   const adapter: Discord = {
     getMember: async (userId) => {
       const member = guild.members.cache.get(userId);
-      return member === undefined ? null : toMember(member);
+      return member === undefined
+        ? adapter.fetchMember(userId)
+        : toMember(member);
     },
     fetchMember: async (userId) => {
       try {
@@ -220,6 +222,17 @@ export function liveDiscord(guild: Guild, applicationId: string): Discord {
     findThread,
     findMessage,
     listThreads,
+    threadExists: async (threadId) => {
+      try {
+        await call("get", Routes.channel(threadId));
+        return true;
+      } catch (error) {
+        if (error instanceof DiscordError && error.kind === "unknown_channel") {
+          return false;
+        }
+        throw error;
+      }
+    },
     archiveThread: (threadId) =>
       write("patch", Routes.channel(threadId), { body: { archived: true } }),
     sendMessage: (channelId, message, options) =>

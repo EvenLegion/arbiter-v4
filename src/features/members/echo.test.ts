@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import { settableClock } from "../../clock.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
 import { DiscordError } from "../../discord/port.ts";
+import { buildMember } from "../../testing/fixtures.ts";
+import { memberEventAction } from "./actions.ts";
 import { createEchoFilter, ECHO_WINDOW_MS } from "./echo.ts";
 
 function setup() {
@@ -42,4 +44,23 @@ test("a role edit Discord rejected is not remembered", async () => {
   expect(echoes.isEcho({ userId: "u1", added: ["badge"], removed: [] })).toBe(
     false,
   );
+});
+
+test("a role change with no earlier copy of the member asks for a full reconcile, even when it matches an echo", async () => {
+  const { echoes, discord } = setup();
+  await discord.addRole("u1", "badge", "sync");
+  const member = buildMember({ userId: "u1", roleIds: ["badge"] });
+  const event = {
+    type: "memberRolesChanged",
+    member,
+    added: ["badge"],
+    removed: [],
+    unknownBefore: true,
+  } as const;
+  expect(memberEventAction(event, echoes)?.input).toEqual({
+    userId: "u1",
+    added: ["badge"],
+    removed: [],
+    unknownBefore: true,
+  });
 });

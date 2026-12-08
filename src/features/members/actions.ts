@@ -175,6 +175,7 @@ export const memberRolesChanged = defineAction({
     userId: z.string(),
     added: z.array(z.string()),
     removed: z.array(z.string()),
+    unknownBefore: z.boolean().optional(),
   }),
   async run(ctx, input) {
     const { userId } = input;
@@ -184,7 +185,10 @@ export const memberRolesChanged = defineAction({
         label: "Badge role",
         required: false,
       });
-    if (reconcilesFor(ctx.divisions.list(), input) === "badge") {
+    const scope = input.unknownBefore
+      ? "full"
+      : reconcilesFor(ctx.divisions.list(), input);
+    if (scope === "badge") {
       if (await isMergedAccount(ctx.db, userId)) return replaced;
       await badge();
       return `Checked <@${userId}>'s badge role.`;
@@ -235,6 +239,10 @@ export function memberEventAction(
     added: [...event.added],
     removed: [...event.removed],
   };
+  if (event.unknownBefore === true) {
+    const input = { ...change, unknownBefore: true };
+    return { kind: memberRolesChanged.kind, input, dedupeKey: null };
+  }
   if (echoes.isEcho(change)) return null;
   return { kind: memberRolesChanged.kind, input: change, dedupeKey: null };
 }

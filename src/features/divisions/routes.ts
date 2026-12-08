@@ -16,7 +16,7 @@ import {
   removeDivision,
   selectDivision,
 } from "./actions.ts";
-import { divisionChoices } from "./policy.ts";
+import { divisionChoices, grantsCapability } from "./policy.ts";
 import { ladderPage } from "../rank/policy.ts";
 import { breakdownByDivision } from "./store.ts";
 import { breakdownView } from "./view.ts";
@@ -139,8 +139,12 @@ const membershipRoutes = (
       command: name,
       option: "division",
       requires: "staff",
-      run: async (ix, app) =>
-        divisionChoices(app.divisions.list(), ix.focused.value),
+      run: async (ix, app) => {
+        const all = app.divisions.list();
+        const offered =
+          verb === "add" ? all.filter((d) => !grantsCapability(d, all)) : all;
+        return divisionChoices(offered, ix.focused.value);
+      },
     }),
   ];
 };

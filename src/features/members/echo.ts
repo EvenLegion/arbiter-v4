@@ -59,6 +59,7 @@ export function createEchoFilter(clock: Clock): EchoFilter {
         discord.createThread(channelId, thread),
       findThread: (channelId, name) => discord.findThread(channelId, name),
       listThreads: (channelId, name) => discord.listThreads(channelId, name),
+      threadExists: (threadId) => discord.threadExists(threadId),
       archiveThread: (threadId) => discord.archiveThread(threadId),
       sendMessage: (channelId, message, options) =>
         discord.sendMessage(channelId, message, options),

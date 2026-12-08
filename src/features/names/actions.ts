@@ -9,6 +9,8 @@ import {
   editNameRequest,
   findNameRequest,
   linkReviewThread,
+  pendingReviewThread,
+  unlinkReviewThread,
   reviewNameRequest,
   type NameRequest,
 } from "./store.ts";
@@ -127,6 +129,15 @@ export const requestName = defineAction({
     if (reason === "")
       throw new UserError("Requested name and reason are required.");
     const member = await actingMember(ctx);
+    const linked = await pendingReviewThread(ctx.db, member.userId);
+    if (
+      linked !== undefined &&
+      !(await ctx.discord.threadExists(linked.threadId))
+    ) {
+      await ctx.commit("unlink", (tx) => unlinkReviewThread(tx, linked), {
+        label: "Deleted review thread unlinked",
+      });
+    }
     const saved = await ctx.commit(
       "save",
       (tx) =>

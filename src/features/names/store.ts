@@ -1,4 +1,13 @@
-import { aliasedTable, and, eq, inArray, ne, or } from "drizzle-orm";
+import {
+  aliasedTable,
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { UserError } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
 import {
@@ -290,6 +299,49 @@ export async function editNameRequest(
     request: { ...toRequest(request), requestedName: input.requestedName },
     previousName: request.requestedName,
   };
+}
+
+export async function pendingReviewThread(
+  db: Pick<Db, "select">,
+  discordUserId: string,
+): Promise<{ requestId: number; threadId: string } | undefined> {
+  const requesterIds = db
+    .select({ id: sql`coalesce(${user.mergedIntoUserId}, ${user.id})` })
+    .from(user)
+    .where(eq(user.discordUserId, discordUserId));
+  const [row] = await db
+    .select({
+      requestId: nameChangeRequest.id,
+      threadId: nameChangeRequest.reviewThreadId,
+    })
+    .from(nameChangeRequest)
+    .where(
+      and(
+        inArray(nameChangeRequest.requesterUserId, requesterIds),
+        eq(nameChangeRequest.status, "PENDING"),
+        isNotNull(nameChangeRequest.reviewThreadId),
+      ),
+    )
+    .orderBy(nameChangeRequest.id)
+    .limit(1);
+  if (row?.threadId == null) return undefined;
+  return { requestId: row.requestId, threadId: row.threadId };
+}
+
+export async function unlinkReviewThread(
+  tx: Tx,
+  link: { readonly requestId: number; readonly threadId: string },
+): Promise<void> {
+  await tx
+    .update(nameChangeRequest)
+    .set({ reviewThreadId: null })
+    .where(
+      and(
+        eq(nameChangeRequest.id, link.requestId),
+        eq(nameChangeRequest.status, "PENDING"),
+        eq(nameChangeRequest.reviewThreadId, link.threadId),
+      ),
+    );
 }
 
 export async function linkReviewThread(

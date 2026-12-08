@@ -68,6 +68,7 @@ export interface Discord {
     name: string,
   ): Promise<{ threadId: string; starterMessageId: string | null } | null>;
   listThreads(channelId: string, name: string): Promise<string[]>;
+  threadExists(threadId: string): Promise<boolean>;
   archiveThread(threadId: string): Promise<void>;
   findMessage(
     channelId: string,

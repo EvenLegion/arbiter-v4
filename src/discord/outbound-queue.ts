@@ -190,6 +190,7 @@ export function queuedDiscord(
       at(() => inner.findThread(channelId, name)),
     listThreads: (channelId, name) =>
       at(() => inner.listThreads(channelId, name)),
+    threadExists: (threadId) => at(() => inner.threadExists(threadId)),
     archiveThread: (threadId) => at(() => inner.archiveThread(threadId)),
     findMessage: (channelId, footer) =>
       at(() => inner.findMessage(channelId, footer)),

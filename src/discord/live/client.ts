@@ -3,9 +3,11 @@ import {
   Client,
   Events,
   GatewayIntentBits,
+  type Guild,
   type GuildMember,
   type Interaction as DiscordInteraction,
   type PartialGuildMember,
+  Partials,
   type RESTPutAPIApplicationGuildCommandsJSONBody,
   REST,
   RESTEvents,
@@ -46,6 +48,7 @@ export async function connectDiscord(options: {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildVoiceStates,
     ],
+    partials: [Partials.GuildMember],
     rest: {
       retries: 0,
       rejectOnRateLimit: (limit) => limit.retryAfter > LIMITS.longestWaitMs,
@@ -71,6 +74,16 @@ export async function connectDiscord(options: {
   }
   await guild.members.fetch();
   const applicationId = client.application.id;
+  client.on(Events.GuildAvailable, (available: Guild) => {
+    if (available.id !== guildId) return;
+    available.members.fetch().then(
+      (members) =>
+        log.info({ members: members.size }, "Guild members refetched"),
+      (error: unknown) => {
+        log.error({ err: error }, "Guild members could not be refetched");
+      },
+    );
+  });
   log.info(
     { guildId, members: guild.members.cache.size },
     "Discord gateway ready",
@@ -110,12 +123,25 @@ export async function connectDiscord(options: {
         after: GuildMember,
       ) => {
         if (after.guild.id !== guildId) return;
-        const difference = roleDifference(roleIdsOf(before), roleIdsOf(after));
+        const member = toMember(after);
+        if (before.partial) {
+          inbound
+            .memberEvent({
+              type: "memberRolesChanged",
+              member,
+              added: member.roleIds,
+              removed: [],
+              unknownBefore: true,
+            })
+            .catch(logFailure("Member role change"));
+          return;
+        }
+        const difference = roleDifference(roleIdsOf(before), member.roleIds);
         if (difference === null) return;
         inbound
           .memberEvent({
             type: "memberRolesChanged",
-            member: toMember(after),
+            member,
             ...difference,
           })
           .catch(logFailure("Member role change"));

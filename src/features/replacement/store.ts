@@ -1,8 +1,17 @@
-import { and, eq, getTableName, inArray, or, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  getTableName,
+  inArray,
+  isNotNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { UserError } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
 import {
+  division,
   divisionMembership,
   event,
   eventChannel,
@@ -197,6 +206,24 @@ function copiedNickname(old: Account, next?: Account): string | null {
 
 const referencing = (columns: readonly AnyPgColumn[], userId: string) =>
   or(...columns.map((column) => eq(column, userId)));
+
+export async function membershipRoleIds(
+  db: Pick<Db, "select">,
+  discordUserId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ roleId: division.discordRoleId })
+    .from(divisionMembership)
+    .innerJoin(user, eq(user.id, divisionMembership.userId))
+    .innerJoin(division, eq(division.id, divisionMembership.divisionId))
+    .where(
+      and(
+        eq(user.discordUserId, discordUserId),
+        isNotNull(division.discordRoleId),
+      ),
+    );
+  return rows.flatMap((row) => (row.roleId === null ? [] : [row.roleId]));
+}
 
 export async function previewReplacement(
   db: Db,
