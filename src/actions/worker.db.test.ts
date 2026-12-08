@@ -254,4 +254,17 @@ test("with background actions queued ahead of an interactive one and one free sl
   expect((await claim()).map((row) => row.id)).toEqual([command!.id]);
   expect((await claim()).map((row) => row.kind)).toEqual(["first.background"]);
   expect((await claim()).map((row) => row.kind)).toEqual(["first.bulk"]);
+
+  await insert("only.background", 8);
+  const older = await insert("only.background", 5);
+  const [next] = await claimActions(db, {
+    workerId: "first",
+    now: at(10),
+    kinds: ["only.background"],
+    bulkKinds: [],
+    interactiveKinds: [],
+    free: 1,
+    bulkFree: 0,
+  });
+  expect(next?.id).toBe(older!.id);
 });

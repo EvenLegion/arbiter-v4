@@ -85,10 +85,7 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
   const { now, free } = claim;
   assertTransition("QUEUED", "RUNNING");
   assertTransition("RUNNING", "QUEUED");
-  const rank =
-    claim.interactiveKinds.length === 0
-      ? sql<number>`1`
-      : sql<number>`case when ${inArray(action.kind, [...claim.interactiveKinds])} then 0 else 1 end`;
+  const rank = sql<number>`case when ${inArray(action.kind, [...claim.interactiveKinds])} then 0 else 1 end`;
   const pick = (name: string, kinds: readonly string[], limit: number) =>
     db.$with(name).as(
       db
