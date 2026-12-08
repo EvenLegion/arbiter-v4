@@ -9,7 +9,7 @@ export interface EnsuredUser {
   readonly discordUserId: string;
 }
 
-type Profile = Pick<
+export type Profile = Pick<
   Member,
   "userId" | "username" | "globalName" | "nickname" | "avatarUrl"
 >;

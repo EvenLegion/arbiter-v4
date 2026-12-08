@@ -20,6 +20,7 @@ export interface FakeThread {
   readonly threadId: string;
   readonly channelId: string;
   readonly name: string;
+  readonly starterMessageId?: string;
 }
 
 export interface FakeData {
@@ -128,17 +129,26 @@ export class FakeDiscord implements Discord {
   async createThread(channelId: string, thread: NewThread) {
     const threadId = await this.write("createThread", [channelId, thread]);
     const { name } = thread;
-    this.data.threads.push({ threadId, channelId, name });
-    return thread.message === undefined
-      ? { threadId }
-      : { threadId, starterMessageId: `${threadId}-starter` };
+    if (thread.message === undefined) {
+      this.data.threads.push({ threadId, channelId, name });
+      return { threadId };
+    }
+    const starterMessageId = `${threadId}-starter`;
+    this.data.threads.push({ threadId, channelId, name, starterMessageId });
+    return { threadId, starterMessageId };
   }
 
   findThread(channelId: string, name: string) {
     const thread = this.data.threads.find(
       (t) => t.channelId === channelId && t.name === name,
     );
-    const found = thread === undefined ? null : { threadId: thread.threadId };
+    const found =
+      thread === undefined
+        ? null
+        : {
+            threadId: thread.threadId,
+            starterMessageId: thread.starterMessageId ?? null,
+          };
     return this.read("findThread", found);
   }
 

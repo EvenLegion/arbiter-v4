@@ -62,7 +62,7 @@ export interface Discord {
   findThread(
     channelId: string,
     name: string,
-  ): Promise<{ threadId: string } | null>;
+  ): Promise<{ threadId: string; starterMessageId: string | null } | null>;
   archiveThread(threadId: string): Promise<void>;
   sendMessage(
     channelId: string,

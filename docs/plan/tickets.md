@@ -23,7 +23,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | D    | 07, 08, 09, 11, 50             |
 | E    | 10, 12, 13, 21, 30, 55, 60, 80 |
 | F    | 14, 20, 31, 32, 51, 54, 81     |
-| G    | 33, 40, 52, 53, 56, 61, 82     |
+| G    | 33, 40, 52, 53, 56, 61, 62, 82 |
 | H    | 41, 43                         |
 | I    | 42                             |
 | J    | 90                             |
@@ -65,6 +65,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | AV4-56 | `/dev` tools                                       | 6        | 51, 54         | M    | medium  |
 | AV4-60 | Account replacement store                          | 7        | 11             | M    | high    |
 | AV4-61 | `/staff member migrate`                            | 7        | 13, 51, 60     | M    | high    |
+| AV4-62 | Writes resolve merged users                        | 7        | 60             | S    | medium  |
 | AV4-80 | Release automation and image                       | delivery | 08             | M    | medium  |
 | AV4-81 | Deploy pipeline, inert                             | delivery | 80             | M    | medium  |
 | AV4-82 | Zero-downtime overlap                              | delivery | 10, 31, 81     | S    | high    |
@@ -431,11 +432,17 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-61 `/staff member migrate`
 
-**Scope.** Options `old_id` (a Discord user ID; the old account may have left) and `member` (native picker for the new account). A `ui` preview: counts, overlaps, blockers, the roles that will be copied, and **Confirm**. Action `member.replace`: commit (AV4-60); copy each role the old member has and the new one lacks, except @everyone, managed, badge and divider roles; reconcile divisions; reconcile badges (new account, then old if present); reconcile the nickname including staff. A role that cannot be copied is named. Running the command again for the same pair is the repair path: the history is already moved, so the commit writes nothing, and the Discord steps run again and copy only what is missing.
+**Scope.** Options `old_id` (a Discord user ID; the old account may have left) and `member` (native picker for the new account). A `ui` preview: counts, overlaps, blockers, the roles that will be copied, and **Confirm**. Action `member.replace`: commit (AV4-60); copy each role the old member has and the new one lacks, except @everyone, managed, badge and divider roles; reconcile divisions; reconcile badges (new account, then old if present); reconcile the nickname including staff. A role that cannot be copied is named. The preview's merit history calls `meritTotals` for both accounts, because its `awards` count mixes awards received and given (D113). Running the command again for the same pair is the repair path: the history is already moved, so the commit writes nothing, and the Discord steps run again and copy only what is missing.
 
 **Tests.** unit: the roles to copy, including when the old account is not in the server and when some were copied by an earlier run.
 
 **v3.** `src/lib/features/staff/user-migration/handleStaffUserMigrate.ts`.
+
+### AV4-62 Writes resolve merged users
+
+**Scope.** After an account replacement the old account's `User` row stays, marked with `mergedIntoUserId` (AV4-60). `ensureUsers` returns `coalesce("mergedIntoUserId", "id")` as each user's ID, in the same one statement, so every v4 write that names a member by Discord ID (awards, attendance, decisions, memberships, name change requests) lands on the new user. Chains are one link long (D115). Decide whether division reconcile skips a merged account that is still in the server, since its roles would otherwise rewrite the new user's memberships, and log it.
+
+**Tests.** db: `ensureUsers` for a merged account returns the user it was merged into, in one statement.
 
 ## Delivery
 
@@ -478,5 +485,5 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 ## Blocked on the owner (Spacesai1or)
 
 - **AV4-94 First dev guild smoke pass.** Needs the dev guild and bot credentials (N4 in [decisions-for-owner.md](decisions-for-owner.md)). Run the whole [smoke checklist](dev-guild-smoke-test.md), including the failure drills. This is the first time any command meets Discord, so expect wiring fixes; each ships as its own small PR and a 4.0.x release. It can start as soon as the credentials exist, in step with the slices.
-- **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, diff the copy's schema (`describeSchema`) against a freshly replayed v3 database, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events).
+- **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, diff the copy's schema (`describeSchema`) against a freshly replayed v3 database, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events). After any rollback to v3, the runbook checks for rows that name a merged user and reruns `/staff member migrate` for each such pair, which moves stranded awards (D110); rows in other tables are reported to the owner.
 - **AV4-96 Contract migration.** Once rollback to v3 is retired: re-run the points backfill, set `Merit.points` `NOT NULL`, drop the join from `meritTotals`, and remove what v3 alone needed.
