@@ -2,24 +2,33 @@ import { randomUUID } from "node:crypto";
 import type { RecordAction } from "../discord/router.ts";
 import { mayHaveCommitted, UserError } from "./errors.ts";
 import { execute } from "./execute.ts";
+import { Slots } from "./slots.ts";
 import type { ActionDefinition, Services } from "./steps.ts";
 import {
   claimActions,
   findByDedupeKey,
+  findConflicting,
   insertAction,
   LEASE_MS,
   type ActionRow,
   type NewAction,
 } from "./store.ts";
 
-export const SLOTS = 4;
-export const BULK_SLOTS = 1;
 export const FAST_POLL_MS = 5_000;
 export const STARTUP_WINDOW_MS = 5 * 60_000;
 export const FALLBACK_POLL_MS = 15 * 60_000;
 export const REPLY_TTL_MS = 15 * 60_000;
 export const MAYBE_RECORDED =
   "I could not confirm this was recorded. Check `/staff actions` before trying again.";
+
+const startedBy = (row: ActionRow) =>
+  row.actorDiscordUserId === null ? "the bot" : `<@${row.actorDiscordUserId}>`;
+
+export const alreadyRunning = (row: ActionRow) =>
+  `Already running as A-${row.id}, started by ${startedBy(row)} <t:${Math.floor(row.createdAt.getTime() / 1000)}:R>. Wait for it to finish, or stop it with \`/staff actions cancel\`.`;
+
+export const JUST_ENDED =
+  "The run that was in the way has just ended. Try again.";
 
 export interface Actions {
   readonly workerId: string;
@@ -57,7 +66,7 @@ export function createActions(
   const bulkKinds = definitions.filter((d) => d.bulk).map((d) => d.kind);
 
   const running = new Map<number, Promise<void>>();
-  const busy = { all: 0, bulk: 0 };
+  const slots = new Slots();
   let started = false;
   let stopping = false;
   let maybeQueued = false;
@@ -67,12 +76,8 @@ export function createActions(
   let startedAt = clock.now().getTime();
 
   const now = () => clock.now();
-  const hasSlot = (bulk: boolean) =>
-    !stopping && busy.all < SLOTS && (!bulk || busy.bulk < BULK_SLOTS);
-  const take = (bulk: boolean, sign: 1 | -1) => {
-    busy.all += sign;
-    if (bulk) busy.bulk += sign;
-  };
+  const hasSlot = (bulk: boolean) => !stopping && slots.has(bulk);
+  const take = (bulk: boolean, sign: 1 | -1) => slots.take(bulk, sign);
 
   function definitionOf(kind: string): ActionDefinition {
     const definition = byKind.get(kind);
@@ -108,11 +113,9 @@ export function createActions(
   }
 
   async function claimOnce(): Promise<number> {
-    const free = stopping ? 0 : SLOTS - busy.all;
-    if (free <= 0) return 0;
-    const bulkFree = BULK_SLOTS - busy.bulk;
-    busy.all += free;
-    busy.bulk += bulkFree;
+    if (stopping || !slots.has(false)) return 0;
+    const reserved = slots.reserveFree();
+    const { free } = reserved;
     let rows: ActionRow[] = [];
     try {
       rows = await claimActions(db, {
@@ -120,13 +123,11 @@ export function createActions(
         now: now(),
         kinds,
         bulkKinds,
-        free,
-        bulkFree,
+        ...reserved,
       });
     } finally {
       const bulk = rows.filter((row) => definitionOf(row.kind).bulk).length;
-      busy.all -= free - rows.length;
-      busy.bulk -= bulkFree - bulk;
+      slots.releaseUnclaimed(reserved, { all: rows.length, bulk });
     }
     maybeQueued = rows.length === free;
     for (const row of rows) launch(row);
@@ -192,6 +193,7 @@ export function createActions(
     const definition = definitionOf(kind);
     definition.validate(input);
     const { bulk } = definition;
+    const singletonKey = definition.singletonKey(input);
     const reserved = hasSlot(bulk);
     if (reserved) take(bulk, 1);
     let row: ActionRow | undefined;
@@ -199,7 +201,7 @@ export function createActions(
     try {
       row = await insertAction(
         db,
-        { ...options, kind, payload: input },
+        { ...options, kind, payload: input, singletonKey },
         { now: now(), runningOn: reserved ? workerId : null },
       );
       inserted = true;
@@ -212,6 +214,14 @@ export function createActions(
         take(bulk, -1);
         if (maybeQueued) wake();
       }
+    }
+    if (inserted && row === undefined && singletonKey !== null) {
+      const dedupeKey = options.dedupeKey ?? null;
+      const found = await findConflicting(db, { dedupeKey, singletonKey });
+      const duplicate = found.some((other) => other.dedupeKey === dedupeKey);
+      if (dedupeKey !== null && duplicate) return undefined;
+      const holder = found.find((other) => other.singletonKey === singletonKey);
+      throw new UserError(holder ? alreadyRunning(holder) : JUST_ENDED);
     }
     if (inserted && row?.status === "RUNNING") launch(row);
     if (row?.status === "QUEUED") {

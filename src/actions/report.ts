@@ -1,12 +1,41 @@
+import { z } from "zod";
+import type { Message } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
 import type { Classified } from "./errors.ts";
+import type { ItemSummary } from "./item-summary.ts";
 import type { ActionStatus } from "./machine.ts";
 import type { Steps } from "./steps.ts";
+
+export const itemProblem = z.object({
+  key: z.string(),
+  label: z.string(),
+  status: z.enum(["FAILED", "WARNED"]),
+  note: z.string(),
+});
+
+export type ItemProblem = z.infer<typeof itemProblem>;
+
+export const reportSchema = z.object({
+  headline: z.string(),
+  lines: z.array(z.string()),
+  problems: z.array(itemProblem).optional(),
+});
 
 export interface Report {
   readonly headline: string;
   readonly lines: readonly string[];
+  readonly problems?: readonly ItemProblem[] | undefined;
 }
+
+export const QUIET: Pick<Message, "allowed_mentions"> = {
+  allowed_mentions: { parse: [] },
+};
+
+export const INLINE_PROBLEMS = 20;
+
+export const MESSAGE_LIMIT = 2000;
+
+export const PROBLEMS_FILE = "problems.csv";
 
 export const MAY_NOT_HAVE_BEEN_DELIVERED = "may not have been delivered.";
 
@@ -33,7 +62,14 @@ export function buildReport(options: {
 }): Report {
   const { status, steps } = options;
   const lines: string[] = [];
+  const problems: ItemProblem[] = [];
   for (const step of Object.values(steps)) {
+    if (step.status !== "started" && step.status !== "unknown" && step.items) {
+      lines.push(`${step.label}: ${counts(step.items)}`);
+      if (step.status === "failed") lines.push(`Stopped: ${step.reason}`);
+      problems.push(...step.items.problems);
+      continue;
+    }
     if (step.status === "done" && status !== "SUCCEEDED") {
       lines.push(`${step.label}: done.`);
     }
@@ -51,9 +87,52 @@ export function buildReport(options: {
   const changed = Object.values(steps).some((step) => step.status !== "failed");
   if (status === "FAILED" && !changed) lines.push("Nothing was changed.");
   const fallback = status === "FAILED" ? "Not finished." : "Done.";
-  return { headline: options.headline ?? fallback, lines };
+  const headline = options.headline ?? fallback;
+  return problems.length === 0
+    ? { headline, lines }
+    : { headline, lines, problems };
 }
 
-export function renderReport(report: Report): string {
-  return [report.headline, ...report.lines].join("\n");
+function counts(summary: ItemSummary): string {
+  const parts = [`${summary.done} of ${summary.total} done`];
+  if (summary.failed > 0) parts.push(`${summary.failed} failed`);
+  if (summary.warned > 0) {
+    parts.push(`${summary.warned} ${MAY_NOT_HAVE_BEEN_DELIVERED}`);
+  }
+  if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`);
+  const text = parts.join(", ");
+  return text.endsWith(".") ? text : `${text}.`;
+}
+
+const csvField = (value: string) =>
+  /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+
+export function problemsCsv(problems: readonly ItemProblem[]): string {
+  const rows = problems.map((p) => [p.key, p.label, p.status, p.note]);
+  return [["key", "label", "status", "note"], ...rows]
+    .map((row) => row.map(csvField).join(","))
+    .join("\n");
+}
+
+export const clip = (text: string, limit = MESSAGE_LIMIT) =>
+  text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
+
+export function renderReport(report: Report): Message {
+  const problems = report.problems ?? [];
+  const shown = problems.slice(0, INLINE_PROBLEMS);
+  const more = problems.length - shown.length;
+  const content = clip(
+    [
+      report.headline,
+      ...report.lines,
+      ...shown.map((p) => `- ${p.label}: ${p.note}`),
+      ...(more > 0 ? [`…and ${more} more in ${PROBLEMS_FILE}.`] : []),
+    ].join("\n"),
+  );
+  const message = { content, ...QUIET };
+  if (more <= 0) return message;
+  return {
+    ...message,
+    files: [{ name: PROBLEMS_FILE, content: problemsCsv(problems) }],
+  };
 }

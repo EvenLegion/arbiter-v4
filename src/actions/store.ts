@@ -2,7 +2,7 @@ import { and, eq, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import type { Db } from "../db/client.ts";
 import { action } from "../db/schema/index.ts";
-import { assertTransition, type ActionStatus } from "./machine.ts";
+import { assertTransition, TERMINAL, type ActionStatus } from "./machine.ts";
 
 export type ActionRow = typeof action.$inferSelect;
 
@@ -20,6 +20,7 @@ export interface NewAction {
   readonly source: ActionRow["source"];
   readonly actorDiscordUserId?: string | null;
   readonly dedupeKey?: string | null;
+  readonly singletonKey?: string | null;
   readonly replyToken?: string | null;
   readonly replyExpiresAt?: Date | null;
 }
@@ -39,9 +40,29 @@ export async function insertAction(
   const [row] = await db
     .insert(action)
     .values({ ...values, status, runAt: now, ...running })
-    .onConflictDoNothing({ target: action.dedupeKey })
+    .onConflictDoNothing()
     .returning();
   return row;
+}
+
+export async function findConflicting(
+  db: Db,
+  keys: { readonly dedupeKey: string | null; readonly singletonKey: string },
+): Promise<ActionRow[]> {
+  return db
+    .select()
+    .from(action)
+    .where(
+      or(
+        keys.dedupeKey === null
+          ? undefined
+          : eq(action.dedupeKey, keys.dedupeKey),
+        and(
+          eq(action.singletonKey, keys.singletonKey),
+          inArray(action.status, ["QUEUED", "RUNNING"]),
+        ),
+      ),
+    );
 }
 
 export interface Claim {
@@ -115,24 +136,69 @@ export interface Fence {
 const fenced = (fence: Fence) =>
   and(eq(action.workerId, fence.workerId), eq(action.attempts, fence.attempts));
 
+export type Owner = Fence & { readonly id: number };
+
+export const owned = (owner: Owner) =>
+  and(eq(action.id, owner.id), eq(action.status, "RUNNING"), fenced(owner));
+
+export interface Saved {
+  readonly cancelRequestedAt: Date | null;
+}
+
 export async function saveSteps(
   tx: Db | Tx,
-  owner: Fence & { readonly id: number },
+  owner: Owner,
   steps: unknown,
   now: Date,
-): Promise<boolean> {
-  const saved = await tx
+  progress?: unknown,
+): Promise<Saved | undefined> {
+  const [saved] = await tx
     .update(action)
-    .set({ steps, leaseUntil: leaseFrom(now) })
+    .set({
+      steps,
+      leaseUntil: leaseFrom(now),
+      ...(progress === undefined ? {} : { progress }),
+    })
+    .where(owned(owner))
+    .returning({ cancelRequestedAt: action.cancelRequestedAt });
+  return saved;
+}
+
+export async function requestCancel(
+  tx: Db | Tx,
+  id: number,
+  now: Date,
+): Promise<"QUEUED" | "RUNNING" | undefined> {
+  const at = sql.param(now, action.runAt);
+  const [row] = await tx
+    .update(action)
+    .set({
+      cancelRequestedAt: sql`coalesce(${action.cancelRequestedAt}, ${at})`,
+      runAt: sql`case when ${action.status} = 'QUEUED' then least(${action.runAt}, ${at}) else ${action.runAt} end`,
+    })
     .where(
-      and(eq(action.id, owner.id), eq(action.status, "RUNNING"), fenced(owner)),
+      and(eq(action.id, id), inArray(action.status, ["QUEUED", "RUNNING"])),
     )
-    .returning({ id: action.id });
-  return saved.length === 1;
+    .returning({ status: action.status });
+  if (row === undefined) return undefined;
+  return row.status === "QUEUED" ? "QUEUED" : "RUNNING";
+}
+
+export async function pruneActions(db: Db | Tx, before: Date): Promise<number> {
+  const deleted = await db
+    .delete(action)
+    .where(
+      and(
+        inArray(action.status, [...TERMINAL]),
+        lt(action.createdAt, before),
+        lt(action.finishedAt, before),
+      ),
+    );
+  return deleted.rowCount ?? 0;
 }
 
 export async function transition(
-  db: Db,
+  db: Db | Tx,
   change: {
     readonly id: number;
     readonly from: ActionStatus;

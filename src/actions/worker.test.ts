@@ -11,6 +11,7 @@ import { createDivisionCache } from "../features/members/divisions.ts";
 import { createLog } from "../log.ts";
 import { commandInteraction } from "../testing/interaction.ts";
 import { defineAction } from "./steps.ts";
+import { Slots, SLOTS } from "./slots.ts";
 import { createActions } from "./worker.ts";
 
 test("a failed insert edits the reply to say nothing was recorded", async () => {
@@ -59,4 +60,13 @@ test("a failed insert edits the reply to say nothing was recorded", async () => 
   expect(discord.calls).toEqual([
     { method: "editReply", args: [built.ix.token, { content: NOT_RECORDED }] },
   ]);
+});
+
+test("a running bulk action leaves the other slots to interactive actions", () => {
+  const slots = new Slots();
+  slots.take(true);
+
+  expect(slots.has(true)).toBe(false);
+  expect(slots.has(false)).toBe(true);
+  expect(slots.reserveFree()).toEqual({ free: SLOTS - 1, bulkFree: 0 });
 });

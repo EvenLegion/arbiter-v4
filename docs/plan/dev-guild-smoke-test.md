@@ -72,6 +72,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/staff member migrate old_id: member:`: the preview lists counts and roles; **Confirm** moves history, copies roles, and `/merits` on the new account shows the combined history. A second run for the same pair moves nothing and copies only roles that are still missing. A run naming a different new account is refused as already merged.
 - [ ] `/dev members sync` and `/dev nickname transform`: preview, then apply. Confirm in the Discord client that `/dev` commands are present here.
 - [ ] `/staff actions list`, `show` and `cancel` work on the runs above.
+- [ ] Start a bulk run, then start it again while it runs: the second is refused with "Already running as A-n, started by @you …". Once the first has ended, a new run is accepted.
+- [ ] A bulk run started by a command edits its reply with "Working on it: n of N handled" about every 15 s, and only when the count moved.
 
 ## Failure drills
 
@@ -112,8 +114,8 @@ Every method of the live adapter must be exercised by at least one line above. T
 | `archiveThread`          | name change **Approve**                                                              |
 | `sendMessage`            | event summary, review message                                                        |
 | `editMessage`            | event summary updates, review paging                                                 |
-| `sendDm`                 | merit DM, medal DM; DMs closed gives `cannot_dm`                                      |
-| `editReply`              | every action's report; after 15 minutes gives `token_expired`                         |
+| `sendDm`                 | merit DM, medal DM; DMs closed gives `cannot_dm`; the expired-reply drill's report DM, with its CSV when there is one |
+| `editReply`              | every action's report; after 15 minutes gives `token_expired`; a report over 20 failures arrives with `problems.csv` attached |
 | `followUp`               | an error after an update reply arrives as an ephemeral follow-up                      |
 | inbound: commands        | every command, with options, subcommands and subcommand groups                        |
 | inbound: buttons, modals | every button; a modal's text fields arrive by custom ID                              |

@@ -19,7 +19,7 @@ import type {
   Reply,
 } from "../interactions.ts";
 import type { Message } from "../port.ts";
-import { withEphemeral } from "./adapter.ts";
+import { type Flagged, upload, withEphemeral } from "./adapter.ts";
 import { mapped } from "./errors.ts";
 import { roleIdsOf } from "./members.ts";
 
@@ -66,10 +66,12 @@ function actor(ix: BaseInteraction): Actor {
 }
 
 function responses(rest: REST, ix: BaseInteraction) {
-  const respond = async (body: Callback) => {
+  const respond = async ({ type, data }: Callback, files?: Flagged) => {
+    const request = files === undefined ? { body: data } : upload(files);
     await mapped(() =>
       rest.post(Routes.interactionCallback(ix.id, ix.token), {
-        body,
+        ...request,
+        body: { type, data: request.body },
         auth: false,
       }),
     );
@@ -86,10 +88,10 @@ function responses(rest: REST, ix: BaseInteraction) {
     replies: {
       ...base,
       reply: ({ ephemeral = false, ...message }: Reply) =>
-        respond({
-          type: InteractionResponseType.ChannelMessageWithSource,
-          data: withEphemeral(message, ephemeral),
-        }),
+        respond(
+          { type: InteractionResponseType.ChannelMessageWithSource },
+          withEphemeral(message, ephemeral),
+        ),
       deferReply: ({ ephemeral }: { ephemeral: boolean }) =>
         respond({
           type: InteractionResponseType.DeferredChannelMessageWithSource,
@@ -100,7 +102,7 @@ function responses(rest: REST, ix: BaseInteraction) {
       deferUpdate: () =>
         respond({ type: InteractionResponseType.DeferredMessageUpdate }),
       update: (message: Message) =>
-        respond({ type: InteractionResponseType.UpdateMessage, data: message }),
+        respond({ type: InteractionResponseType.UpdateMessage }, message),
     },
     showModal: (modal: Modal) =>
       respond({ type: InteractionResponseType.Modal, data: modal }),

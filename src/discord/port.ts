@@ -1,9 +1,14 @@
 import type { RESTPostAPIChannelMessageJSONBody } from "discord-api-types/v10";
 
+export interface TextFile {
+  readonly name: string;
+  readonly content: string;
+}
+
 export type Message = Omit<
   RESTPostAPIChannelMessageJSONBody,
-  "nonce" | "enforce_nonce"
->;
+  "nonce" | "enforce_nonce" | "attachments"
+> & { readonly files?: readonly TextFile[] };
 
 export type Priority = "interactive" | "background";
 
