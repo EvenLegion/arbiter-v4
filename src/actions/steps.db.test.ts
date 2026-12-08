@@ -12,7 +12,7 @@ import { createTestApp, TEST_START, type TestApp } from "../testing/app.ts";
 import { buildUser } from "../testing/fixtures.ts";
 import { MAX_ATTEMPTS, UserError } from "./errors.ts";
 import { MAY_NOT_HAVE_BEEN_DELIVERED } from "./report.ts";
-import { defineAction } from "./steps.ts";
+import { defineAction, enteredFirstTime } from "./steps.ts";
 import { LEASE_MS } from "./store.ts";
 
 const never = () => new Promise<never>(() => undefined);
@@ -96,6 +96,19 @@ const ordered = defineAction({
   },
 });
 
+const entries: boolean[] = [];
+
+const marked = defineAction({
+  kind: "test.marked",
+  input: z.object({}),
+  async run(ctx) {
+    entries.push(await enteredFirstTime(ctx, "begun", "Begun"));
+    await ctx.step("edit", () =>
+      ctx.discord.editMessage("1", "2", { content: "edited" }),
+    );
+  },
+});
+
 let database: TestDatabase;
 const bots: TestApp[] = [];
 
@@ -104,7 +117,7 @@ const instance = async (offsetMs = 0) => {
   const bot = await createTestApp({
     db: database.db,
     clock,
-    actions: [rename, notify, ordered],
+    actions: [rename, notify, ordered, marked],
   });
   bots.push(bot);
   return bot;
@@ -401,4 +414,18 @@ test("a cancel that arrives just before a once step stops it unsent", async () =
   const ended = await load(row.id);
   expect(ended.status).toBe("CANCELLED");
   expect(ended.steps).not.toHaveProperty("dm");
+});
+
+test("a marker commit reports a first entry once, and a rerun after a failed step as not the first", async () => {
+  const bot = await instance();
+  bot.discord.failNext("editMessage", new DiscordError("unavailable"));
+  const row = await submit(bot, marked.kind, {});
+  await bot.app.actions.drain();
+  expect(await load(row.id)).toMatchObject({ status: "QUEUED", attempts: 1 });
+
+  bot.clock.advance(5_000);
+  await bot.app.actions.drain();
+
+  expect(await load(row.id)).toMatchObject({ status: "SUCCEEDED" });
+  expect(entries).toEqual([true, false]);
 });

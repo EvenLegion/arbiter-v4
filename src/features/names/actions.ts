@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import {
+  defineAction,
+  enteredFirstTime,
+  type ActionContext,
+} from "../../actions/steps.ts";
 import { DiscordError, type Member } from "../../discord/port.ts";
 import { nicknameStep } from "../members/actions.ts";
 import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
@@ -46,14 +50,17 @@ function pingRoleIds(ctx: ActionContext): string[] {
   return [...new Set(ids)];
 }
 
-async function actingMember(ctx: ActionContext): Promise<Member> {
+const NOT_FOUND = "Could not find you in the server. Nothing was changed.";
+
+function actorId(ctx: ActionContext): string {
   const userId = ctx.action.actorDiscordUserId;
-  const member = userId === null ? null : await ctx.discord.getMember(userId);
-  if (member === null) {
-    throw new UserError(
-      "Could not find you in the server. Nothing was changed.",
-    );
-  }
+  if (userId === null) throw new UserError(NOT_FOUND);
+  return userId;
+}
+
+async function actingMember(ctx: ActionContext): Promise<Member> {
+  const member = await ctx.discord.getMember(actorId(ctx));
+  if (member === null) throw new UserError(NOT_FOUND);
   return member;
 }
 
@@ -67,6 +74,7 @@ function normalized(ctx: ActionContext, raw: string) {
 async function openReviewThread(
   ctx: ActionContext,
   request: NameRequest,
+  recovering: boolean,
 ): Promise<string> {
   const channelId = ctx.config.channels.botRequests;
   const name = threadName(request);
@@ -74,7 +82,9 @@ async function openReviewThread(
     pingRoleIds: pingRoleIds(ctx),
     at: ctx.clock.now(),
   });
-  const found = await ctx.discord.findThread(channelId, name);
+  const found = recovering
+    ? await ctx.discord.findThread(channelId, name)
+    : null;
   if (found === null) {
     return (await ctx.discord.createThread(channelId, { name, message }))
       .threadId;
@@ -111,6 +121,16 @@ async function refreshReviewMessage(
     await ctx.discord.editMessage(target.threadId, target.messageId, message);
     shown = version;
   }
+  const last = await findNameRequest(ctx.db, target.requestId);
+  if (last === undefined) {
+    throw new Error(`Name change request ${target.requestId} vanished`);
+  }
+  if (JSON.stringify(last) !== shown) {
+    throw new DiscordError(
+      "unavailable",
+      `Name change request ${target.requestId} kept changing while its review message was refreshed`,
+    );
+  }
 }
 
 function linkedThread(request: NameRequest): string {
@@ -141,8 +161,7 @@ export const requestName = defineAction({
     const reason = input.reason.trim();
     if (reason === "")
       throw new UserError("Requested name and reason are required.");
-    const member = await actingMember(ctx);
-    const linked = await pendingReviewThread(ctx.db, member.userId);
+    const linked = await pendingReviewThread(ctx.db, actorId(ctx));
     if (linked !== undefined && !(await threadStillExists(ctx, linked))) {
       await ctx.commit("unlink", (tx) => unlinkReviewThread(tx, linked), {
         label: "Deleted review thread unlinked",
@@ -150,9 +169,9 @@ export const requestName = defineAction({
     }
     const saved = await ctx.commit(
       "save",
-      (tx) =>
+      async (tx) =>
         createNameRequest(tx, {
-          member,
+          member: await actingMember(ctx),
           requestedName: name,
           reason,
           actionId: ctx.action.id,
@@ -163,9 +182,14 @@ export const requestName = defineAction({
       },
     );
     const { request } = saved;
+    const first = await enteredFirstTime(
+      ctx,
+      "thread-begun",
+      "Thread creation started",
+    );
     const threadId = await ctx.step(
       "thread",
-      () => openReviewThread(ctx, request),
+      () => openReviewThread(ctx, request, saved.resumed || !first),
       { label: "Review thread", result: z.string() },
     );
     await ctx.commit(
@@ -186,14 +210,13 @@ export const reviewName = defineAction({
     messageId: z.string(),
   }),
   async run(ctx, { args: [id, decision], messageId }) {
-    const reviewer = await actingMember(ctx);
     const approve = decision === "approve";
     const request = await ctx.commit(
       "review",
-      (tx) =>
+      async (tx) =>
         reviewNameRequest(tx, {
           requestId: id,
-          reviewer,
+          reviewer: await actingMember(ctx),
           decision,
           now: ctx.clock.now(),
         }),
@@ -220,7 +243,10 @@ export const reviewName = defineAction({
       () =>
         ctx.discord.sendMessage(
           threadId,
-          reviewedNotice(request, reviewer.userId),
+          reviewedNotice(
+            request,
+            request.reviewerDiscordUserId ?? actorId(ctx),
+          ),
           { nonce: `${ctx.action.id}:notify` },
         ),
       { label: "Requester notified", mode: "once", required: false },
@@ -243,15 +269,17 @@ export const editName = defineAction({
   }),
   async run(ctx, { args: [id, messageId], fields }) {
     const { name } = normalized(ctx, fields[REQUESTED_NAME_FIELD]);
-    const editorId = (await actingMember(ctx)).userId;
+    const editorId = actorId(ctx);
     const edited = await ctx.commit(
       "edit",
-      (tx) =>
-        editNameRequest(tx, {
+      async (tx) => {
+        await actingMember(ctx);
+        return editNameRequest(tx, {
           requestId: id,
           requestedName: name,
           now: ctx.clock.now(),
-        }),
+        });
+      },
       {
         label: "Requested name saved",
         result: z.object({ request: nameRequest, previousName: z.string() }),

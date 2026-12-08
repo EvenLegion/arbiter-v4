@@ -453,3 +453,20 @@ export function startRun(options: {
     interrupted: () => interrupted,
   };
 }
+
+export async function enteredFirstTime(
+  ctx: Pick<ActionContext, "commit">,
+  name: string,
+  label: string,
+): Promise<boolean> {
+  let first = false;
+  await ctx.commit(
+    name,
+    () => {
+      first = true;
+      return Promise.resolve();
+    },
+    { label },
+  );
+  return first;
+}

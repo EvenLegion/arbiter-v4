@@ -106,6 +106,11 @@ export async function createNameRequest(
 ): Promise<{ readonly request: NameRequest; readonly resumed: boolean }> {
   const [ensured] = await ensureUsers(tx, [input.member]);
   if (ensured === undefined) throw new Error("ensureUsers returned no user");
+  await tx
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.id, ensured.id))
+    .for("update");
   const rows = await tx
     .select({
       discordNickname: user.discordNickname,

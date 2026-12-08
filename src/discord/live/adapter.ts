@@ -33,10 +33,19 @@ const recentMessages = z.array(
 );
 
 const archivedThreads = z.object({
-  threads: z.array(z.object({ id: z.string(), name: z.string() })),
+  threads: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      thread_metadata: z.object({ archive_timestamp: z.string() }),
+    }),
+  ),
+  has_more: z.boolean(),
 });
 
-const messageIds = z.array(z.object({ id: z.string() }));
+const firstMessages = z.array(
+  z.object({ id: z.string(), author: z.object({ id: z.string() }) }),
+);
 
 export type Flagged = Omit<Message, "flags"> & {
   readonly flags?: number | undefined;
@@ -115,11 +124,35 @@ export function liveDiscord(
     if (guild.channels.cache.get(channelId)?.type === ChannelType.GuildForum) {
       return threadId;
     }
-    const query = new URLSearchParams({ after: "0", limit: "1" });
-    const [first] = messageIds.parse(
+    const query = new URLSearchParams({ after: "0", limit: "10" });
+    const earliest = firstMessages.parse(
       await call("get", Routes.channelMessages(threadId), { query }),
     );
-    return first?.id ?? null;
+    const botId = guild.client.user?.id ?? applicationId;
+    const mine = earliest
+      .filter((m) => m.author.id === botId)
+      .map((m) => BigInt(m.id));
+    return mine.length === 0
+      ? null
+      : String(mine.reduce((a, b) => (a < b ? a : b)));
+  }
+
+  async function archived(
+    channelId: string,
+    name: string,
+    stopAtFirst: boolean,
+    before?: string,
+  ): Promise<string[]> {
+    const query = new URLSearchParams({ limit: "100" });
+    if (before !== undefined) query.set("before", before);
+    const page = archivedThreads.parse(
+      await call("get", Routes.channelThreads(channelId, "public"), { query }),
+    );
+    const ids = page.threads.filter((t) => t.name === name).map((t) => t.id);
+    const last = page.threads.at(-1);
+    if ((stopAtFirst && ids.length > 0) || !page.has_more || !last) return ids;
+    const next = last.thread_metadata.archive_timestamp;
+    return [...ids, ...(await archived(channelId, name, stopAtFirst, next))];
   }
 
   async function findThread(channelId: string, name: string) {
@@ -129,11 +162,7 @@ export function liveDiscord(
         channel.parentId === channelId &&
         channel.name === name,
     );
-    const threadId =
-      active?.id ??
-      archivedThreads
-        .parse(await call("get", Routes.channelThreads(channelId, "public")))
-        .threads.find((thread) => thread.name === name)?.id;
+    const threadId = active?.id ?? (await archived(channelId, name, true))[0];
     if (threadId === undefined) return null;
     return { threadId, starterMessageId: await starterOf(channelId, threadId) };
   }
@@ -147,11 +176,8 @@ export function liveDiscord(
           channel.name === name,
       )
       .map((channel) => channel.id);
-    const archived = archivedThreads
-      .parse(await call("get", Routes.channelThreads(channelId, "public")))
-      .threads.filter((thread) => thread.name === name)
-      .map((thread) => thread.id);
-    return [...new Set([...active, ...archived])];
+    const old = await archived(channelId, name, false);
+    return [...new Set([...active, ...old])];
   }
 
   async function findMessage(channelId: string, footer: string) {

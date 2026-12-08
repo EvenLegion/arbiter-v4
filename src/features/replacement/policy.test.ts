@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Role } from "../../discord/port.ts";
-import { previewBlockers, rolesToCopy } from "./policy.ts";
+import { parseUserId, previewBlockers, rolesToCopy } from "./policy.ts";
 
 const role = (id: string, change: Partial<Role> = {}): Role => ({
   id,
@@ -62,4 +62,20 @@ test("a new account with no user row blocks only when it is not in the server, s
   const blockers = [{ kind: "new_missing" } as const];
   expect(previewBlockers(blockers, true)).toEqual([]);
   expect(previewBlockers(blockers, false)).toEqual(blockers);
+});
+
+test("old_id takes an ID or a whole mention, and refuses a half-written mention", () => {
+  const id = "123456789012345678";
+  expect([id, `<@${id}>`, `<@!${id}>`, ` ${id} `].map(parseUserId)).toEqual([
+    id,
+    id,
+    id,
+    id,
+  ]);
+  expect([`<@${id}`, `${id}>`, `<@!${id}`, `@${id}`].map(parseUserId)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

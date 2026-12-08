@@ -2,6 +2,13 @@ import type { Role } from "../../discord/port.ts";
 import type { BadgeRoles } from "../badges/policy.ts";
 import type { Blocker } from "./store.ts";
 
+const USER_ID = /^(?:<@!?(\d{17,20})>|(\d{17,20}))$/;
+
+export function parseUserId(raw: string): string | undefined {
+  const match = USER_ID.exec(raw.trim());
+  return match?.[1] ?? match?.[2];
+}
+
 export interface RoleCopy {
   readonly copy: readonly Role[];
   readonly aboveBot: readonly Role[];
