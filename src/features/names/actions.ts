@@ -2,7 +2,7 @@ import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { Member } from "../../discord/port.ts";
-import { reconcileNickname } from "../nicknames/reconcile.ts";
+import { settleNickname } from "../nicknames/reconcile.ts";
 import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
 import {
   createNameRequest,
@@ -186,7 +186,7 @@ export const reviewName = defineAction({
       await ctx.step(
         "nickname",
         () =>
-          reconcileNickname(ctx, requesterId, {
+          settleNickname(ctx, requesterId, {
             includeStaff: true,
             reason: "Approved name change request",
           }),
