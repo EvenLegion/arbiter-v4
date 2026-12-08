@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { capabilities, type DivisionRole } from "./policy.ts";
+import { allows, capabilities, type DivisionRole } from "./policy.ts";
 
 const divisions: DivisionRole[] = [
   { code: "SEC", kind: "STAFF", discordRoleId: "900000000000000001" },
@@ -46,3 +46,30 @@ test.each([
 ])("a member holding $holds", ({ roleIds, expected }) => {
   expect(capabilities(roleIds, divisions)).toEqual(expected);
 });
+
+test.each([
+  { requirement: "member", granted: none, allowed: true },
+  { requirement: "staff", granted: none, allowed: false },
+  {
+    requirement: "staff",
+    granted: { ...none, eventOperator: true },
+    allowed: false,
+  },
+  { requirement: "staff", granted: { ...none, staff: true }, allowed: true },
+  { requirement: "eventOperator", granted: none, allowed: false },
+  {
+    requirement: "eventOperator",
+    granted: { ...none, legionnaire: true },
+    allowed: false,
+  },
+  {
+    requirement: "eventOperator",
+    granted: { ...none, eventOperator: true },
+    allowed: true,
+  },
+] as const)(
+  "$requirement with $granted is allowed: $allowed",
+  ({ requirement, granted, allowed }) => {
+    expect(allows(granted, requirement)).toBe(allowed);
+  },
+);
