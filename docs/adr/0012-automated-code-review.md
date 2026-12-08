@@ -1,10 +1,10 @@
 # 0012: Codex reviews every PR; Claude reviews on request
 
-Status: accepted 2026-12-08. Wyatt has added this repository to the Codex and Claude GitHub apps. CodeRabbit is not used.
+Status: accepted 2026-12-08. The owner (Spacesai1or) has added this repository to the Codex and Claude GitHub apps. CodeRabbit is not used.
 
 ## Context
 
-Wyatt wants review to start automatically when a PR opens. Two automated reviewers are available. Codex reads review instructions from the "Review guidelines" section of `AGENTS.md`. Claude Code Review reads `REVIEW.md` and `CLAUDE.md` from the default branch; it is billed by tokens per review, and its default setting reviews again after every push.
+The owner wants review to start automatically when a PR opens. Two automated reviewers are available. Codex reads review instructions from the "Review guidelines" section of `AGENTS.md`. Claude Code Review reads `REVIEW.md` and `CLAUDE.md` from the default branch; it is billed by tokens per review, and its default setting reviews again after every push.
 
 ## Decision
 

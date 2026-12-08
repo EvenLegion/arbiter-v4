@@ -1,10 +1,12 @@
-# Decisions for Wyatt
+# Decisions for the owner
+
+The owner is Spacesai1or.
 
 Calls made while you were away that the grill did not settle. Each has the reason and how to reverse it. Nothing here is irreversible: every schema change is additive, and v3 can still run on the database until the contract migration (AV4-96).
 
 Implementers append to section D when a ticket forces a call.
 
-Decisions you made yourself are recorded in the ADRs, not here: the durable action queue and batching for statement count (ADR 0001), a small test suite and a nimble CI (ADR 0010), Codex and Claude as reviewers (ADR 0012), Changesets starting at 4.0.0 (ADR 0013), WhiskTaker v4's tooling (ADR 0016).
+Decisions you made yourself are recorded in the ADRs, not here: the durable action queue and batching for statement count (ADR 0001), a small test suite and a nimble CI (ADR 0010), Codex and Claude as reviewers (ADR 0012), Changesets starting at 4.0.0 (ADR 0013), the tooling setup (ADR 0016).
 
 ## Needs you
 
@@ -56,7 +58,7 @@ Your answers of 2026-12-08, in your words.
 
 **A13. Deleting a user no longer deletes their history.** The foreign keys from awards and hosted events change from cascade to restrict. Nothing in v3 or v4 deletes users, so this only blocks an accident.
 
-**A14. One package, not a pnpm workspace** (ADR 0016). WhiskTaker splits `db` and `env` into packages because three apps share them; here one bot would be their only consumer. The folders keep WhiskTaker's shape, so the split is a rename later. Everything else is copied: versions, tsconfig, oxlint with its custom rules (including no comments in code), prettier and the pre-commit hook, vitest projects, the env check, compose, script names, the CI steps. Different on purpose: CI on GitHub-hosted runners, no build step, zod instead of Effect, v3's table naming.
+**A14. One package, not a pnpm workspace** (ADR 0016). A workspace would split `db` and `env` into packages, but one bot would be their only consumer. The folders are laid out so the split is a rename later. The rest is the usual setup: versions, tsconfig, oxlint with its custom rules (including no comments in code), prettier and the pre-commit hook, vitest projects, the env check, compose, script names, the CI steps. Also: CI on GitHub-hosted runners, no build step, zod instead of Effect, v3's table naming.
 
 **A15. Config** (ADR 0009): v3's variable names are kept, about 200 are dropped, and division role IDs live only in the `Division` table. `/dev` commands exist only where `DEV_GUILD_ID` equals the guild ID.
 
@@ -70,7 +72,7 @@ Your answers of 2026-12-08, in your words.
 
 **A20. Which PRs are architecture-sensitive** (ADR 0012): engine, router, outbound queue, migrate runner, tracker, deploy, workflows, any migration, any ADR change. Eleven of the planned tickets.
 
-**A21. Release notes follow WhiskTaker's rules; the version PR is automatic** (ADR 0013). One line per PR starting `Added:`, `Changed:`, `Fixed:`, `Removed:` or `Internal:`, `minor` or `patch`, never `major`, checked by CI. Unlike WhiskTaker, where someone runs a script to open the release PR, the Changesets action keeps it open, as you asked. Conventional Commit titles stay, for a readable history.
+**A21. Release notes follow fixed rules; the version PR is automatic** (ADR 0013). One line per PR starting `Added:`, `Changed:`, `Fixed:`, `Removed:` or `Internal:`, `minor` or `patch`, never `major`, checked by CI. No one runs a script to open the release PR: the Changesets action keeps it open, as you asked. Conventional Commit titles stay, for a readable history.
 
 **A22. No release candidates.** The version PR stays open until AV4-90 merges; then 4.0.0 is released. Fixes from the dev guild test and the rehearsal ship as 4.0.x. Releasing does not deploy. Reverse: `changeset pre enter rc`.
 

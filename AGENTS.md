@@ -13,7 +13,7 @@ Read before your first change:
 
 ## Development
 
-Needs Node 26 (`.nvmrc`), pnpm and Docker. The tooling is WhiskTaker v4's ([ADR 0016](docs/adr/0016-tooling-mirrors-whisktaker.md)).
+Needs Node 26 (`.nvmrc`), pnpm and Docker. The tooling is set out in [ADR 0016](docs/adr/0016-tooling.md).
 
 ```sh
 ./dev          # install, start Postgres, create .env, set up the database, start the bot
@@ -96,7 +96,7 @@ Tests follow guarantees, not commands ([ADR 0010](docs/adr/0010-testing.md)). CI
 - One ticket per PR. Title in Conventional Commits with the ticket key: `feat(merits): add /staff merits give (AV4-14)`.
 - Add a release note in `.changeset/` (rules in `.changeset/README.md` and [ADR 0013](docs/adr/0013-versioning-and-release.md)): one line starting `Added:`, `Changed:`, `Fixed:`, `Removed:` or `Internal:`, with `minor` for visible new behaviour and `patch` otherwise. Never `major`.
 - Aim for about 400 changed lines, not counting the lockfile and generated migration files. Over 700, split it.
-- The body says what changed and why, how it was verified (the commands you ran and what you saw), and any decision you made that the ADRs and ticket did not settle. Add such decisions to [docs/plan/decisions-for-wyatt.md](docs/plan/decisions-for-wyatt.md) in the same PR.
+- The body says what changed and why, how it was verified (the commands you ran and what you saw), and any decision you made that the ADRs and ticket did not settle. Add such decisions to [docs/plan/decisions-for-owner.md](docs/plan/decisions-for-owner.md) in the same PR.
 - `pnpm check` passes before you open the PR. After opening it, run `clew pr watch EvenLegion/arbiter-v4 <n>` and take CI and review news from Clew. Never poll GitHub.
 - Fix or answer every review finding. After pushing a fix, ask for a re-review with `clew pr codex-review`.
 - When behaviour changes, update the glossary, the ADR and the smoke checklist in the same PR.
@@ -106,7 +106,7 @@ Tests follow guarantees, not commands ([ADR 0010](docs/adr/0010-testing.md)). CI
 
 - Never connect to the production database or VPS. Never add a production secret to the repository, its settings or a workflow.
 - v3 is a read-only reference: a local checkout of `EvenLegion/Arbiter` at `26a28b4`. Read it for behaviour; do not copy its structure and never modify it.
-- When a ticket and v3 disagree, the ticket wins. When neither settles a question and the answer is reversible, decide, and log it in `decisions-for-wyatt.md`. Otherwise ask through Clew.
+- When a ticket and v3 disagree, the ticket wins. When neither settles a question and the answer is reversible, decide, and log it in `decisions-for-owner.md`. Otherwise ask through Clew.
 
 ## Review guidelines
 
@@ -129,7 +129,7 @@ Flag these as **P1** (fix or justify):
 - **Port boundary.** A port method missing from the fake or the live adapter. Logic in the live adapter. FakeDiscord growing into a simulation of Discord.
 - **Missing guarantee test.** A new policy rule with no unit test. A new retry key, compare-and-set, lock, batched statement or migration with no database test. A `vi.mock` of discord.js, the database or our own modules. A test that can skip, sleeps, or takes more than two seconds.
 - **Reports.** A failure message that does not say what was and was not done. A `UserError` the caller cannot act on.
-- **Parity.** Member-facing behaviour that differs from v3 without a line in the ticket or in `decisions-for-wyatt.md`.
+- **Parity.** Member-facing behaviour that differs from v3 without a line in the ticket or in `decisions-for-owner.md`.
 - **Compatibility.** A breaking change to an action's input under the same kind name. A route whose old and new meanings cannot both be valid for a few seconds during an upgrade.
 - **Scope.** Changes outside the ticket. A new dependency or service without an ADR. A release note whose bump or text does not match the change.
 

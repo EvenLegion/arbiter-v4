@@ -1,16 +1,16 @@
 # 0013: Changesets, first release 4.0.0, images on GHCR
 
-Status: accepted 2026-12-08. Changesets, the 4.0.0 starting version and following WhiskTaker's note rules are Wyatt's decisions. The rest of this ADR is the flow built around them.
+Status: accepted 2026-12-08. Changesets, the 4.0.0 starting version and the note rules below are the owner's (Spacesai1or) decisions. The rest of this ADR is the flow built around them.
 
 ## Context
 
-Wyatt wants version management and publishing automated: a version PR, and merging it publishes. Agents write most PRs, so adding a release note must be one small file with no prompt to answer.
+The owner wants version management and publishing automated: a version PR, and merging it publishes. Agents write most PRs, so adding a release note must be one small file with no prompt to answer.
 
 ## Decision
 
 ### Every PR adds a release note
 
-A release note is a changeset: a Markdown file in `.changeset/`, under any name. The rules are WhiskTaker's ([ADR 0016](0016-tooling-mirrors-whisktaker.md)) and live in `.changeset/README.md`. Agents write the file by hand; `pnpm changeset` is interactive.
+A release note is a changeset: a Markdown file in `.changeset/`, under any name. The rules live in `.changeset/README.md`. Agents write the file by hand; `pnpm changeset` is interactive.
 
 ```md
 ---
@@ -22,10 +22,10 @@ Added: `/staff merits give` records an award and updates the badge role (AV4-14)
 
 - **One line**, starting with `Added:`, `Changed:`, `Fixed:` or `Removed:` for a change members or staff can see, or `Internal:` for one they cannot, then what changed and the ticket key.
 - **The bump comes from behaviour, not size.** `patch`: fixes and internal changes that keep behaviour. `minor`: a new command or option, or behaviour that visibly changes.
-- **Never `major`.** Wyatt chooses a major version. The one note that produces 4.0.0 is created in AV4-01.
+- **Never `major`.** The owner chooses a major version. The one note that produces 4.0.0 is created in AV4-01.
 - A change that breaks something staff rely on is never `Internal`. Its note says `Breaking:` and names what to do instead.
 
-CI fails a pull request that adds no note or whose note breaks these rules (`scripts/release/main.ts check-pr`, with the rules as a pure function and a unit test, as in WhiskTaker). The version PR's branch, `changeset-release/main`, is exempt from this check and from the title check.
+CI fails a pull request that adds no note or whose note breaks these rules (`scripts/release/main.ts check-pr`, with the rules as a pure function and a unit test). The version PR's branch, `changeset-release/main`, is exempt from this check and from the title check.
 
 ### The version PR
 
@@ -37,9 +37,9 @@ CI fails a pull request that adds no note or whose note breaks these rules (`scr
 
 Every push to `main` also pushes `:edge` and `:sha-<short sha>`, which the rehearsal in AV4-81 uses.
 
-Configuration (`.changeset/config.json`) is WhiskTaker's with three differences: no `fixed` group, since there is one package; `privatePackages.tag` is `true`, so `changeset tag` makes the tag; and `changelog` is the built-in generator, so `changeset version` writes `CHANGELOG.md`. The package is `"private": true` and is never published to npm.
+Configuration (`.changeset/config.json`): no `fixed` group, since there is one package; `privatePackages.tag` is `true`, so `changeset tag` makes the tag; and `changelog` is the built-in generator, so `changeset version` writes `CHANGELOG.md`. The package is `"private": true` and is never published to npm.
 
-This differs from WhiskTaker in one way: there a person runs `pnpm release:version` to open the release PR, and here the action keeps it open, because Wyatt asked for the version PR to be automatic.
+No one runs a script to open the release PR: the action keeps it open, because the owner asked for the version PR to be automatic.
 
 Build, publish and deploy run inside the release workflow, conditional on the action's `published` output, because a tag pushed with the default `GITHUB_TOKEN` does not start other workflows.
 
@@ -47,7 +47,7 @@ Build, publish and deploy run inside the release workflow, conditional on the ac
 
 `package.json` starts at `3.8.0`, v3's last version, with one `major` note: "Changed: Arbiter v4, rewritten on durable actions." The version PR therefore proposes 4.0.0, and every changeset merged before the first release is folded into that one entry.
 
-Nobody merges the version PR until AV4-90 is merged. 4.0.0 is the first complete build. There are no release candidates: what the dev guild test and the cutover rehearsal find ships as 4.0.x, and production starts on the latest version at cutover. Releasing does not deploy until Wyatt enables it (ADR 0014).
+Nobody merges the version PR until AV4-90 is merged. 4.0.0 is the first complete build. There are no release candidates: what the dev guild test and the cutover rehearsal find ships as 4.0.x, and production starts on the latest version at cutover. Releasing does not deploy until the owner enables it (ADR 0014).
 
 ### Titles and merging
 
@@ -55,11 +55,10 @@ PRs are squash-merged. Titles stay in Conventional Commit form with the ticket k
 
 ### Token
 
-For CI to run on the version PR, the action needs a token that triggers workflows: a fine-grained token or GitHub App token stored as the `RELEASE_TOKEN` secret. Wyatt provides it. Until then the PR is created with the default token and its checks are started by hand.
+For CI to run on the version PR, the action needs a token that triggers workflows: a fine-grained token or GitHub App token stored as the `RELEASE_TOKEN` secret. The owner provides it. Until then the PR is created with the default token and its checks are started by hand.
 
 ## Consequences
 
-- Cutting a release is "merge the version PR". An agent can do it when asked, or Wyatt can click it.
+- Cutting a release is "merge the version PR". An agent can do it when asked, or the owner can click it.
 - The level and wording of each changelog line are reviewed in the PR that makes the change.
 - Two agents never conflict on release notes, because each PR adds its own file.
-- Release notes are written the same way in both of Wyatt's repositories.

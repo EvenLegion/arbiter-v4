@@ -69,8 +69,8 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 | AV4-81 | Deploy pipeline, inert                             | delivery | 80             | M    | medium  |
 | AV4-82 | Zero-downtime overlap                              | delivery | 10, 31, 81     | S    | high    |
 | AV4-90 | Lifecycle test and docs refresh                    | wrap-up  | all above      | S    | medium  |
-| AV4-94 | First dev guild smoke pass                         | blocked  | Wyatt (N4)     | —    | blocked |
-| AV4-95 | Cutover rehearsal                                  | 8        | Wyatt          | —    | blocked |
+| AV4-94 | First dev guild smoke pass                         | blocked  | owner (N4)     | —    | blocked |
+| AV4-95 | Cutover rehearsal                                  | 8        | owner          | —    | blocked |
 | AV4-96 | Contract migration                                 | 8        | rollback retired | —  | blocked |
 
 ---
@@ -79,7 +79,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-01 Scaffold, tooling, CI, `./dev`
 
-**Scope.** One ESM package at the root with WhiskTaker v4's tooling, exactly as [ADR 0016](../adr/0016-tooling-mirrors-whisktaker.md) lists it: `.nvmrc`, `engines`, `packageManager`, `pnpm-workspace.yaml` with the `catalog:`, `tsconfig.base.json` and `tsconfig.json`, `.oxlintrc.json`, `lint/plugin.ts` with `arbiter/no-comments`, `arbiter/no-direct-env` and `arbiter/discord-js-only-in-live`, prettier with lint-staged and the pre-commit hook, `vitest.config.ts` with projects `unit` and `db`, `compose.yaml`, `.env.example` with `scripts/check-env-example.ts`, `CLAUDE.md`. Copy from WhiskTaker and trim; do not redesign. Add discord.js 14, zod and pino to the catalog. `src/config.ts` ([ADR 0009](../adr/0009-config.md)), `src/clock.ts` (real, and one a test can set), the logger. `./dev` ([ADR 0011](../adr/0011-dev-environment.md)); steps for later tickets are stubs. Release notes as [ADR 0013](../adr/0013-versioning-and-release.md): `@changesets/cli`, `.changeset/config.json` and `README.md`, `package.json` named `arbiter` at `3.8.0`, the one `major` note, and `scripts/release/` with `check-pr`. `scripts/check-pr-title.ts`. `.github/workflows/ci.yml`: one job `check` on `ubuntu-latest` with a Postgres 17 service, WhiskTaker's step order, and a shell lint step. README of ten lines pointing at AGENTS.md.
+**Scope.** One ESM package at the root with the tooling exactly as [ADR 0016](../adr/0016-tooling.md) lists it: `.nvmrc`, `engines`, `packageManager`, `pnpm-workspace.yaml` with the `catalog:`, `tsconfig.base.json` and `tsconfig.json`, `.oxlintrc.json`, `lint/plugin.ts` with `arbiter/no-comments`, `arbiter/no-direct-env` and `arbiter/discord-js-only-in-live`, prettier with lint-staged and the pre-commit hook, `vitest.config.ts` with projects `unit` and `db`, `compose.yaml`, `.env.example` with `scripts/check-env-example.ts`, `CLAUDE.md`. Do not redesign it. Add discord.js 14, zod and pino to the catalog. `src/config.ts` ([ADR 0009](../adr/0009-config.md)), `src/clock.ts` (real, and one a test can set), the logger. `./dev` ([ADR 0011](../adr/0011-dev-environment.md)); steps for later tickets are stubs. Release notes as [ADR 0013](../adr/0013-versioning-and-release.md): `@changesets/cli`, `.changeset/config.json` and `README.md`, `package.json` named `arbiter` at `3.8.0`, the one `major` note, and `scripts/release/` with `check-pr`. `scripts/check-pr-title.ts`. `.github/workflows/ci.yml`: one job `check` on `ubuntu-latest` with a Postgres 17 service, the step order of ADR 0016, and a shell lint step. README of ten lines pointing at AGENTS.md.
 
 **Tests.** unit: each lint rule fails on a bad fixture and passes a good one; the release-note rules (missing note, wrong prefix, `major`, the exempt branch); the title rule; the env example check. One db test that runs `select 1`.
 
@@ -88,11 +88,11 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 - `pnpm changeset status` reports the next version as 4.0.0.
 - CI is green on the PR and the PR states how long the job took.
 
-**v3.** None. Reference: `/Users/whyit/code/spacesai1or/whisk-taker-v4`.
+**v3.** None.
 
 ### AV4-02 Database baseline, migrate runner, test databases
 
-**Scope.** Everything in [ADR 0005](../adr/0005-schema-adoption.md) up to "Expand-only": `db/v3-baseline/` with checksums, migration 0000, the Drizzle schema from `drizzle-kit pull` (including `schema/dormant.ts`, `$onUpdate` and `$defaultFn`), `src/db/client.ts` (pg pool, Drizzle, a statement counter), `src/db/migrate.ts` with the adoption table, `scripts/check-migrations.ts` behind `pnpm check:migrations`, `src/db/testing/` after WhiskTaker's `packages/db/src/testing` (template per run, one clone per test file, a sweep of stale databases), `scripts/db-setup.ts` behind `pnpm db:setup`, and `db:generate`.
+**Scope.** Everything in [ADR 0005](../adr/0005-schema-adoption.md) up to "Expand-only": `db/v3-baseline/` with checksums, migration 0000, the Drizzle schema from `drizzle-kit pull` (including `schema/dormant.ts`, `$onUpdate` and `$defaultFn`), `src/db/client.ts` (pg pool, Drizzle, a statement counter), `src/db/migrate.ts` with the adoption table, `scripts/check-migrations.ts` behind `pnpm check:migrations`, `src/db/testing/` ([ADR 0010](../adr/0010-testing.md): template per run, one clone per test file, a sweep of stale databases), `scripts/db-setup.ts` behind `pnpm db:setup`, and `db:generate`.
 
 **Tests.**
 - db: an empty database migrated by the runner has the same schema as one built by replaying v3's six files.
@@ -445,7 +445,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-81 Deploy pipeline, inert
 
-**Scope.** [ADR 0014](../adr/0014-deploy-pipeline.md): `deploy/compose.prod.yaml`, `deploy/deploy.sh` (with `--dry-run`), `deploy/rehearse.sh` (runs `deploy.sh` against the local Docker with a throwaway Postgres and two fake-mode images), the `deploy` job behind `DEPLOY_ENABLED` and the `production` environment, `workflow_dispatch` with a version for rollback, and `deploy/README.md` (what Wyatt provides, first-time VPS setup, rollback).
+**Scope.** [ADR 0014](../adr/0014-deploy-pipeline.md): `deploy/compose.prod.yaml`, `deploy/deploy.sh` (with `--dry-run`), `deploy/rehearse.sh` (runs `deploy.sh` against the local Docker with a throwaway Postgres and two fake-mode images), the `deploy` job behind `DEPLOY_ENABLED` and the `production` environment, `workflow_dispatch` with a version for rollback, and `deploy/README.md` (what the owner provides, first-time VPS setup, rollback).
 
 **Tests.** None in CI beyond the shell lint step.
 
@@ -467,12 +467,12 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-90 Lifecycle test and docs refresh
 
-**Scope.** One database test that runs the actions of an event in order (setup, start, three ticks, end, one overridden decision, finalize with merits) and checks the awards, totals and ranks. It is the only test that crosses features. Bring README, glossary, ADRs and the smoke checklist in line with the code, and check that every command has its smoke lines. Check that every call made along the way is in [decisions-for-wyatt.md](decisions-for-wyatt.md). Delete tests that duplicate others, and report CI's duration.
+**Scope.** One database test that runs the actions of an event in order (setup, start, three ticks, end, one overridden decision, finalize with merits) and checks the awards, totals and ranks. It is the only test that crosses features. Bring README, glossary, ADRs and the smoke checklist in line with the code, and check that every command has its smoke lines. Check that every call made along the way is in [decisions-for-owner.md](decisions-for-owner.md). Delete tests that duplicate others, and report CI's duration.
 
 **Done when.** The test passes, the docs match the code, and CI still runs in about two minutes. After it merges, the chief of staff may merge the version PR: that is release 4.0.0.
 
-## Blocked on Wyatt
+## Blocked on the owner (Spacesai1or)
 
-- **AV4-94 First dev guild smoke pass.** Needs the dev guild and bot credentials (N4 in [decisions-for-wyatt.md](decisions-for-wyatt.md)). Run the whole [smoke checklist](dev-guild-smoke-test.md), including the failure drills. This is the first time any command meets Discord, so expect wiring fixes; each ships as its own small PR and a 4.0.x release. It can start as soon as the credentials exist, in step with the slices.
+- **AV4-94 First dev guild smoke pass.** Needs the dev guild and bot credentials (N4 in [decisions-for-owner.md](decisions-for-owner.md)). Run the whole [smoke checklist](dev-guild-smoke-test.md), including the failure drills. This is the first time any command meets Discord, so expect wiring fixes; each ships as its own small PR and a 4.0.x release. It can start as soon as the credentials exist, in step with the slices.
 - **AV4-95 Cutover rehearsal.** On an authorised, isolated copy of production: adopt the schema, run the parity checks (award counts, totals, ranks, IDs and sequences, memberships, legacy event reads), run v3 against the migrated copy to prove rollback, and write the cutover runbook (finish open reviews and requests, repost the selector, switch between events).
 - **AV4-96 Contract migration.** Once rollback to v3 is retired: re-run the points backfill, set `Merit.points` `NOT NULL`, drop the join from `meritTotals`, and remove what v3 alone needed.

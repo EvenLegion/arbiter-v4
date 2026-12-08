@@ -1,6 +1,6 @@
 # 0004: Direct discord.js routing, no framework
 
-Status: accepted 2026-12-08. Wyatt asked for this to be judged on the first read command; AV4-09 (`/rank`) is that check.
+Status: accepted 2026-12-08. The owner (Spacesai1or) asked for this to be judged on the first read command; AV4-09 (`/rank`) is that check.
 
 ## Context
 

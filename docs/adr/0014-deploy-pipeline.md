@@ -1,10 +1,10 @@
 # 0014: Merging the version PR deploys; the pipeline ships inert
 
-Status: accepted 2026-12-08. The production VPS and database stay untouched until Wyatt authorises cutover.
+Status: accepted 2026-12-08. The production VPS and database stay untouched until the owner (Spacesai1or) authorises cutover.
 
 ## Context
 
-Wyatt wants release and deploy to production automated. v3 runs on one VPS with Docker Compose. v4 needs one container and an external Postgres.
+The owner wants release and deploy to production automated. v3 runs on one VPS with Docker Compose. v4 needs one container and an external Postgres.
 
 ## Decision
 
@@ -27,11 +27,11 @@ On the VPS: `/opt/arbiter-v4/` with `compose.yaml`, `.env` and `deploy.sh`. Dock
 Two independent gates keep the `deploy` job from running:
 
 - It runs only when the repository variable `DEPLOY_ENABLED` is `true`. It is unset.
-- The `production` environment has no secrets and requires Wyatt's approval for every run.
+- The `production` environment has no secrets and requires the owner's approval for every run.
 
 Until both change, a release builds and publishes an image and stops there. The script is rehearsed before then on a local Docker host, with a throwaway database and the bot in fake mode (AV4-81), and for real in the dev guild (the smoke test's upgrade drill).
 
-### What Wyatt provides at cutover
+### What the owner provides at cutover
 
 | Item                                                                 | Where it goes                                   |
 | -------------------------------------------------------------------- | ----------------------------------------------- |
@@ -46,4 +46,4 @@ The first production start (stopping v3, adopting the database, starting v4 on t
 ## Consequences
 
 - After cutover, "merge the version PR" is the whole release process.
-- No production secret exists in the repository or its settings until Wyatt adds it.
+- No production secret exists in the repository or its settings until the owner adds it.

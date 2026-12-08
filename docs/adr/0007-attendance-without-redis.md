@@ -4,7 +4,7 @@ Status: accepted 2026-12-08.
 
 ## Context
 
-v3 keeps live attendance in Redis until the event ends and learns which events are active from a Redis set. An interruption between committing `ACTIVE` and registering in Redis strands the event, a Redis loss erases attendance, and each tick credits a fixed interval whatever time has passed. Redis was added to avoid billed Postgres writes. Wyatt accepted keeping v3's sampling and award rules, checkpointing progress, resuming from saved totals and leaving unobserved time uncounted.
+v3 keeps live attendance in Redis until the event ends and learns which events are active from a Redis set. An interruption between committing `ACTIVE` and registering in Redis strands the event, a Redis loss erases attendance, and each tick credits a fixed interval whatever time has passed. Redis was added to avoid billed Postgres writes. The owner (Spacesai1or) accepted keeping v3's sampling and award rules, checkpointing progress, resuming from saved totals and leaving unobserved time uncounted.
 
 ## Decision
 

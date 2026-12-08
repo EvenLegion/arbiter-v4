@@ -1,8 +1,8 @@
 # What v3 gets wrong, and what v4 does instead
 
-Wyatt asked for a study of v3's deficiencies before v4's design was fixed. Three audits read `EvenLegion/Arbiter` at `26a28b4` on 2026-12-08, one per section below. Every `path:line` was opened at that commit; paths are relative to the v3 repository root. Each finding ends with the v4 decision that answers it.
+The owner (Spacesai1or) asked for a study of v3's deficiencies before v4's design was fixed. Three audits read `EvenLegion/Arbiter` at `26a28b4` on 2026-12-08, one per section below. Every `path:line` was opened at that commit; paths are relative to the v3 repository root. Each finding ends with the v4 decision that answers it.
 
-This is background for Wyatt and for anyone asking why v4 is shaped the way it is. Implementers do not need it to build a ticket.
+This is background for the owner and for anyone asking why v4 is shaped the way it is. Implementers do not need it to build a ticket.
 
 The short version:
 
@@ -123,7 +123,7 @@ The short version:
 ### Division reconciliation deletes memberships and undoes staff edits
 - **Evidence:** `src/lib/services/division-membership/reconcileDivisionMemberships.ts:37`, `src/lib/services/division-membership/divisionMembershipService.ts:90`, `src/integrations/prisma/division/write.ts:41`
 - **What goes wrong:** On any role change, reconciliation removes every membership not backed by a Discord role, including memberships in divisions that have no role at all. `/staff division_membership add|remove` writes only the database, so the next role change for that member reverts the staff edit. For a member with no User row the insert matches nothing, yet reconciliation still reports the division as added. `MEMBER_ROLE_SYNC_DEBOUNCE_MS` (`.env.example:125`) is read by no code.
-- **v4 answer:** Discord roles are the source of truth for divisions that have a role, staff add/remove changes the role and the mirror together, and reconciliation leaves divisions with no role alone (decision B1 in docs/plan/decisions-for-wyatt.md).
+- **v4 answer:** Discord roles are the source of truth for divisions that have a role, staff add/remove changes the role and the mirror together, and reconciliation leaves divisions with no role alone (decision B1 in docs/plan/decisions-for-owner.md).
 
 ### Ending or pinging an event depends on Redis being up
 - **Evidence:** `src/lib/services/event-lifecycle/transitionEventSession.ts:123`, `src/lib/features/event-merit/session/lifecycle/eventSessionTransitionRuntime.ts:50`, `src/lib/services/event-ping/eventPingService.ts:134`

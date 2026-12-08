@@ -1,6 +1,6 @@
 # 0010: Test the guarantees; keep CI to a couple of minutes
 
-Status: accepted 2026-12-08. The scope is Wyatt's: "don't go overboard on testing, we want CI to remain nimble and we don't want to overengineer a testing framework to mock Discord."
+Status: accepted 2026-12-08. The scope is the owner's (Spacesai1or): "don't go overboard on testing, we want CI to remain nimble and we don't want to overengineer a testing framework to mock Discord."
 
 ## Context
 
@@ -37,7 +37,7 @@ Tests follow guarantees, not commands. There are three ways to verify something,
 
 ### Database tests
 
-- They follow WhiskTaker's `packages/db/src/testing`: a global setup migrates and seeds one template database per run (named by a hash of the migrations), sweeps stale test databases, and each test file clones the template. The server comes from `DB_TEST_ADMIN_URL`, which defaults to the Compose server.
+- A global setup migrates and seeds one template database per run (named by a hash of the migrations), sweeps stale test databases, and each test file clones the template. The server comes from `DB_TEST_ADMIN_URL`, which defaults to the Compose server.
 - `createTestApp()` wires the app as `main.ts` does, with that database, FakeDiscord and the settable clock. `await app.actions.drain()` runs queued actions inline. Calling it twice on one database gives two instances, which is all the overlap tests of [ADR 0015](0015-zero-downtime-upgrades.md) need.
 - `db.statements()` counts SQL statements. It is asserted where batching is the guarantee: `ensureUsers`, the bulk item flush, the tick, finalization, account replacement.
 - They fail, never skip, when Postgres is unreachable.
