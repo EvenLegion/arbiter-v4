@@ -127,6 +127,7 @@ These are the reason v4 exists. Do not skip them.
 - [ ] **Channel rename limit.** Rename the same voice channel three times in ten minutes through `/event add-channel` or setup and cancel. The third rename is delayed, the rest of the action completes at once, the reply lists the finished steps and when the rename will run, and the rename lands later with the report replacing that reply.
 - [ ] **Expired reply.** Run a bulk action long enough to pass 15 minutes (or lower the constant in a dev build). The reply gets a notice before expiry and the final report arrives by DM and in `/staff actions show`.
 - [ ] **Refusal.** As the Legionnaire, run a `/staff` command and press a staff-only button. Each is refused at once with "Only staff members can perform this action.", visible only to the caller, and nothing appears in `/staff actions list`.
+- [ ] **Suggestions down.** Stop Postgres for a moment and open the `event` option of `/staff medals give`, then the `division` option of `/staff division add`: each list shows one entry, "Could not load the list. Try again in a moment." Picking it and submitting answers "Pick a value from the list. Nothing was changed."
 - [ ] **Old controls.** Press a button on a message posted by a previous build whose custom ID no longer exists. The answer is "This control is no longer active."
 - [ ] **Same button, two people.** Two reviewers press **Submit With Merits** within a second. One finalization, one set of awards.
 

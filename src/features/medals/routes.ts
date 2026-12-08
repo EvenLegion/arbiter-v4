@@ -43,7 +43,7 @@ const give = command({
       name: "event",
       description: "Event from the last 7 days",
       required: false,
-      min_value: 1,
+      min_value: 0,
       autocomplete: true,
     },
   ],
