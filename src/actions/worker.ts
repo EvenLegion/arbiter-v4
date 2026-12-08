@@ -255,6 +255,7 @@ export function createActions(
         if (next === undefined) return;
         if (next <= now()) {
           wake();
+          armNext();
           return;
         }
         const time = next.getTime();
