@@ -1,3 +1,4 @@
+import { discordKindOf } from "../discord/replies.ts";
 import { z } from "zod";
 import type { Message } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
@@ -68,6 +69,38 @@ export const MAY_HAVE_BEEN_SAVED =
 
 export const MAY_NOT_HAVE_BEEN_DONE =
   "may or may not have been done; it did not complete before I stopped retrying.";
+
+export const NOTHING_MORE = "Nothing more to do.";
+
+export const GRANT_AND_RERUN = "Give me that permission.";
+
+const expected = (kind: string | undefined) =>
+  EXPECTED_DISCORD.includes(kind ?? "");
+
+function remedyOf(step: StepRecord): string | undefined {
+  if (step.status === "failed" && step.items === undefined) {
+    if (expected(step.kind)) return NOTHING_MORE;
+  }
+  const problems =
+    step.status === "done" && step.items?.skipped === 0
+      ? step.items.problems
+      : [];
+  if (
+    problems.length > 0 &&
+    problems.every((problem) => expected(discordKindOf(problem.note)))
+  ) {
+    return NOTHING_MORE;
+  }
+  if (step.remedy !== undefined) return step.remedy;
+  return step.status === "failed" && step.kind === "permission"
+    ? GRANT_AND_RERUN
+    : undefined;
+}
+
+const withRemedy = (line: string, step: StepRecord) => {
+  const remedy = remedyOf(step);
+  return remedy === undefined ? line : `${line} ${remedy}`;
+};
 
 export const EXPECTED_DISCORD: readonly string[] = [
   "cannot_dm",
@@ -147,6 +180,8 @@ export function buildReport(options: {
     if (step.status !== "started" && step.status !== "unknown" && step.items) {
       lines.push(`${step.label}: ${counts(step.items)}`);
       if (step.status === "failed") lines.push(`Stopped: ${step.reason}`);
+      const remedy = remedyOf(step);
+      if (remedy !== undefined) lines.push(remedy);
       problems.push(...step.items.problems);
       continue;
     }
@@ -154,14 +189,16 @@ export function buildReport(options: {
       lines.push(`${step.label}: done.`);
     }
     if (step.status === "failed") {
-      lines.push(`${step.label}: not done. ${step.reason}`);
+      lines.push(withRemedy(`${step.label}: not done. ${step.reason}`, step));
     }
     if (step.status === "unknown" && step.effect === "commit") {
-      lines.push(`${step.label}: ${MAY_HAVE_BEEN_SAVED}`);
+      lines.push(withRemedy(`${step.label}: ${MAY_HAVE_BEEN_SAVED}`, step));
     } else if (step.status === "unknown" && step.effect === "retry") {
-      lines.push(`${step.label}: ${MAY_NOT_HAVE_BEEN_DONE}`);
+      lines.push(withRemedy(`${step.label}: ${MAY_NOT_HAVE_BEEN_DONE}`, step));
     } else if (step.status === "unknown" || step.status === "started") {
-      lines.push(`${step.label}: ${MAY_NOT_HAVE_BEEN_DELIVERED}`);
+      lines.push(
+        withRemedy(`${step.label}: ${MAY_NOT_HAVE_BEEN_DELIVERED}`, step),
+      );
     }
   }
   const changed = Object.values(steps).some(

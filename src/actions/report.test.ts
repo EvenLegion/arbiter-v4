@@ -1,10 +1,13 @@
 import { expect, test } from "vitest";
+import { discordReason } from "../discord/replies.ts";
 import {
   buildReport,
   CAUSES,
   failureMessage,
+  GRANT_AND_RERUN,
   INLINE_PROBLEMS,
   MESSAGE_LIMIT,
+  NOTHING_MORE,
   PROBLEMS_FILE,
   renderReport,
   toCsv,
@@ -197,4 +200,100 @@ test("a report stored before outcomes were recorded renders as it did", () => {
   expect(renderReport({ headline: "Old.", lines: ["X: done."] }).content).toBe(
     "Old.\nX: done.",
   );
+});
+
+const failedStep = (kind: string, remedy?: string) => ({
+  status: "failed" as const,
+  label: "Badge role",
+  reason: "No.",
+  kind,
+  ...(remedy === undefined ? {} : { remedy }),
+});
+
+test("a not done line ends with its remedy, or a default by the Discord error", () => {
+  const { lines } = buildReport({
+    status: "PARTIAL",
+    headline: "H.",
+    steps: {
+      badge: failedStep(
+        "permission",
+        "Move my role, then run `/staff rank sync`.",
+      ),
+      role: failedStep("permission"),
+      dm: failedStep("cannot_dm"),
+      other: failedStep("unavailable"),
+    },
+  });
+  expect(lines).toEqual([
+    "Badge role: not done. No. Move my role, then run `/staff rank sync`.",
+    `Badge role: not done. No. ${GRANT_AND_RERUN}`,
+    `Badge role: not done. No. ${NOTHING_MORE}`,
+    "Badge role: not done. No.",
+  ]);
+  const left = buildReport({
+    status: "PARTIAL",
+    headline: "H.",
+    steps: { badge: failedStep("unknown_member", "Run a sync.") },
+  });
+  expect(left.lines).toEqual([`Badge role: not done. No. ${NOTHING_MORE}`]);
+  const dms = buildReport({
+    status: "PARTIAL",
+    headline: "H.",
+    steps: {
+      dms: {
+        status: "done",
+        label: "DMs",
+        remedy: "Ask them again.",
+        items: {
+          total: 2,
+          done: 1,
+          warned: 0,
+          failed: 1,
+          skipped: 0,
+          problems: [
+            {
+              key: "1",
+              label: "<@1>",
+              status: "FAILED",
+              note: discordReason("cannot_dm"),
+            },
+          ],
+        },
+      },
+    },
+  });
+  expect(dms.lines.slice(0, 2)).toEqual([
+    "DMs: 1 of 2 done, 1 failed.",
+    NOTHING_MORE,
+  ]);
+  const stopped = buildReport({
+    status: "PARTIAL",
+    headline: "H.",
+    steps: {
+      dms: {
+        status: "failed",
+        label: "DMs",
+        reason: "Stopped.",
+        kind: "cannot_dm",
+        remedy: "Ask them again.",
+        items: {
+          total: 9,
+          done: 0,
+          warned: 0,
+          failed: 1,
+          skipped: 8,
+          problems: [
+            {
+              key: "1",
+              label: "<@1>",
+              status: "FAILED",
+              note: discordReason("cannot_dm"),
+            },
+          ],
+        },
+      },
+    },
+  });
+  expect(stopped.lines).toContain("Ask them again.");
+  expect(stopped.lines).not.toContain(NOTHING_MORE);
 });

@@ -132,3 +132,6 @@ export function awardDm(award: GivenAward, emojis: BadgeEmojis): Message {
   }
   return { content: lines.join("\n") };
 }
+
+export const badgeRemedy = (memberId: string) =>
+  `Move my role above the badge roles, then run \`/staff rank sync apply:True\` with member <@${memberId}>.`;

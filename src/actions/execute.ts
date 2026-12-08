@@ -322,6 +322,9 @@ export async function execute(
               status: "unknown",
               label: stopped.label,
               effect: "retry",
+              ...(stopped.remedy === undefined
+                ? {}
+                : { remedy: stopped.remedy }),
             },
           };
     return finish(

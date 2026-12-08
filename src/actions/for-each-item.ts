@@ -12,6 +12,7 @@ export interface ItemOptions {
   readonly label?: string;
   readonly mode?: "retry" | "once";
   readonly required?: boolean;
+  readonly remedy?: string;
 }
 
 export type ForEachItem = <T extends Item>(
@@ -41,15 +42,22 @@ export interface ItemRun {
   uncertain(): void;
 }
 
-const settled = (label: string, end: FanOutEnd): StepRecord | undefined => {
+const settled = (
+  label: string,
+  end: FanOutEnd,
+  remedy: string | undefined,
+): StepRecord | undefined => {
+  const fix = remedy === undefined ? {} : { remedy };
   if (end.end === "done" || end.end === "cancelled") {
-    return { status: "done", label, items: end.summary };
+    const { summary: items } = end;
+    const troubled = items.failed + items.warned > 0;
+    return { status: "done", label, items, ...(troubled ? fix : {}) };
   }
   if (end.end !== "stopped") return undefined;
   const { reason, summary: items } = end;
   return end.kind === undefined
-    ? { status: "failed", label, reason, items }
-    : { status: "failed", label, reason, kind: end.kind, items };
+    ? { status: "failed", label, reason, items, ...fix }
+    : { status: "failed", label, reason, kind: end.kind, items, ...fix };
 };
 
 export function createForEachItem(run: ItemRun): ForEachItem {
@@ -63,6 +71,15 @@ export function createForEachItem(run: ItemRun): ForEachItem {
     run.began();
     const { label = name, mode = "retry", required = true } = options;
     const prior = steps[name];
+    if (
+      (prior?.status === "done" || prior?.status === "failed") &&
+      prior.items &&
+      prior.remedy === undefined &&
+      options.remedy !== undefined &&
+      (prior.status === "failed" || prior.items.failed + prior.items.warned > 0)
+    ) {
+      steps[name] = { ...prior, remedy: options.remedy };
+    }
     if (prior?.status === "done" && prior.items) {
       if (prior.items.failed + prior.items.warned > 0) run.partial();
       return prior.items;
@@ -79,7 +96,7 @@ export function createForEachItem(run: ItemRun): ForEachItem {
       return run.cancelled() ? "cancelled" : undefined;
     };
     const settle = (end: FanOutEnd) => {
-      const record = settled(label, end);
+      const record = settled(label, end, options.remedy);
       if (record !== undefined) steps[name] = record;
       return () => {
         delete steps[name];

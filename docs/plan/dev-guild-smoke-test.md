@@ -29,7 +29,8 @@ Mark each line pass or fail. On a failure, copy the action ID from `/staff actio
 - [ ] `/merits`: own history, five per page, newest first, demerits shown as negative points; Prev and Next turn the pages; only the caller sees it.
 - [ ] `/merits member:` as staff shows that member's history, paging included. As a non-staff member it is refused.
 - [ ] `/staff merits give` to a member: the reply appears within 3 s, then becomes "+N to @member (total T)". The member receives the DM. The badge role changes when a floor is crossed, and the DM mentions the new badge.
-- [ ] `/staff merits give` to the account with DMs off: the award is saved and the report says the DM was not delivered.
+- [ ] `/staff merits give` to the account with DMs off: the award is saved and the report says the DM was not delivered, ending "Nothing more to do."
+- [ ] Move a badge role above my role, then `/staff merits give` across that floor: the "Badge role: not done." line ends "Move my role above the badge roles, then run `/staff rank sync apply:True` with member @member."
 - [ ] `/staff merits give` with a demerit that drops a tier: the badge role is swapped down.
 - [ ] Type autocomplete lists only manually awardable types; event autocomplete lists events from the last 5 days.
 - [ ] `/staff rank sync` (preview): counts, histogram and CSV; no role changes. With `apply`: only members needing a change are touched; a second run reports nothing to do.

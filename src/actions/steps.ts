@@ -11,6 +11,7 @@ import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
 
 const seq = z.number().int().optional();
+const remedy = z.string().optional().catch(undefined);
 
 const stepRecord = z.discriminatedUnion("status", [
   z.object({
@@ -18,21 +19,29 @@ const stepRecord = z.discriminatedUnion("status", [
     label: z.string(),
     result: z.unknown().optional(),
     items: itemSummary.optional(),
+    remedy,
     seq,
   }),
-  z.object({ status: z.literal("started"), label: z.string(), seq }),
+  z.object({
+    status: z.literal("started"),
+    label: z.string(),
+    remedy,
+    seq,
+  }),
   z.object({
     status: z.literal("failed"),
     label: z.string(),
     reason: z.string(),
     kind: z.string().optional(),
     items: itemSummary.optional(),
+    remedy,
     seq,
   }),
   z.object({
     status: z.literal("unknown"),
     label: z.string(),
     effect: z.enum(["commit", "retry"]).optional(),
+    remedy,
     seq,
   }),
 ]);
@@ -69,6 +78,7 @@ export interface CommitOptions {
 export interface StepOptions extends CommitOptions {
   readonly mode?: "retry" | "once";
   readonly required?: boolean;
+  readonly remedy?: string;
 }
 
 type Result<S extends z.ZodType> = { readonly result: S };
@@ -179,7 +189,13 @@ export interface Run {
   partial(): boolean;
   certain(): boolean;
   fannedOut(): boolean;
-  interrupted(): { readonly name: string; readonly label: string } | undefined;
+  interrupted():
+    | {
+        readonly name: string;
+        readonly label: string;
+        readonly remedy?: string;
+      }
+    | undefined;
 }
 
 export function startRun(options: {
@@ -201,7 +217,7 @@ export function startRun(options: {
   let partial = false;
   let certain = true;
   let fannedOut = false;
-  let interrupted: { name: string; label: string } | undefined;
+  let interrupted: { name: string; label: string; remedy?: string } | undefined;
 
   const boundary = () => {
     if (options.stopping()) throw new Stopping(`${ref} stops for shutdown`);
@@ -257,19 +273,24 @@ export function startRun(options: {
     stepOptions: StepOptions & Partial<Result<z.ZodType>> = {},
   ): Promise<unknown> {
     const { label = name, mode = "retry", required = true } = stepOptions;
+    const fix =
+      stepOptions.remedy === undefined ? {} : { remedy: stepOptions.remedy };
     named(name);
     const prior = steps[name];
     if (prior?.status === "done") return read(stepOptions.result, prior);
     if (prior?.status === "started") {
-      steps[name] = { status: "unknown", label };
+      steps[name] = { status: "unknown", label, ...fix };
       return fail(required, label, "interrupted");
     }
     if (prior !== undefined) {
+      if (prior.remedy === undefined && fix.remedy !== undefined) {
+        steps[name] = { ...prior, ...fix };
+      }
       return fail(required, label, recordCause(prior) ?? "discord");
     }
     boundary();
     if (mode === "once") {
-      steps[name] = { status: "started", label };
+      steps[name] = { status: "started", label, ...fix };
       await persist().catch((error: unknown) => {
         delete steps[name];
         throw error;
@@ -288,17 +309,17 @@ export function startRun(options: {
       if (classified.kind === "permanent") {
         const reason = discordReason(classified.discord);
         const kind = classified.discord;
-        steps[name] = { status: "failed", label, reason, kind };
+        steps[name] = { status: "failed", label, reason, kind, ...fix };
         return fail(required, label, causeOf(classified));
       }
       if (mode === "retry") {
         const skip = SKIPPED_ON_LAST_ATTEMPT.includes(classified.kind);
         if (!required && skip && lastAttempt) {
           services.log.warn({ err: error, ref, step: name }, "Step skipped");
-          steps[name] = { status: "unknown", label, effect: "retry" };
+          steps[name] = { status: "unknown", label, effect: "retry", ...fix };
           return fail(required, label, causeOf(classified));
         }
-        if (classified.kind !== "user") interrupted = { name, label };
+        if (classified.kind !== "user") interrupted = { name, label, ...fix };
         throw error;
       }
       if (classified.kind === "rate_limited" || classified.kind === "user") {
@@ -306,7 +327,7 @@ export function startRun(options: {
         throw error;
       }
       services.log.warn({ err: error, ref, step: name }, "Outcome unknown");
-      steps[name] = { status: "unknown", label };
+      steps[name] = { status: "unknown", label, ...fix };
       return fail(required, label, causeOf(classified));
     }
     const record = done(label, value);
