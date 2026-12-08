@@ -16,13 +16,13 @@ The "Review guidelines" section of [AGENTS.md](../../AGENTS.md) is the only plac
 
 | Reviewer | When | How it starts |
 | -------- | ---- | ------------- |
-| **Codex** | Every PR, and again after each push that answers a finding | Automatically when the PR opens. Afterwards the PR's author runs `clew pr codex-review EvenLegion/arbiter-v4 <n>`. |
+| **Codex** | Every PR, and again after each push that answers a finding | Automatically when the PR opens. Afterwards the PR's author comments `@codex review` on the PR. |
 | **Claude** | On request | A top-level PR comment containing only `@claude review`. It reviews the current head once and does not follow later pushes. |
-| **Fable** | Architecture-sensitive PRs | The chief of staff asks the architect for a review. |
+| **Architecture review** | Architecture-sensitive PRs | A maintainer reviews the PR's design, or asks someone to. |
 
-Claude runs on request, not on every PR, because Codex already gates every PR, a second bot on each 400-line PR doubles the findings to answer, and each run is paid for. The chief of staff requests it in two cases:
+Claude runs on request, not on every PR, because Codex already gates every PR, a second bot on each 400-line PR doubles the findings to answer, and each run is paid for. A maintainer requests it in two cases:
 
-- **Before a Fable review**, so mechanical findings are fixed before the more expensive read.
+- **Before an architecture review**, so mechanical findings are fixed before the more expensive read.
 - **When the author and Codex disagree** about a finding and a second reading would settle it.
 
 Claude's findings are fixed or answered like Codex's. The merge rule does not wait for a Claude review nobody requested.
@@ -41,17 +41,17 @@ Among the planned tickets: AV4-02, 03, 04, 06, 07, 10, 31, 42, 60, 81 and 82.
 
 ### Merge rule
 
-The chief of staff merges when all of these hold for the PR's latest commit:
+A maintainer merges when all of these hold for the PR's latest commit:
 
 1. CI is green.
-2. Codex has reviewed that commit and reports no major issues. "Didn't find any major issues" counts. A P0 or P1 finding is fixed, or answered with a reason the chief of staff accepts and then resolved; a fix is a new commit, so Codex reviews again.
-3. If the PR is architecture-sensitive, the Fable review has no open finding.
+2. Codex has reviewed that commit and reports no major issues. "Didn't find any major issues" counts. A P0 or P1 finding is fixed, or answered with a reason the maintainer accepts and then resolved; a fix is a new commit, so Codex reviews again.
+3. If the PR is architecture-sensitive, the architecture review has no open finding.
 
 Branch protection on `main`: PRs only, squash merge, required check `check`.
 
 ### Addressing feedback
 
-The agent that opened the PR watches it with Clew, fixes or answers each finding, and asks Codex for a re-review after pushing ([workflow](../workflow.md)). A finding is answered, never silently dismissed.
+The author of the PR follows it on GitHub, fixes or answers each finding, and asks Codex for a re-review after pushing ([workflow](../workflow.md)). A finding is answered, never silently dismissed.
 
 ## Consequences
 

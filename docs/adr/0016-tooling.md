@@ -1,6 +1,6 @@
 # 0016: Tooling, in one package
 
-Status: accepted 2026-12-08. The tooling below is the owner's (Spacesai1or) direction: the same setup as their other TypeScript projects, so the same commands, files and rules work everywhere. The single-package call is the architect's.
+Status: accepted 2026-12-08. The tooling below is the owner's (Spacesai1or) direction: the same setup as their other TypeScript projects, so the same commands, files and rules work everywhere. The single-package call is part of the v4 design.
 
 ## Context
 

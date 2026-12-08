@@ -68,7 +68,7 @@ Your answers of 2026-12-08, in your words.
 
 **A18. Dev environment** (ADR 0011): `./dev` with Postgres 17 in Docker Compose on port 54329, one database per checkout. Homebrew Postgres works by setting two variables. Compose is the default because it is the same on every machine and in CI. `./dev fake` boots the bot with no credentials to prove boot, shutdown and the deploy script; it is not a simulated Discord and cannot run commands.
 
-**A19. Claude reviews on request, not on every PR** (ADR 0012). Codex gates every PR. `@claude review` is used before a Fable review and to settle a disputed finding. Reverse: change the trigger setting (N1); nothing in the repository changes.
+**A19. Claude reviews on request, not on every PR** (ADR 0012). Codex gates every PR. `@claude review` is used before an architecture review and to settle a disputed finding. Reverse: change the trigger setting (N1); nothing in the repository changes.
 
 **A20. Which PRs are architecture-sensitive** (ADR 0012): engine, router, outbound queue, migrate runner, tracker, deploy, workflows, any migration, any ADR change. Eleven of the planned tickets.
 

@@ -97,16 +97,16 @@ Tests follow guarantees, not commands ([ADR 0010](docs/adr/0010-testing.md)). CI
 - Add a release note in `.changeset/` (rules in `.changeset/README.md` and [ADR 0013](docs/adr/0013-versioning-and-release.md)): one line starting `Added:`, `Changed:`, `Fixed:`, `Removed:` or `Internal:`, with `minor` for visible new behaviour and `patch` otherwise. Never `major`.
 - Aim for about 400 changed lines, not counting the lockfile and generated migration files. Over 700, split it.
 - The body says what changed and why, how it was verified (the commands you ran and what you saw), and any decision you made that the ADRs and ticket did not settle. Add such decisions to [docs/plan/decisions-for-owner.md](docs/plan/decisions-for-owner.md) in the same PR.
-- `pnpm check` passes before you open the PR. After opening it, run `clew pr watch EvenLegion/arbiter-v4 <n>` and take CI and review news from Clew. Never poll GitHub.
-- Fix or answer every review finding. After pushing a fix, ask for a re-review with `clew pr codex-review`.
+- `pnpm check` passes before you open the PR. After opening it, follow CI and reviews on the PR page, or with `gh pr checks <n>` and `gh pr view <n> --comments`.
+- Fix or answer every review finding: reply on its thread on GitHub and resolve it. After pushing a fix, ask Codex for a re-review by commenting `@codex review` on the PR. Maintainers may use their own tooling for these steps.
 - When behaviour changes, update the glossary, the ADR and the smoke checklist in the same PR.
-- Do not merge your own PR. The chief of staff merges when CI is green and Codex reports no major issues on the latest commit; architecture-sensitive PRs also get a Fable review ([ADR 0012](docs/adr/0012-automated-code-review.md)).
+- Do not merge your own PR. A maintainer merges when CI is green and Codex reports no major issues on the latest commit; architecture-sensitive PRs also get an architecture review ([ADR 0012](docs/adr/0012-automated-code-review.md)).
 
 ## Hard limits
 
 - Never connect to the production database or VPS. Never add a production secret to the repository, its settings or a workflow.
 - v3 is a read-only reference: a local checkout of `EvenLegion/Arbiter` at `26a28b4`. Read it for behaviour; do not copy its structure and never modify it.
-- When a ticket and v3 disagree, the ticket wins. When neither settles a question and the answer is reversible, decide, and log it in `decisions-for-owner.md`. Otherwise ask through Clew.
+- When a ticket and v3 disagree, the ticket wins. When neither settles a question and the answer is reversible, decide, and log it in `decisions-for-owner.md`. Otherwise ask in the PR or open a GitHub issue.
 
 ## Review guidelines
 
