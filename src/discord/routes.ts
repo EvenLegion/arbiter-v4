@@ -17,7 +17,7 @@ import type {
 
 export type RouteKind = "read" | "ui" | "action" | "choose";
 
-export type Requirement = "member" | "staff" | "eventOperator";
+export type Requirement = "member" | "staff" | "eventOperator" | "legionnaire";
 
 export type Visibility = "ephemeral" | "public";
 

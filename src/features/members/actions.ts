@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { MemberEvent } from "../../discord/interactions.ts";
@@ -38,8 +39,12 @@ const restoreBadge = (ctx: ActionContext, userId: string, first?: Member) =>
 export const memberJoined = defineAction({
   kind: "member.joined",
   priority: "background",
-  input: z.object({ member: profile, guildName: z.string() }),
-  async run(ctx, { member, guildName }) {
+  input: z.object({
+    member: profile,
+    guildName: z.string(),
+    isBot: z.boolean().optional(),
+  }),
+  async run(ctx, { member, guildName, isBot }) {
     await ctx.commit(
       "user",
       async (tx) => {
@@ -47,10 +52,6 @@ export const memberJoined = defineAction({
       },
       { label: "Member saved" },
     );
-    await ctx.step("badge", () => restoreBadge(ctx, member.userId), {
-      label: "Badge role",
-      required: false,
-    });
     const message = welcomeMessage({
       guildName,
       userId: member.userId,
@@ -66,6 +67,13 @@ export const memberJoined = defineAction({
         }),
       { label: "Welcome message", mode: "once", required: false },
     );
+    const divisions =
+      isBot === true ? undefined : await settleDivisions(ctx, member.userId);
+    const fresh = divisions?.kind === "settled" ? divisions.member : undefined;
+    await ctx.step("badge", () => restoreBadge(ctx, member.userId, fresh), {
+      label: "Badge role",
+      required: false,
+    });
     return `Welcomed <@${member.userId}>.`;
   },
 });
@@ -185,7 +193,7 @@ export const memberRolesChanged = defineAction({
         required: false,
       });
     const scope = reconcilesFor(ctx.divisions.list(), input);
-    if (scope === "badge") {
+    if (scope !== "full") {
       if (await isMergedAccount(ctx.db, userId)) return replaced;
       await badge();
       return `Checked <@${userId}>'s badge role.`;
@@ -215,7 +223,7 @@ export const memberActions = [memberJoined, memberRolesChanged];
 export function memberEventAction(
   event: MemberEvent,
   echoes: EchoFilter,
-): { kind: string; input: unknown; dedupeKey: string | null } | null {
+): { kind: string; input: unknown; dedupeKey: string } | null {
   if (event.type === "memberJoined") {
     const { userId, username, globalName, nickname, avatarUrl } = event.member;
     return {
@@ -223,10 +231,11 @@ export function memberEventAction(
       input: {
         member: { userId, username, globalName, nickname, avatarUrl },
         guildName: event.guildName,
+        isBot: event.member.isBot,
       },
       dedupeKey:
         event.joinedAt === null
-          ? null
+          ? `join:${randomUUID()}`
           : `join:${userId}:${event.joinedAt.getTime()}`,
     };
   }
@@ -239,8 +248,10 @@ export function memberEventAction(
   if (event.unknownBefore === true) {
     echoes.forget(change.userId);
     const input = { userId: change.userId, added: [], removed: [] };
-    return { kind: memberRolesChanged.kind, input, dedupeKey: null };
+    const dedupeKey = `roles:${randomUUID()}`;
+    return { kind: memberRolesChanged.kind, input, dedupeKey };
   }
   if (echoes.isEcho(change)) return null;
-  return { kind: memberRolesChanged.kind, input: change, dedupeKey: null };
+  const dedupeKey = `roles:${randomUUID()}`;
+  return { kind: memberRolesChanged.kind, input: change, dedupeKey };
 }

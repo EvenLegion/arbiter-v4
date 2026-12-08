@@ -87,7 +87,7 @@ const postSelectorCommand = command({
 
 const select = button({
   id: "divisions:select",
-  requires: "member",
+  requires: "legionnaire",
   kind: "action",
   action: selectDivision,
 });

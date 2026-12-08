@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { NO_LONGER_ACTIVE } from "../discord/replies.ts";
 import type { RecordAction } from "../discord/router.ts";
-import { invalidInput, mayHaveCommitted, UserError } from "./errors.ts";
+import {
+  invalidInput,
+  MaybeRecorded,
+  mayHaveCommitted,
+  UserError,
+} from "./errors.ts";
 import { execute } from "./execute.ts";
 import { Slots } from "./slots.ts";
 import type { ActionDefinition, Services } from "./steps.ts";
@@ -394,12 +399,12 @@ export function createActions(
     const found = await findByDedupeKey(db, dedupeKey).catch(
       (lookup: unknown) => {
         log.error({ err: [error, lookup], dedupeKey }, MAYBE_RECORDED);
-        throw new UserError(MAYBE_RECORDED);
+        throw new MaybeRecorded(MAYBE_RECORDED);
       },
     );
     if (found === undefined) {
       log.error({ err: error, dedupeKey }, MAYBE_RECORDED);
-      throw new UserError(MAYBE_RECORDED);
+      throw new MaybeRecorded(MAYBE_RECORDED);
     }
     log.warn(
       { err: error, ref: `A-${found.id}` },
