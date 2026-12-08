@@ -71,6 +71,9 @@ _Avoid_: idempotency key (in domain talk)
 A member's position on the ladder of 36 tiers, derived from their total.
 _Avoid_: level (alone), legacy rank
 
+**Unranked**:
+A member whose total is 0 or below, so below the first floor (Ferrum I at 1 merit). Counted with everyone else in the share of members at each rank.
+
 **Badge**:
 The name of a rank: a level and a section, such as "Adamas II". Levels run from Ferrum to Supra Omnia, sections I to III.
 

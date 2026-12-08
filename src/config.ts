@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIERS, type Tier } from "./features/rank/policy.ts";
 
 const FAKE_ID = "0";
 
@@ -28,6 +29,13 @@ const liveOnly = {
   EVENT_PING_ROLE_ID: snowflake,
 };
 
+export const badgeEmojiEnvName = (tier: Tier): string =>
+  `MERIT_BADGE_${tier.levelName.toUpperCase().replace(/\s+/g, "_")}_${tier.section}_EMOJI_ID`;
+
+const badgeEmojis = Object.fromEntries(
+  TIERS.map((tier) => [badgeEmojiEnvName(tier), snowflake]),
+);
+
 export const envSchema = z
   .object({
     DATABASE_URL: z.url(),
@@ -41,6 +49,7 @@ export const envSchema = z
     EVENT_TRACKING_INTERVAL_SECONDS: optional(z.coerce.number().int().min(1)),
     EVENT_FEEDBACK_FORM_URL: optional(z.url()),
     LGN_SALUTE_EMOJI_ID: snowflake,
+    ...badgeEmojis,
   })
   .superRefine((env, context) => {
     if (env.DISCORD_FAKE === "1") return;
@@ -79,6 +88,9 @@ export type Config = {
     readonly trackingIntervalSeconds: number;
     readonly feedbackFormUrl: string | undefined;
     readonly saluteEmojiId: string | undefined;
+  };
+  readonly badges: {
+    readonly emojiIds: ReadonlyMap<number, string>;
   };
 };
 
@@ -121,6 +133,14 @@ export function loadConfig(
       trackingIntervalSeconds: vars.EVENT_TRACKING_INTERVAL_SECONDS ?? 60,
       feedbackFormUrl: vars.EVENT_FEEDBACK_FORM_URL,
       saluteEmojiId: vars.LGN_SALUTE_EMOJI_ID,
+    },
+    badges: {
+      emojiIds: new Map(
+        TIERS.flatMap((tier) => {
+          const emojiId: unknown = Reflect.get(vars, badgeEmojiEnvName(tier));
+          return typeof emojiId === "string" ? [[tier.tier, emojiId]] : [];
+        }),
+      ),
     },
   };
 }
