@@ -152,7 +152,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-07 Action engine core
 
-**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`. A `rate_limited` refusal from the outbound queue means the call was not sent: a `once` step that gets one clears its mark and is rescheduled, and is never reported as "may not have been delivered" (D12).
+**Scope.** [ADR 0001](../adr/0001-durable-actions.md) without bulk items: `machine.ts`, `store.ts` (insert as `RUNNING` or `QUEUED`, batched claim of known kinds including expired leases, compare-and-set transitions), `worker.ts` (4 slots, 1 bulk, wake, retry timers, startup fast poll, fallback), `steps.ts` (`ctx.commit`, `ctx.step` in both modes, the `steps` column), `errors.ts` (classification, backoff), `defineAction`, the router's `recordAction`, the final reply edit, recovery, `actions.stop()` and `actions.drain()`. A `rate_limited` refusal from the outbound queue means the call was not sent: a `once` step that gets one clears its mark and is rescheduled, and is never reported as "may not have been delivered" (D12). `runAt` is written from the app clock, so the claim query compares it with the app clock passed as a parameter, never Postgres `now()`: clock skew between the two would strand fresh `QUEUED` rows until the 15-minute fallback.
 
 **Tests.**
 - unit: the transition table is exhaustive: every pair not in the ADR's table is rejected.
@@ -194,7 +194,7 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 **Tests.**
 - db, with a sample bulk action over 100 members: items are written in one insert and flushed in batches, and the run stays within the statement bound the ADR states. Three members failing permanently give `PARTIAL` and a report naming them.
-- db: a crash mid-run resumes without redoing finished items; pre-marked `once` effects become `WARNED` "may not have been delivered". A second launch with the same `singletonKey` is refused. Cancel leaves the rest `SKIPPED` and the action `CANCELLED`.
+- db: a crash mid-run resumes without redoing finished items; pre-marked `once` effects become `WARNED` "may not have been delivered". A second launch with the same `singletonKey` is refused, and accepted once the first has ended. Cancel leaves the rest `SKIPPED` and the action `CANCELLED`.
 - unit: five identical permanent failures stop the run. The report shows 20 failures inline and a CSV beyond. Progress is sent only when it changed. Delivery falls back from the reply to a DM when the token has expired.
 - unit: the worker gives a free slot to an interactive action while a bulk one runs.
 
@@ -310,11 +310,12 @@ Tickets in the same wave can run at the same time once the earlier waves they de
 
 ### AV4-40 End event and review readiness
 
-**Scope.** **End** button: action `event.end`. The transaction of [ADR 0007](../adr/0007-attendance-without-redis.md) ("Ending an event"), `features/review/policy.ts` (the default decision), then: rename the parent channel to "Post Event Hangout", sync the summary, post the timeline line, post the feedback message in tracked channels (`once`, when the form URL is set), post the review message (check first).
+**Scope.** **End** button: action `event.end`. The transaction of [ADR 0007](../adr/0007-attendance-without-redis.md) ("Ending an event"), `features/review/policy.ts` (the default decision), then: rename the parent channel to "Post Event Hangout", sync the summary, post the timeline line, post the feedback message in tracked channels (`once`, when the form URL is set), post the review message (check first). An event v3 ended during the rollback window is in `ENDED_PENDING_REVIEW` with no `reviewReadyAt` (D24 in [decisions-for-owner.md](decisions-for-owner.md)). On startup, the event reload records a `system` action `review.ready` (`dedupeKey` `review-ready:<eventId>`) for each such event: one commit step inserts the missing default decisions and sets `reviewReadyAt`, then the review message is synced (check first). v4 can then finalize it.
 
 **Tests.**
 - unit: exactly half the denominator is `MERIT`, one second less is `NO_MERIT`; the denominator is the smaller of actual and expected; zero duration is `NO_MERIT`.
 - db, the end transaction: stats are capped at the duration, every stat has a decision, decisions that already exist are kept, an event nobody attended is ready, and running it twice changes nothing.
+- db, `review.ready` on an event v3 ended: missing decisions are inserted with the default, existing ones are kept, `reviewReadyAt` is set, and running it twice (or recording it twice) changes nothing.
 
 **v3.** `src/lib/services/event-lifecycle/initializeEventReviewState.ts`, `src/lib/services/event-review/eventAttendancePolicy.ts`.
 

@@ -3,5 +3,12 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src", "scripts", "lint", "vitest.config.ts", "drizzle.config.ts"]
+  "include": [
+    "src",
+    "db",
+    "scripts",
+    "lint",
+    "vitest.config.ts",
+    "drizzle.config.ts"
+  ]
 }

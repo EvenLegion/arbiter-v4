@@ -36,18 +36,13 @@ test("User, Merit and Event round trip through Drizzle as Prisma wrote them", as
     })
     .returning();
   const [type] = await db
-    .insert(meritType)
-    .values({ code: "TIER_1", name: "Tier 1", description: "", meritAmount: 1 })
-    .returning();
+    .select()
+    .from(meritType)
+    .where(eq(meritType.code, "TIER_1"));
   const [tier] = await db
-    .insert(eventTier)
-    .values({
-      code: "T1",
-      name: "Tier 1",
-      description: "",
-      meritTypeId: type!.id,
-    })
-    .returning();
+    .select()
+    .from(eventTier)
+    .where(eq(eventTier.code, "TIER_1"));
   const [op] = await db
     .insert(event)
     .values({

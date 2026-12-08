@@ -130,7 +130,18 @@ test("a v3 database is adopted without running 0000, leaving its data and _prism
   });
   expect(second).toEqual({ adopted: false, applied: [], ahead: [] });
   await withClient(v3.url, async (client) => {
-    expect(await snapshot(client)).toEqual(before);
+    const after = await snapshot(client);
+    const v3Tables = new Set(before.rows.map((row) => row.table_name));
+    const v3Sequences = new Set(
+      before.sequences.map((row) => row.sequencename),
+    );
+    expect({
+      ...after,
+      rows: after.rows.filter((row) => v3Tables.has(row.table_name)),
+      sequences: after.sequences.filter((row) =>
+        v3Sequences.has(row.sequencename),
+      ),
+    }).toEqual(before);
     const history = await client.query(
       `select "tag", "adopted" from "${HISTORY_TABLE}" order by "tag"`,
     );

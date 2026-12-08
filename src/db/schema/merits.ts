@@ -8,7 +8,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { createdAt, serialId, updatedAt } from "./columns.ts";
-import { meritTypeCode } from "./enums.ts";
+import { meritSource, meritTypeCode } from "./enums.ts";
 import { event } from "./events.ts";
 import { user } from "./users.ts";
 
@@ -39,6 +39,9 @@ export const merit = pgTable(
     eventSessionId: integer(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    points: integer(),
+    source: meritSource(),
+    retryKey: text(),
   },
   (table) => [
     index("Merit_eventSessionId_idx").on(table.eventSessionId),
@@ -48,6 +51,7 @@ export const merit = pgTable(
       table.userId,
     ),
     index("Merit_userId_createdAt_idx").on(table.userId, table.createdAt),
+    uniqueIndex("Merit_retryKey_key").on(table.retryKey),
     index("Merit_userId_meritTypeId_createdAt_idx").on(
       table.userId,
       table.meritTypeId,
@@ -59,14 +63,14 @@ export const merit = pgTable(
       foreignColumns: [user.id],
     })
       .onUpdate("cascade")
-      .onDelete("cascade"),
+      .onDelete("restrict"),
     foreignKey({
       name: "Merit_awardedByUserId_fkey",
       columns: [table.awardedByUserId],
       foreignColumns: [user.id],
     })
       .onUpdate("cascade")
-      .onDelete("cascade"),
+      .onDelete("restrict"),
     foreignKey({
       name: "Merit_meritTypeId_fkey",
       columns: [table.meritTypeId],
