@@ -107,3 +107,11 @@ test("CSV cells a spreadsheet would read as a formula are prefixed with a quote"
 
   expect(file?.content.split("\n")[1]).toBe("1,'=HYPERLINK(1),FAILED,'@x");
 });
+
+test("a report rendered into less room still keeps whole lines and attaches the CSV", () => {
+  const message = renderReport(report(18), 400);
+
+  expect(message.content?.length).toBeLessThanOrEqual(400);
+  expect(message.content?.split("\n").at(-1)).toMatch(/^…and \d+ more in /);
+  expect(message.files?.[0]?.name).toBe(PROBLEMS_FILE);
+});

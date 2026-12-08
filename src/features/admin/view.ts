@@ -1,6 +1,7 @@
 import { progressSchema } from "../../actions/item-summary.ts";
 import {
   clip,
+  MESSAGE_LIMIT,
   QUIET as quiet,
   renderReport,
   reportSchema,
@@ -8,6 +9,8 @@ import {
 import type { ActionRow } from "../../actions/store.ts";
 import type { Message } from "../../discord/port.ts";
 import type { ItemCounts, Listed } from "./store.ts";
+
+const HEADER_LIMIT = 600;
 
 const when = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
@@ -62,7 +65,7 @@ export function showView(row: ActionRow, items: ItemCounts): Message {
   const report = reportSchema.safeParse(row.report).data;
   if (report === undefined)
     return { content: clip(lines.join("\n")), ...quiet };
-  const rendered = renderReport(report);
-  const content = clip([...lines, "", rendered.content ?? ""].join("\n"));
-  return { ...rendered, content };
+  const header = clip(lines.join("\n"), HEADER_LIMIT);
+  const rendered = renderReport(report, MESSAGE_LIMIT - header.length - 2);
+  return { ...rendered, content: `${header}\n\n${rendered.content ?? ""}` };
 }
