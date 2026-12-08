@@ -70,6 +70,7 @@ export interface Claim {
   readonly now: Date;
   readonly kinds: readonly string[];
   readonly bulkKinds: readonly string[];
+  readonly interactiveKinds: readonly string[];
   readonly free: number;
   readonly bulkFree: number;
 }
@@ -84,19 +85,19 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
   const { now, free } = claim;
   assertTransition("QUEUED", "RUNNING");
   assertTransition("RUNNING", "QUEUED");
+  const rank = sql<number>`case when ${inArray(action.kind, [...claim.interactiveKinds])} then 0 else 1 end`;
   const pick = (name: string, kinds: readonly string[], limit: number) =>
     db.$with(name).as(
       db
-        .select({ id: action.id, runAt: action.runAt })
+        .select({ id: action.id, runAt: action.runAt, rank: rank.as("rank") })
         .from(action)
         .where(and(inArray(action.kind, [...kinds]), claimable(now)))
-        .orderBy(action.runAt, action.id)
+        .orderBy(rank, action.runAt, action.id)
         .limit(limit)
         .for("update", { skipLocked: true }),
     );
   const groups = [];
-  if (claim.kinds.length > 0)
-    groups.push(pick("interactive", claim.kinds, free));
+  if (claim.kinds.length > 0) groups.push(pick("ordinary", claim.kinds, free));
   if (claim.bulkKinds.length > 0 && claim.bulkFree > 0) {
     groups.push(pick("bulk", claim.bulkKinds, Math.min(free, claim.bulkFree)));
   }
@@ -106,7 +107,7 @@ export async function claimActions(db: Db, claim: Claim): Promise<ActionRow[]> {
     second === undefined
       ? db.select().from(first)
       : union(db.select().from(first), db.select().from(second))
-          .orderBy(sql`"runAt"`)
+          .orderBy(sql`"rank"`, sql`"runAt"`, sql`"id"`)
           .limit(free),
   );
   return db
