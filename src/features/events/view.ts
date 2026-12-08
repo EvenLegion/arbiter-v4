@@ -8,7 +8,7 @@ import type { Config } from "../../config.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR, row } from "../rank/view.ts";
-import { pendingActionId, type EventState } from "./policy.ts";
+import { feedbackUrl, pendingActionId, type EventState } from "./policy.ts";
 import type { EventView, Holder } from "./store.ts";
 
 const STATE_LABELS: Readonly<Record<EventState, string>> = {
@@ -106,14 +106,17 @@ export const threadStarter = (
 
 export const setupLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** created by <@${actorId}>.`,
+  ...QUIET,
 });
 
 export const startLine = (eventName: string, actorId: string): Message => ({
   content: `Event **${eventName}** started by <@${actorId}>.`,
+  ...QUIET,
 });
 
 export const endLine = (eventName: string, actorId: string): Message => ({
   content: `Event **${eventName}** was ended by <@${actorId}> and moved to review.`,
+  ...QUIET,
 });
 
 export const ENDED_CHANNEL_NAME = "Post Event Hangout";
@@ -123,10 +126,7 @@ export function feedbackMessage(
   eventName: string,
 ): Message | null {
   if (events.feedbackFormUrl === undefined) return null;
-  const url = events.feedbackFormUrl.replaceAll(
-    "{event}",
-    encodeURIComponent(eventName),
-  );
+  const url = feedbackUrl(events.feedbackFormUrl, eventName);
   const salute =
     events.saluteEmojiId === undefined
       ? ""
@@ -136,11 +136,13 @@ export function feedbackMessage(
       `Thank you for attending the event${salute}`,
       `Please fill out [this form](${url}) to provide feedback on the event`,
     ].join("\n"),
+    ...QUIET,
   };
 }
 
 export const cancelLine = (eventName: string, actorId: string): Message => ({
   content: `Event draft **${eventName}** was cancelled by <@${actorId}>.`,
+  ...QUIET,
 });
 
 export function reservedMessage(channelId: string, holder: Holder): string {
@@ -170,6 +172,7 @@ export const childNotice = (
   eventName: string,
 ): Message => ({
   content: `<@${actorId}> added <#${channelId}> as a sub channel under Main channel ${mainChannel(parentId)} for **${eventName}**.`,
+  ...QUIET,
 });
 
 export const childAdded = (

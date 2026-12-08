@@ -188,3 +188,14 @@ export function definiteRefusal(error: unknown): DiscordErrorKind | null {
   const classified = classify(error);
   return classified.kind === "permanent" ? classified.discord : null;
 }
+
+const STRICT = /[!'()*]/g;
+
+export const feedbackUrl = (template: string, eventName: string) =>
+  template.replaceAll(
+    "{event}",
+    encodeURIComponent(eventName).replace(
+      STRICT,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    ),
+  );

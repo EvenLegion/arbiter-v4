@@ -1,3 +1,4 @@
+import { UserError } from "./actions/errors.ts";
 import type { ActionDefinition } from "./actions/steps.ts";
 import { createActions, type Actions } from "./actions/worker.ts";
 import type { Clock } from "./clock.ts";
@@ -19,6 +20,8 @@ import { allows } from "./features/members/policy.ts";
 import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
 import type { Log } from "./log.ts";
+
+const SYSTEM = { source: "system" } as const;
 
 export interface App {
   readonly config: Config;
@@ -85,9 +88,15 @@ export async function createApp(
   };
   const readyReviews = async () => {
     for (const eventId of await unreadyReviews(app.db)) {
-      const dedupeKey = `review-ready:${eventId}`;
-      const system = { source: "system", dedupeKey } as const;
-      await actions.submit(reviewReady.kind, { eventId }, system);
+      try {
+        await actions.submit(reviewReady.kind, { eventId }, SYSTEM);
+      } catch (error) {
+        if (!(error instanceof UserError)) throw error;
+        app.log.info(
+          { eventId, reason: error.message },
+          "Review already being readied",
+        );
+      }
     }
   };
   const stop = () => clearInterval(refresh);

@@ -4,6 +4,7 @@ import {
   action,
   event,
   eventChannel,
+  eventMessage,
   eventParticipantStat as stat,
   eventReviewDecision as decision,
   eventTier,
@@ -27,12 +28,19 @@ const MINUTE = 60_000;
 const host = buildMember();
 let database: TestDatabase;
 let bot: TestApp;
+const FORM = "https://forms.example/f?usp=pp_url&entry.1={event}";
 
 beforeAll(async () => {
   database = await createTestDatabase();
   const discord = new FakeDiscord({ members: [host] });
-  bot = await createTestApp({ db: database.db, discord });
+  const env = { EVENT_FEEDBACK_FORM_URL: FORM };
+  bot = await createTestApp({ db: database.db, discord, env });
 });
+
+const parentOf = (eventId: number) => snowflake(610_000 + eventId);
+
+const calls = (method: string, from = 0) =>
+  bot.discord.calls.slice(from).filter((call) => call.method === method);
 
 afterAll(async () => {
   bot.stop();
@@ -54,7 +62,7 @@ async function eventWith(overrides: Partial<NewEvent>, seeds: Seed[]) {
   const id = created!.id;
   await db.insert(eventChannel).values({
     eventSessionId: id,
-    channelId: snowflake(610_000 + id),
+    channelId: parentOf(id),
     kind: "PARENT_VC",
     addedByUserId: owner!.id,
   });
@@ -115,8 +123,20 @@ test("the end transaction caps stats at the duration, gives every stat a decisio
     { state: "ACTIVE", startedAt, trackingLastTickAt: startedAt },
     [[2400], [900], [899], [1800, "NO_MERIT"]],
   );
-  const first = { status: "SUCCEEDED", statements: 18 };
+  const sent = bot.discord.calls.length;
+  const first = { status: "SUCCEEDED", statements: 19 };
   expect(await end(eventId)).toMatchObject(first);
+  const feedback = calls("sendMessage", sent).filter((call) =>
+    JSON.stringify(call.args).includes("forms.example"),
+  );
+  expect(feedback.map((call) => call.args[0])).toEqual([parentOf(eventId)]);
+  expect(feedback[0]!.args[1]).toMatchObject({
+    content: expect.stringContaining("entry.1=Op%20"),
+    allowed_mentions: { parse: [] },
+  });
+  expect(calls("renameChannel", sent).map((c) => c.args[0])).toEqual([
+    parentOf(eventId),
+  ]);
 
   const ended = await review(eventId);
   const now = bot.clock.now();
@@ -144,6 +164,26 @@ test("the end transaction caps stats at the duration, gives every stat a decisio
   expect(await review(eventId)).toEqual(ended);
 });
 
+test("End leaves the voice channel's name alone once another event has reserved it", async () => {
+  const now = bot.clock.now();
+  const ended = { state: "ACTIVE", startedAt: now } as const;
+  const eventId = await eventWith(ended, []);
+  const next = await eventWith({ state: "DRAFT" }, []);
+  const [owner] = await database.db
+    .select({ id: event.hostUserId })
+    .from(event)
+    .where(eq(event.id, next));
+  await database.db.insert(eventChannel).values({
+    eventSessionId: next,
+    channelId: parentOf(eventId),
+    kind: "CHILD_VC",
+    addedByUserId: owner!.id,
+  });
+  const sent = bot.discord.calls.length;
+  expect(await end(eventId)).toMatchObject({ status: "SUCCEEDED" });
+  expect(calls("renameChannel", sent)).toEqual([]);
+});
+
 test("an event nobody attended is ready", async () => {
   const now = bot.clock.now();
   const eventId = await eventWith(
@@ -154,13 +194,34 @@ test("an event nobody attended is ready", async () => {
   expect(await review(eventId)).toMatchObject({ readyAt: now, stats: [] });
 });
 
-test("review.ready on an event v3 ended inserts missing default decisions, keeps existing ones, sets reviewReadyAt, and changes nothing when run or recorded twice", async () => {
+test("review.ready on an event v3 ended inserts missing default decisions, keeps existing ones, sets reviewReadyAt, and changes nothing when run or recorded twice, even after a failed run", async () => {
   const endedAt = new Date(bot.clock.now().getTime() - 5 * MINUTE);
   const startedAt = new Date(endedAt.getTime() - 120 * MINUTE);
   const eventId = await eventWith(
     { state: "ENDED_PENDING_REVIEW", startedAt, endedAt },
     [[1800], [1799], [600, "MERIT"]],
   );
+  const [stored] = await database.db
+    .select({ threadId: event.threadId })
+    .from(event)
+    .where(eq(event.id, eventId));
+  const posted = snowflake(620_000 + eventId);
+  await database.db.insert(eventMessage).values({
+    eventSessionId: eventId,
+    kind: "REVIEW",
+    channelId: stored!.threadId,
+    messageId: posted,
+  });
+  const key = `review-ready:${eventId}`;
+  await database.db.insert(action).values({
+    kind: "review.ready",
+    status: "FAILED",
+    payload: { eventId },
+    source: "system",
+    singletonKey: key,
+    dedupeKey: key,
+  });
+  const sent = bot.discord.calls.length;
   await bot.readyReviews();
   await bot.readyReviews();
   await bot.app.actions.drain();
@@ -168,8 +229,11 @@ test("review.ready on an event v3 ended inserts missing default decisions, keeps
   const recorded = await database.db
     .select({ status: action.status })
     .from(action)
-    .where(eq(action.dedupeKey, `review-ready:${eventId}`));
-  expect(recorded).toEqual([{ status: "SUCCEEDED" }]);
+    .where(eq(action.singletonKey, key))
+    .orderBy(asc(action.id));
+  expect(recorded).toEqual([{ status: "FAILED" }, { status: "SUCCEEDED" }]);
+  expect(calls("sendMessage", sent)).toEqual([]);
+  expect(calls("editMessage", sent).map((c) => c.args[1])).toContain(posted);
   const ready = await review(eventId);
   expect(ready).toEqual({
     state: "ENDED_PENDING_REVIEW",

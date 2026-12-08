@@ -3,6 +3,7 @@ import { eventSessionState } from "../../db/schema/index.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { buildMember } from "../../testing/fixtures.ts";
 import {
+  feedbackUrl,
   canTransition,
   channelChoices,
   childName,
@@ -155,4 +156,12 @@ test("the Event Ping mentions only the ping role, whatever the event is called",
       users: [],
     });
   }
+});
+
+test("the feedback link encodes the event name strictly, so a masked link stays whole", () => {
+  const url = feedbackUrl("https://forms.example/f?e={event}", "Op (Night) :)");
+  expect(url).toBe("https://forms.example/f?e=Op%20%28Night%29%20%3A%29");
+  expect(feedbackUrl("https://x/?a={event}", "it's *1*!")).toBe(
+    "https://x/?a=it%27s%20%2A1%2A%21",
+  );
 });
