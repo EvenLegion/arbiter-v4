@@ -184,24 +184,25 @@ export function createActions(
     const reserved = hasSlot(bulk);
     if (reserved) take(bulk, 1);
     let row: ActionRow | undefined;
+    let inserted = false;
     try {
       row = await insertAction(
         db,
         { ...options, kind, payload: input },
         { now: now(), runningOn: reserved ? workerId : null },
       );
+      inserted = true;
     } catch (error) {
       const { dedupeKey } = options;
       if (!dedupeKey || !mayHaveCommitted(error)) throw error;
       row = await reconcile(dedupeKey, error);
     } finally {
-      const ours = row?.status === "RUNNING" && row.workerId === workerId;
-      if (reserved && !ours) {
+      if (reserved && (!inserted || row === undefined)) {
         take(bulk, -1);
         if (maybeQueued) wake();
       }
     }
-    if (row?.status === "RUNNING" && row.workerId === workerId) launch(row);
+    if (inserted && row?.status === "RUNNING") launch(row);
     if (row?.status === "QUEUED") {
       maybeQueued = true;
       wake();
