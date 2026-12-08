@@ -79,6 +79,7 @@ These are the reason v4 exists. Do not skip them.
 - [ ] **Rate limits.** Run a bulk action over 50 or more members while another account uses `/rank` repeatedly. `/rank` answers at once throughout. The log shows no 429 from an interactive call and no "invalid request" warning.
 - [ ] **Channel rename limit.** Rename the same voice channel three times in ten minutes through `/event add-channel` or setup and cancel. The third rename is delayed, the rest of the action completes at once, and the rename lands later.
 - [ ] **Expired reply.** Run a bulk action long enough to pass 15 minutes (or lower the constant in a dev build). The reply gets a notice before expiry and the final report arrives by DM and in `/staff actions show`.
+- [ ] **Refusal.** As the Legionnaire, run a `/staff` command and press a staff-only button. Each is refused at once with "Only staff members can perform this action.", visible only to the caller, and nothing appears in `/staff actions list`.
 - [ ] **Old controls.** Press a button on a message posted by a previous build whose custom ID no longer exists. The answer is "This control is no longer active."
 - [ ] **Same button, two people.** Two reviewers press **Submit With Merits** within a second. One finalization, one set of awards.
 

@@ -1,0 +1,144 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { UserError } from "../actions/errors.ts";
+import type { App } from "../app.ts";
+import { settableClock } from "../clock.ts";
+import { loadConfig } from "../config.ts";
+import { createLog } from "../log.ts";
+import {
+  buttonInteraction,
+  commandInteraction,
+  type Response,
+} from "../testing/interaction.ts";
+import { FakeDiscord } from "./fake.ts";
+import type { Interaction } from "./interactions.ts";
+import { DiscordError } from "./port.ts";
+import { type Authorize, createRouter, type RecordAction } from "./router.ts";
+import { button, command, type Route } from "./routes.ts";
+
+function setup(routes: Route[], authorize: Authorize = () => true) {
+  const app: App = {
+    config: loadConfig({ DATABASE_URL: "postgres://x/y", DISCORD_FAKE: "1" }),
+    clock: settableClock(new Date("2026-12-08T00:00:00Z")),
+    log: createLog("silent"),
+    discord: new FakeDiscord(),
+  };
+  const journals = new Map<string, Response[]>();
+  const recordAction: RecordAction = (ix, action) => {
+    journals.get(ix.id)?.push({ method: "recordAction", args: [action.kind] });
+    return Promise.resolve();
+  };
+  const router = createRouter({ app, routes, authorize, recordAction });
+  const ingress = (built: { ix: Interaction; responses: Response[] }) => {
+    journals.set(built.ix.id, built.responses);
+    return router.ingress(built.ix);
+  };
+  return { ingress };
+}
+
+const giveMerit = command({
+  name: "staff merits give",
+  description: "Give a merit",
+  kind: "action",
+  action: { kind: "merit.give" },
+  reply: "ephemeral",
+  requires: "staff",
+});
+
+describe("ingress", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("acknowledges an action route before recording it", async () => {
+    const { ingress } = setup([giveMerit]);
+    const built = commandInteraction("staff merits give");
+    await ingress(built);
+    expect(built.responses).toEqual([
+      { method: "deferReply", args: [{ ephemeral: true }] },
+      { method: "recordAction", args: ["merit.give"] },
+    ]);
+  });
+
+  it("records nothing when the acknowledgement fails", async () => {
+    const { ingress } = setup([giveMerit]);
+    const built = commandInteraction("staff merits give");
+    built.failNext("deferReply", new DiscordError("already_acknowledged"));
+    await ingress(built);
+    expect(built.responses).toEqual([]);
+  });
+
+  it("refuses an unauthorised caller without running the handler", async () => {
+    const run = vi.fn<() => Promise<void>>(() => Promise.resolve());
+    const rank = command({
+      name: "rank",
+      description: "Rank",
+      kind: "read",
+      requires: "staff",
+      run,
+    });
+    const { ingress } = setup(
+      [rank, giveMerit],
+      (_actor, requirement) => requirement === "member",
+    );
+    for (const name of ["rank", "staff merits give"]) {
+      const built = commandInteraction(name);
+      await ingress(built);
+      expect(built.responses).toEqual([
+        {
+          method: "reply",
+          args: [
+            {
+              content: "Only staff members can perform this action.",
+              ephemeral: true,
+            },
+          ],
+        },
+      ]);
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("turns a thrown error into a specific ephemeral reply", async () => {
+    const rank = command({
+      name: "rank",
+      description: "Rank",
+      kind: "read",
+      requires: "member",
+      run: () => Promise.reject(new UserError("Event is not active.")),
+    });
+    const { ingress } = setup([rank]);
+    const built = commandInteraction("rank");
+    await ingress(built);
+    expect(built.responses).toEqual([
+      {
+        method: "reply",
+        args: [{ content: "Event is not active.", ephemeral: true }],
+      },
+    ]);
+  });
+
+  it("answers an unknown custom ID after 1.5 s", async () => {
+    vi.useFakeTimers();
+    const browse = button({
+      id: "rank:browse",
+      kind: "read",
+      requires: "member",
+      run: () => Promise.resolve(),
+    });
+    const { ingress } = setup([browse]);
+    const built = buttonInteraction("v3-review-approve:12");
+    const done = ingress(built);
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(built.responses).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(built.responses).toEqual([
+      {
+        method: "reply",
+        args: [
+          { content: "This control is no longer active.", ephemeral: true },
+        ],
+      },
+    ]);
+  });
+});

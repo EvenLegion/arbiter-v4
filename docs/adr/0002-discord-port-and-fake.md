@@ -44,9 +44,9 @@ export interface Discord {
 }
 ```
 
-Inbound interactions carry `id`, `token`, `actor` (user ID, role IDs, display fields), parsed `options` or `customId` arguments, and the immediate responses: `reply`, `deferReply`, `deferUpdate`, `showModal`, `respondAutocomplete`. Gateway events are `memberJoined` and `memberRolesChanged`.
+Inbound interactions carry `id`, `token`, `actor` (user ID, role IDs, display fields), parsed `options` or `customId` arguments, and the immediate responses: `reply`, `deferReply`, `deferUpdate`, `update` (components), `showModal`, and `respond` (autocomplete). Gateway events are `memberJoined` and `memberRolesChanged`.
 
-Errors from the port are `DiscordError` with `kind`: `permission`, `unknown_member`, `unknown_channel`, `unknown_message`, `cannot_dm`, `invalid`, `rate_limited` (with `retryAfterMs`), `unavailable`, `token_expired`. The action engine classifies them ([ADR 0001](0001-durable-actions.md)).
+Errors from the port are `DiscordError` with `kind`: `permission`, `unknown_member`, `unknown_channel`, `unknown_message`, `cannot_dm`, `invalid`, `rate_limited` (with `retryAfterMs`), `unavailable`, `token_expired`, `already_acknowledged` (another instance answered first, [ADR 0015](0015-zero-downtime-upgrades.md)). The action engine classifies them ([ADR 0001](0001-durable-actions.md)).
 
 ### FakeDiscord: a recorder, not a simulation
 

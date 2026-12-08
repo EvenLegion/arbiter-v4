@@ -1,0 +1,178 @@
+import type {
+  Discord,
+  DiscordError,
+  Member,
+  Message,
+  NewThread,
+  Role,
+  VoiceChannel,
+  VoiceMember,
+} from "./port.ts";
+
+export type Method = Exclude<keyof Discord, "as">;
+
+export interface Call {
+  readonly method: Method;
+  readonly args: readonly unknown[];
+}
+
+export interface FakeThread {
+  readonly threadId: string;
+  readonly channelId: string;
+  readonly name: string;
+  readonly archived: boolean;
+}
+
+export interface FakeData {
+  members: Member[];
+  roles: Role[];
+  voiceChannels: VoiceChannel[];
+  voice: Record<string, VoiceMember[]>;
+  threads: FakeThread[];
+}
+
+type Nonce = { nonce?: string } | undefined;
+
+export class FakeDiscord implements Discord {
+  readonly data: FakeData;
+  readonly calls: Call[] = [];
+  private readonly failures = new Map<Method, DiscordError[]>();
+  private lastId = 0;
+
+  constructor(data: Partial<FakeData> = {}) {
+    this.data = {
+      members: [],
+      roles: [],
+      voiceChannels: [],
+      voice: {},
+      threads: [],
+      ...data,
+    };
+  }
+
+  failNext(method: Method, error: DiscordError): void {
+    this.failures.set(method, [...(this.failures.get(method) ?? []), error]);
+  }
+
+  private async read<T>(method: Method, value: T): Promise<T> {
+    const error = this.failures.get(method)?.shift();
+    if (error !== undefined) throw error;
+    return value;
+  }
+
+  private async write(method: Method, args: unknown[]): Promise<string> {
+    await this.read(method, null);
+    this.calls.push({ method, args });
+    this.lastId += 1;
+    return String(this.lastId);
+  }
+
+  private patchMember(userId: string, change: (member: Member) => Member) {
+    this.data.members = this.data.members.map((member) =>
+      member.userId === userId ? change(member) : member,
+    );
+  }
+
+  getMember(userId: string) {
+    const member = this.data.members.find((m) => m.userId === userId);
+    return this.read("getMember", member ?? null);
+  }
+
+  listMembers() {
+    return this.read("listMembers", [...this.data.members]);
+  }
+
+  listRoles() {
+    return this.read("listRoles", [...this.data.roles]);
+  }
+
+  async addRole(userId: string, roleId: string, reason: string) {
+    await this.write("addRole", [userId, roleId, reason]);
+    this.patchMember(userId, (member) => ({
+      ...member,
+      roleIds: [...new Set([...member.roleIds, roleId])],
+    }));
+  }
+
+  async removeRole(userId: string, roleId: string, reason: string) {
+    await this.write("removeRole", [userId, roleId, reason]);
+    this.patchMember(userId, (member) => ({
+      ...member,
+      roleIds: member.roleIds.filter((id) => id !== roleId),
+    }));
+  }
+
+  async setNickname(userId: string, nickname: string | null, reason: string) {
+    await this.write("setNickname", [userId, nickname, reason]);
+    this.patchMember(userId, (member) => ({ ...member, nickname }));
+  }
+
+  listVoiceChannels() {
+    return this.read("listVoiceChannels", [...this.data.voiceChannels]);
+  }
+
+  voiceMembers(channelId: string) {
+    const known = this.data.voiceChannels.some((c) => c.id === channelId);
+    const members = this.data.voice[channelId] ?? [];
+    return this.read("voiceMembers", known ? [...members] : null);
+  }
+
+  async renameChannel(channelId: string, name: string, reason: string) {
+    await this.write("renameChannel", [channelId, name, reason]);
+  }
+
+  async createThread(channelId: string, thread: NewThread) {
+    const threadId = await this.write("createThread", [channelId, thread]);
+    const { name } = thread;
+    this.data.threads.push({ threadId, channelId, name, archived: false });
+    return thread.message === undefined
+      ? { threadId }
+      : { threadId, starterMessageId: `${threadId}-starter` };
+  }
+
+  findThread(channelId: string, name: string) {
+    const thread = this.data.threads.find(
+      (t) => t.channelId === channelId && t.name === name,
+    );
+    const found = thread === undefined ? null : { threadId: thread.threadId };
+    return this.read("findThread", found);
+  }
+
+  async archiveThread(threadId: string) {
+    await this.write("archiveThread", [threadId]);
+    this.data.threads = this.data.threads.map((thread) =>
+      thread.threadId === threadId ? { ...thread, archived: true } : thread,
+    );
+  }
+
+  async sendMessage(channelId: string, message: Message, options?: Nonce) {
+    const args = [channelId, message, options];
+    return { messageId: await this.write("sendMessage", args) };
+  }
+
+  async editMessage(channelId: string, messageId: string, message: Message) {
+    await this.write("editMessage", [channelId, messageId, message]);
+  }
+
+  async sendDm(userId: string, message: Message, options?: Nonce) {
+    return {
+      messageId: await this.write("sendDm", [userId, message, options]),
+    };
+  }
+
+  async editReply(token: string, message: Message) {
+    await this.write("editReply", [token, message]);
+  }
+
+  async followUp(
+    token: string,
+    message: Message,
+    options: { ephemeral: boolean },
+  ) {
+    await this.write("followUp", [token, message, options]);
+  }
+
+  as(): Discord {
+    return this;
+  }
+}
