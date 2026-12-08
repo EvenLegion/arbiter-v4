@@ -111,24 +111,17 @@ describe("outbound queue", () => {
   });
 
   it("pauses background for 5 minutes on the 31st invalid response in a minute", async () => {
-    const { fake, discord, bulk, logged } = setup();
-    const forbidden = () => {
-      fake.failNext(
-        "sendDm",
-        new DiscordError("cannot_dm", "cannot DM", { status: 403 }),
-      );
-      return expect(
-        discord.sendDm("member", { content: "hi" }),
-      ).rejects.toThrow(DiscordError);
-    };
+    const { queue, fake, discord, bulk, logged } = setup();
+    queue.invalidResponse();
+    await vi.advanceTimersByTimeAsync(60_000);
     for (let i = 0; i < 30; i += 1) {
-      await forbidden();
+      queue.invalidResponse();
       await vi.advanceTimersByTimeAsync(1_000);
     }
     await bulk.addRole("a", "role", "sync");
     expect(logged).toEqual([]);
 
-    await forbidden();
+    queue.invalidResponse();
     await expect(bulk.addRole("b", "role", "sync")).rejects.toMatchObject({
       kind: "rate_limited",
       retryAfterMs: 300_000,

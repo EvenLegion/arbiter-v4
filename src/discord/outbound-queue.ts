@@ -12,8 +12,6 @@ export const LIMITS = {
   invalidPauseMs: 5 * 60_000,
 } as const;
 
-const INVALID_STATUSES: ReadonlySet<number> = new Set([401, 403, 429]);
-
 interface Entry {
   readonly settle: () => Promise<void>;
   readonly reject: (error: unknown) => void;
@@ -55,6 +53,11 @@ export class OutboundQueue {
     });
     this.pump();
     return promise;
+  }
+
+  invalidResponse(): void {
+    this.countInvalid(this.now());
+    this.pump();
   }
 
   private now(): number {
@@ -119,6 +122,7 @@ export class OutboundQueue {
       this.timer = undefined;
       this.pump();
     }, at - this.now());
+    handle.unref();
     this.timer = { at, handle };
   }
 
@@ -133,14 +137,10 @@ export class OutboundQueue {
   }
 
   private observe(priority: Priority, error: unknown): void {
-    if (!(error instanceof DiscordError)) return;
-    const now = this.now();
-    if (error.status !== undefined && INVALID_STATUSES.has(error.status)) {
-      this.countInvalid(now);
-    }
-    if (priority === "background" && error.kind === "rate_limited") {
-      this.pause(now + (error.retryAfterMs ?? 0));
-    }
+    if (priority !== "background") return;
+    if (!(error instanceof DiscordError) || error.kind !== "rate_limited")
+      return;
+    this.pause(this.now() + (error.retryAfterMs ?? 0));
   }
 
   private countInvalid(now: number): void {
