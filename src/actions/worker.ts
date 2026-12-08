@@ -54,6 +54,8 @@ const inputOf: (ix: Parameters<RecordAction>[0]) => unknown = (ix) => {
   return { args: ix.args, fields: ix.fields };
 };
 
+const NEXT_LOOKUP_RETRY_MS = 30_000;
+
 export function createActions(
   services: Services,
   definitions: readonly ActionDefinition[],
@@ -78,6 +80,7 @@ export function createActions(
   const attemptsOf = new Map<number, number>();
   const leaseEnds = new Map<number, number>();
   const expiring = new Set<number>();
+  let lookupRetry = false;
   const slots = new Slots();
   let started = false;
   let stopping = false;
@@ -264,7 +267,17 @@ export function createActions(
         });
       })
       .catch((error: unknown) => {
-        log.warn({ err: error }, "Could not read when the next action is due");
+        log.warn(
+          { err: error },
+          "Could not read when the next action is due; trying again in 30 s",
+        );
+        if (lookupRetry) return;
+        lookupRetry = true;
+        later(NEXT_LOOKUP_RETRY_MS, () => {
+          lookupRetry = false;
+          wake();
+          armNext();
+        });
       });
   }
 
