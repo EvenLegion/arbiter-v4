@@ -31,6 +31,16 @@ export interface Role {
   readonly managed: boolean;
 }
 
+export interface ChannelAccess {
+  readonly view: boolean;
+  readonly readHistory: boolean;
+  readonly send: boolean;
+  readonly startThreads: boolean;
+  readonly sendInThreads: boolean;
+  readonly embed: boolean;
+  readonly attach: boolean;
+}
+
 export interface VoiceChannel {
   readonly id: string;
   readonly name: string;
@@ -55,6 +65,7 @@ export interface Discord {
     nickname: string | null,
     reason: string,
   ): Promise<void>;
+  channelAccess(channelId: string): Promise<ChannelAccess | null>;
   listVoiceChannels(): Promise<VoiceChannel[]>;
   gatewayReady(): boolean;
   voiceMembers(channelId: string): Promise<Member[] | null>;
