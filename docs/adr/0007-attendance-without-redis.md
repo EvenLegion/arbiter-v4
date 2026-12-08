@@ -24,11 +24,11 @@ The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERV
 
 ### What the guard gives
 
-- **Restart**: the new process loads `ACTIVE` events and their `trackingLastTickAt` and ticks when due. Time the bot was down is credited to nobody.
+- **Restart**: the new process loads `ACTIVE` events and their `trackingLastTickAt` and ticks when due. Time the bot was down is credited to nobody. A tick that runs up to 59 s late still credits the boundary it is due for, so a restart shorter than one interval loses nothing; a longer one loses every boundary that passed while the bot was down except the last (a 3-minute outage loses 2 intervals).
 - **Two instances during an upgrade**: both try; the guard lets exactly one tick per interval through ([ADR 0015](0015-zero-downtime-upgrades.md)).
 - **Start**: sets `ACTIVE`, `startedAt` and `trackingLastTickAt = startedAt` in one update. There is no second registration step.
 - **End**: no partial-interval credit. As in v3, a member is credited whole intervals only, and each stat is capped at the event's actual duration.
-- If a tick's statement fails, it is retried twice within the interval with the same sample, then dropped and logged as an error.
+- If a tick's statement fails, it is retried twice within the interval with the same sample and the sample's time (D243), then dropped and logged as an error.
 
 `trackedSeconds` tells staff how much of the event was observed. The review header shows "Tracked 170 of 180 min" when they differ, and staff adjust decisions by hand. Thresholds are not changed automatically.
 

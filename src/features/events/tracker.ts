@@ -25,7 +25,7 @@ export interface Tracker {
 interface Tracked {
   readonly id: number;
   lastTickAt: Date;
-  readonly channelIds: readonly string[];
+  channelIds: readonly string[];
   retry?: {
     readonly sample: readonly Member[];
     readonly at: Date;
@@ -82,9 +82,14 @@ export function createTracker(deps: {
     for (const row of rows) {
       const lastTickAt = row.trackingLastTickAt ?? row.startedAt;
       if (lastTickAt === null) continue;
-      const known = events.get(row.id);
-      const channelIds = row.channels.map((c) => c.channelId);
-      next.set(row.id, { ...known, id: row.id, lastTickAt, channelIds });
+      const tracked = events.get(row.id) ?? {
+        id: row.id,
+        lastTickAt,
+        channelIds: [],
+      };
+      tracked.channelIds = row.channels.map((c) => c.channelId);
+      if (lastTickAt > tracked.lastTickAt) tracked.lastTickAt = lastTickAt;
+      next.set(row.id, tracked);
     }
     events = next;
   }
