@@ -11,7 +11,7 @@ import {
   type Services,
   type Steps,
 } from "./steps.ts";
-import { transition, type ActionRow } from "./store.ts";
+import { recordDelivery, transition, type ActionRow } from "./store.ts";
 
 export interface Execution {
   readonly services: Services;
@@ -30,31 +30,39 @@ type End = { readonly status: ActionStatus; readonly headline?: string };
 const written = (progress: Progress) =>
   progress.write === undefined ? {} : { steps: progress.write };
 
-async function deliver(
-  { services }: Execution,
+type Delivery = "reply" | "followUp";
+
+function delivery(
   row: ActionRow,
   status: ActionStatus,
+  now: Date,
+): { readonly via: Delivery; readonly token: string } | null {
+  const { replyToken: token, replyExpiresAt } = row;
+  if (token === null || replyExpiresAt === null || replyExpiresAt <= now) {
+    return null;
+  }
+  if (row.source !== "button") return { via: "reply", token };
+  return status === "SUCCEEDED" ? null : { via: "followUp", token };
+}
+
+async function send(
+  { services }: Execution,
+  row: ActionRow,
+  target: { readonly via: Delivery; readonly token: string },
   content: string,
-): Promise<string | null> {
-  const { replyToken, replyExpiresAt, source } = row;
-  if (replyToken === null || replyExpiresAt === null) return null;
-  if (replyExpiresAt <= services.clock.now()) return null;
-  if (source === "button" && status === "SUCCEEDED") return null;
+): Promise<boolean> {
   try {
-    if (source === "button") {
-      await services.discord.followUp(
-        replyToken,
-        { content },
-        { ephemeral: true },
-      );
+    if (target.via === "followUp") {
+      const ephemeral = { ephemeral: true };
+      await services.discord.followUp(target.token, { content }, ephemeral);
     } else {
-      await services.discord.editReply(replyToken, { content });
+      await services.discord.editReply(target.token, { content });
     }
-    return "reply";
+    return true;
   } catch (error) {
     const ref = `A-${row.id}`;
     services.log.warn({ err: error, ref }, "Report not delivered; stored");
-    return null;
+    return false;
   }
 }
 
@@ -70,7 +78,10 @@ async function finish(
   const headline = end.headline;
   const report = buildReport({ status, headline, steps: progress.report });
   const text = renderReport(report);
-  const reportDeliveredVia = await deliver(execution, row, status, text);
+  const target = delivery(row, status, services.clock.now());
+  const unsent =
+    target?.via === "reply" && !(await send(execution, row, target, text));
+  const reportDeliveredVia = unsent ? null : (target?.via ?? null);
   const ended = await transition(services.db, {
     id: row.id,
     from: "RUNNING",
@@ -86,6 +97,11 @@ async function finish(
       replyToken: null,
     },
   });
+  if (ended && target?.via === "followUp") {
+    if (!(await send(execution, row, target, text))) {
+      await recordDelivery(services.db, row.id, null);
+    }
+  }
   const ref = `A-${row.id}`;
   if (!ended) services.log.warn({ ref }, "Lease lost before the action ended");
   if (status === "FAILED" && row.replyToken === null) {

@@ -153,3 +153,11 @@ export async function transition(
     .returning({ id: action.id });
   return changed.length === 1;
 }
+
+export async function recordDelivery(
+  db: Db,
+  id: number,
+  reportDeliveredVia: string | null,
+): Promise<void> {
+  await db.update(action).set({ reportDeliveredVia }).where(eq(action.id, id));
+}

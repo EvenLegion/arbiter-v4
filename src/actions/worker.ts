@@ -96,7 +96,7 @@ export function createActions(
       .finally(() => {
         running.delete(row.id);
         take(definition.bulk, -1);
-        if (maybeQueued) wake();
+        if (maybeQueued || definition.bulk) wake();
       });
     running.set(row.id, done);
   }
@@ -104,19 +104,26 @@ export function createActions(
   async function claimOnce(): Promise<number> {
     const free = stopping ? 0 : SLOTS - busy.all;
     if (free <= 0) return 0;
-    const rows = await claimActions(db, {
-      workerId,
-      now: now(),
-      kinds,
-      bulkKinds,
-      free,
-      bulkFree: BULK_SLOTS - busy.bulk,
-    });
-    maybeQueued = rows.length === free;
-    for (const row of rows) {
-      take(definitionOf(row.kind).bulk, 1);
-      launch(row);
+    const bulkFree = BULK_SLOTS - busy.bulk;
+    busy.all += free;
+    busy.bulk += bulkFree;
+    let rows: ActionRow[] = [];
+    try {
+      rows = await claimActions(db, {
+        workerId,
+        now: now(),
+        kinds,
+        bulkKinds,
+        free,
+        bulkFree,
+      });
+    } finally {
+      const bulk = rows.filter((row) => definitionOf(row.kind).bulk).length;
+      busy.all -= free - rows.length;
+      busy.bulk -= bulkFree - bulk;
     }
+    maybeQueued = rows.length === free;
+    for (const row of rows) launch(row);
     return rows.length;
   }
 
