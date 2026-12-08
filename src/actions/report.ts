@@ -126,6 +126,16 @@ export function failureMessage(classified: Classified): string {
   return "Discord or the database did not respond, and I stopped retrying.";
 }
 
+export function waitingReason(classified: Classified): string {
+  if (classified.kind === "rate_limited") {
+    return "Discord was limiting how fast I could work.";
+  }
+  if (classified.kind === "transient") {
+    return "Discord or the database did not respond.";
+  }
+  return "I hit an unexpected error.";
+}
+
 export function recordCause(step: StepRecord): Cause | undefined {
   if (step.status !== "failed" || step.kind === undefined) return undefined;
   if (step.kind === "permission") return "permission";

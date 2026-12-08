@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import type { ActionStatus } from "../../actions/machine.ts";
 import type { ActionRow } from "../../actions/store.ts";
 import type { Db } from "../../db/client.ts";
@@ -30,9 +30,9 @@ export async function recentActions(
     .limit(LISTED);
 }
 
-export type ItemCounts = Partial<
-  Record<(typeof actionItem.$inferSelect)["status"], number>
->;
+export type ItemStatus = (typeof actionItem.$inferSelect)["status"];
+
+export type ItemCounts = Record<string, Partial<Record<ItemStatus, number>>>;
 
 const shown = {
   id: action.id,
@@ -45,10 +45,14 @@ const shown = {
   maxAttempts: action.maxAttempts,
   cancelRequestedAt: action.cancelRequestedAt,
   runAt: action.runAt,
+  startedAt: action.startedAt,
+  retries: action.retries,
+  retriedByDiscordUserId: action.retriedByDiscordUserId,
   lastError: action.lastError,
   finishedAt: action.finishedAt,
   reportDeliveredVia: action.reportDeliveredVia,
   report: action.report,
+  steps: action.steps,
 };
 
 export type Shown = Pick<ActionRow, keyof typeof shown>;
@@ -59,11 +63,15 @@ export async function actionDetail(
 ): Promise<{ row: Shown; items: ItemCounts } | undefined> {
   const [row] = await db.select(shown).from(action).where(eq(action.id, id));
   if (row === undefined) return undefined;
+  const step = sql<string>`split_part(${actionItem.key}, ':', 1)`;
   const counts = await db
-    .select({ status: actionItem.status, count: count() })
+    .select({ step, status: actionItem.status, count: count() })
     .from(actionItem)
     .where(eq(actionItem.actionId, id))
-    .groupBy(actionItem.status);
-  const items = Object.fromEntries(counts.map((c) => [c.status, c.count]));
+    .groupBy(step, actionItem.status);
+  const items: ItemCounts = {};
+  for (const c of counts) {
+    items[c.step] = { ...items[c.step], [c.status]: c.count };
+  }
   return { row, items };
 }
