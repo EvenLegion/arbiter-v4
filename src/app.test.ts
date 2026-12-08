@@ -1,0 +1,26 @@
+import { expect, test } from "vitest";
+import { MaybeRecorded } from "./actions/errors.ts";
+import { memberEventIncident } from "./app.ts";
+import { buildMember } from "./testing/fixtures.ts";
+
+test("a member event that could not be recorded names the member and the repair", () => {
+  const member = buildMember({ userId: "77" });
+  const incident = memberEventIncident(
+    { type: "memberJoined", member, guildName: "G", joinedAt: null },
+    new MaybeRecorded("Could not confirm."),
+  );
+  expect(incident.triggeredBy).toBe("A member joining: <@77>");
+  expect(incident.todo).toContain("`member:` <@77>");
+  expect(incident.todo).toContain("may have been recorded");
+  expect(incident.key).toBe(
+    memberEventIncident(
+      {
+        type: "memberJoined",
+        member: buildMember({ userId: "78" }),
+        guildName: "G",
+        joinedAt: null,
+      },
+      new MaybeRecorded("Could not confirm."),
+    ).key,
+  );
+});

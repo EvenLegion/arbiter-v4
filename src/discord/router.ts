@@ -1,5 +1,10 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { classify, RetryLater, UserError } from "../actions/errors.ts";
+import {
+  classify,
+  MaybeRecorded,
+  RetryLater,
+  UserError,
+} from "../actions/errors.ts";
 import type { App } from "../app.ts";
 import { parseCustomId } from "./custom-id.ts";
 import type {
@@ -14,6 +19,7 @@ import { DiscordError } from "./port.ts";
 import {
   DEV_ONLY,
   failure,
+  failureReason,
   LIST_BROKEN,
   LIST_UNAVAILABLE,
   NO_LONGER_ACTIVE,
@@ -23,6 +29,7 @@ import {
   OTHER_GUILD_CONTROL,
   PICK_FROM_LIST,
   refusal,
+  REPORTED,
 } from "./replies.ts";
 import type {
   ActionRef,
@@ -38,6 +45,27 @@ import type {
 import { devAllowed } from "./routes.ts";
 
 export const UNKNOWN_ROUTE_DELAY_MS = 1500;
+
+const routeLabel = (ix: Interaction): string => {
+  if (ix.type === "command" || ix.type === "autocomplete") {
+    return `/${ix.command}`;
+  }
+  return parseCustomId(ix.customId)?.route ?? `unknown ${ix.type}`;
+};
+
+export function causeKind(error: unknown): string {
+  if (error instanceof DiscordError) return error.kind;
+  if (error instanceof MaybeRecorded) return "unconfirmed";
+  const { kind } = classify(error);
+  return kind === "transient" ? "database" : kind;
+}
+
+const KIND_TITLES = {
+  command: "Command failed",
+  button: "Button failed",
+  modal: "Form failed",
+  autocomplete: "Suggestions failed",
+} as const;
 
 export const UNAVAILABLE_TEXT = "(list unavailable)";
 
@@ -298,13 +326,19 @@ export function createRouter(options: {
       );
       return;
     }
-    if (!(error instanceof UserError)) {
-      app.log.error({ err: error, ref }, "Interaction failed");
-    }
-    const content =
-      recording && !(error instanceof UserError)
-        ? NOT_RECORDED
-        : failure(error, ref);
+    const refused = error instanceof UserError;
+    const unconfirmed = error instanceof MaybeRecorded;
+    const unexpected = !refused || unconfirmed;
+    if (unexpected) app.log.error({ err: error, ref }, "Interaction failed");
+    const posting = app.incidents.status();
+    const told =
+      unexpected && posting.configured && posting.suspendedSince === null;
+    const tail = ` (ref ${ref})`;
+    const said = recording && !refused ? NOT_RECORDED : failure(error, ref);
+    const content = told
+      ? `${said.replace(tail, "")} ${REPORTED}${tail}`
+      : said;
+    let undelivered: unknown;
     try {
       if (ix.type === "autocomplete") {
         if (ack.state === "none") {
@@ -330,7 +364,35 @@ export function createRouter(options: {
         { err: replyError, ref },
         "The failure reply was not delivered",
       );
+      undelivered = replyError;
     }
+    if (!unexpected && undelivered === undefined) return;
+    if (ix.type === "autocomplete" && error instanceof RetryLater) return;
+    const route = routeLabel(ix);
+    const autocomplete = ix.type === "autocomplete";
+    const cause = causeKind(unexpected ? error : undelivered);
+    const done = unconfirmed
+      ? "It may have been recorded; check `/staff actions list` before anyone tries again."
+      : recording
+        ? "Nothing was recorded."
+        : "Nothing was changed.";
+    const reached =
+      undelivered === undefined
+        ? " The caller saw this reference."
+        : " The caller was not told: my reply to them failed too.";
+    app.incidents.report({
+      key: autocomplete
+        ? `autocomplete:${route}`
+        : `interaction:${route}:${unexpected ? cause : `reply:${cause}`}`,
+      severity: autocomplete ? "warning" : "error",
+      title: `${unexpected ? (recording ? "Could not record" : KIND_TITLES[ix.type]) : "Could not answer"} · ${route}`,
+      triggeredBy: `<@${ix.actor.userId}>`,
+      ref,
+      cause: unexpected
+        ? failureReason(error)
+        : `The refusal "${failureReason(error)}" could not be sent: ${failureReason(undelivered)}`,
+      todo: `${done}${reached}`,
+    });
   }
 
   return {

@@ -8,7 +8,8 @@ import type { Config } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import type { MemberEvent } from "./discord/interactions.ts";
 import type { Discord } from "./discord/port.ts";
-import { createRouter, type Router } from "./discord/router.ts";
+import { failureReason } from "./discord/replies.ts";
+import { causeKind, createRouter, type Router } from "./discord/router.ts";
 import { divisionCollisions } from "./features/badges/policy.ts";
 import { createTracker, type Tracker } from "./features/events/tracker.ts";
 import { actions as definitions, routes } from "./features/index.ts";
@@ -24,6 +25,7 @@ import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
 import { createIncidents, type Incidents } from "./incidents/reporter.ts";
 import { createSelfCheck, type SelfCheck } from "./incidents/self-check.ts";
+import type { Incident } from "./incidents/render.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;
@@ -32,6 +34,26 @@ export const MEMBER_EVENT_RETRY_MS = [1_000, 5_000, 30_000] as const;
 const SETTLE_MS = 10_000;
 
 const retryable = (error: unknown) => error instanceof MaybeRecorded;
+
+export function memberEventIncident(
+  event: MemberEvent,
+  error: unknown,
+): Incident {
+  const mention = `<@${event.member.userId}>`;
+  const joined = event.type === "memberJoined";
+  return {
+    key: `member-event:${event.type}:${causeKind(error)}`,
+    severity: "error",
+    title: joined
+      ? "A member join was not recorded"
+      : "A role change was not recorded",
+    triggeredBy: joined
+      ? `A member joining: ${mention}`
+      : `A role change on ${mention}`,
+    cause: failureReason(error),
+    todo: `${error instanceof MaybeRecorded ? `It may have been recorded for ${mention}; check \`/staff actions list\` first. If not, run` : `Nothing was changed for ${mention}. Run`} \`/staff rank sync\` and \`/staff nickname sync\`, each with \`member:\` ${mention} and \`apply:True\`. If this repeats for several members, run both without \`member:\` to cover everyone.`,
+  };
+}
 
 export interface App {
   readonly config: Config;
@@ -154,6 +176,7 @@ export async function createApp(
         { err: error, type: event.type, userId: event.member.userId },
         "Member event not recorded; nothing was changed",
       );
+      incidents.report(memberEventIncident(event, error));
     }
   };
   const memberEvent = async (event: MemberEvent) => {
