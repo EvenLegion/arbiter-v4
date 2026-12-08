@@ -568,7 +568,7 @@ _Implementers add entries here: the decision, the reason, how to reverse it, the
 
 **D470. The bot checks its own setup once after it starts** (STE-2110). After the ready file is written, off the startup path, and only against live Discord (fake mode has no channels to find), the bot checks every channel setting through the port's new `channelAccess`. It reads the gateway cache and my own permissions there, so it bypasses the outbound queue like `listRoles` and sends no request. A channel the cache does not hold is reported as not found, with a note that an archived thread cannot be checked; asking Discord instead fails for a channel I cannot reach and cannot tell another server's channel from an archived thread here. Each setting is checked for the capability it is used for:
 - `WELCOME_CHANNEL_ID` and `EVENT_PING_CHANNEL_ID`: view, send (in a thread, send in threads) and embed links, since the welcome is an embed.
-- `BOT_REQUESTS_CHANNEL_ID` and `EVENT_TRACKING_CHANNEL_ID`: view, read message history (listing archived threads needs it), start threads (Send Messages in a forum, Create Public Threads elsewhere) and send in threads.
+- `BOT_REQUESTS_CHANNEL_ID` and `EVENT_TRACKING_CHANNEL_ID`: view, read message history (listing archived threads needs it), start threads (Send Messages in a forum, Create Public Threads elsewhere), send in threads and embed links, since a name-change request and an event review are embeds.
 - `ERROR_CHANNEL_ID`, when set: view, send, embed links and attach files.
 - The four welcome-message link channels: exist and can be viewed, since I only mention them.
 

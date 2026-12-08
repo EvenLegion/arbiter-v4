@@ -30,7 +30,7 @@ const plural = (count: number, one: string, many: string) =>
 const NEEDS: Record<ChannelUse, readonly (keyof ChannelAccess)[]> = {
   link: [],
   send: ["send", "embed"],
-  threads: ["readHistory", "startThreads", "sendInThreads"],
+  threads: ["readHistory", "startThreads", "sendInThreads", "embed"],
   incidents: ["send", "embed", "attach"],
 };
 

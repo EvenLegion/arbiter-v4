@@ -90,6 +90,7 @@ test("each channel is checked for what it is used for", () => {
     "I cannot read message history in <#1> (`X_ID`).",
   ]);
   expect(finding("threads", without("send"))).toEqual([]);
+  expect(finding("threads", without("embed"))).toHaveLength(1);
   expect(finding("incidents", without("attach"))).toEqual([
     "I cannot attach files in <#1> (`X_ID`).",
   ]);
