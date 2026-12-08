@@ -6,6 +6,7 @@ import {
   type Notes,
 } from "./delivery.ts";
 import { classify, errorText, retry } from "./errors.ts";
+import { incidentFor } from "./incident.ts";
 import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
 import {
@@ -162,6 +163,25 @@ async function finish(
   }
   const via = await deliverReport(services, row, targets, message, followUpId);
   if (via !== planned) await recordDelivery(services.db, row.id, via);
+  try {
+    const incident = incidentFor({
+      row,
+      status,
+      report,
+      steps,
+      bulk: definition.bulk,
+      via,
+      content: message.content ?? "",
+      attached: message.files !== undefined,
+      describe: () => definition.describe(row.payload),
+    });
+    if (incident !== undefined) services.incidents.report(incident);
+  } catch (error) {
+    services.log.error(
+      { err: error, ref },
+      "Incident for the action not built",
+    );
+  }
   if (status !== "SUCCEEDED" && via === null) {
     const details = { ref, kind: row.kind, status, report: message.content };
     services.log.error(

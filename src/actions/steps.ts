@@ -149,6 +149,7 @@ export interface ActionDefinition {
   readonly interruptedNote?: string;
   validate(input: unknown): void;
   singletonKey(input: unknown): string | null;
+  describe(input: unknown): string | undefined;
   run(ctx: ActionContext, payload: unknown): Promise<string | void>;
 }
 
@@ -158,6 +159,7 @@ export function defineAction<Schema extends z.ZodType>(definition: {
   readonly priority?: Priority;
   readonly bulk?: boolean;
   singletonKey?(input: z.output<Schema>): string;
+  describe?(input: z.output<Schema>): string;
   readonly reportsSuccess?: boolean;
   readonly interruptedNote?: string;
   run(ctx: ActionContext, input: z.output<Schema>): Promise<string | void>;
@@ -177,6 +179,10 @@ export function defineAction<Schema extends z.ZodType>(definition: {
     },
     singletonKey: (value) =>
       definition.singletonKey?.(input.parse(value)) ?? null,
+    describe: (value) => {
+      const parsed = input.safeParse(value);
+      return parsed.success ? definition.describe?.(parsed.data) : undefined;
+    },
     run: (ctx, payload) => definition.run(ctx, input.parse(payload)),
   };
 }

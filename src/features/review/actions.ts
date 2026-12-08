@@ -55,6 +55,7 @@ export const reviewReady = defineAction({
   input: z.object({ eventId: z.number().int() }),
   priority: "background",
   singletonKey: ({ eventId }) => `review-ready:${eventId}`,
+  describe: ({ eventId }) => `An event ending: event ${eventId}`,
   async run(ctx, { eventId }) {
     await ctx.commit(
       "ready",
