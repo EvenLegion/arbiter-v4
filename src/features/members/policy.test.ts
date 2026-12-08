@@ -57,6 +57,17 @@ test.each([
 
 test.each([
   { requirement: "member", granted: none, allowed: true },
+  { requirement: "legionnaire", granted: none, allowed: false },
+  {
+    requirement: "legionnaire",
+    granted: { ...none, legionnaire: true },
+    allowed: true,
+  },
+  {
+    requirement: "legionnaire",
+    granted: { ...none, staff: true },
+    allowed: false,
+  },
   { requirement: "staff", granted: none, allowed: false },
   {
     requirement: "staff",
@@ -82,6 +93,8 @@ test.each([
   },
 );
 
+const BADGE_ROLES = ["ferrum-1", "ferrum-2", "divider"];
+
 const roleDivisions = [
   { discordRoleId: "navy" },
   { discordRoleId: "marines" },
@@ -91,13 +104,16 @@ const roleDivisions = [
 test.each([
   { added: ["ferrum-2"], removed: ["ferrum-1"], needs: "badge" },
   { added: ["divider", "colour"], removed: [], needs: "badge" },
+  { added: ["colour"], removed: ["level-5"], needs: "nothing" },
   { added: ["ferrum-1", "navy"], removed: [], needs: "full" },
   { added: [], removed: ["marines"], needs: "full" },
   { added: [], removed: [], needs: "full" },
 ])(
   "a change adding $added and removing $removed needs a $needs reconcile",
   ({ added, removed, needs }) => {
-    expect(reconcilesFor(roleDivisions, { added, removed })).toBe(needs);
+    expect(reconcilesFor(roleDivisions, { added, removed }, BADGE_ROLES)).toBe(
+      needs,
+    );
   },
 );
 

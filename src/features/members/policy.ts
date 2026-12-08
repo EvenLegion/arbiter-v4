@@ -53,6 +53,7 @@ export function allows(
 ): boolean {
   if (requirement === "staff") return granted.staff;
   if (requirement === "eventOperator") return granted.eventOperator;
+  if (requirement === "legionnaire") return granted.legionnaire;
   return true;
 }
 
@@ -72,7 +73,7 @@ export function newBaseNickname(
   return bare.length > 0 ? bare : (member.globalName ?? member.username);
 }
 
-export type Reconciles = "badge" | "full";
+export type Reconciles = "nothing" | "badge" | "full";
 
 export function reconcilesFor(
   divisions: readonly Pick<DivisionRole, "discordRoleId">[],
@@ -80,12 +81,14 @@ export function reconcilesFor(
     readonly added: readonly string[];
     readonly removed: readonly string[];
   },
+  badgeRoleIds: readonly string[] = [],
 ): Reconciles {
   const divisionRoles = new Set(divisions.map((d) => d.discordRoleId));
   const changed = [...change.added, ...change.removed];
-  const cheap =
-    changed.length > 0 && changed.every((roleId) => !divisionRoles.has(roleId));
-  return cheap ? "badge" : "full";
+  if (changed.length === 0) return "full";
+  if (changed.some((roleId) => divisionRoles.has(roleId))) return "full";
+  const badges = new Set(badgeRoleIds);
+  return changed.some((roleId) => badges.has(roleId)) ? "badge" : "nothing";
 }
 
 export const INITIATE = "INT";

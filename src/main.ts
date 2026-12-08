@@ -156,6 +156,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   log.info({ signal }, "Stopping: ingress off");
   bot.stop();
   clearTimeout(pruneTimer);
+  await bot.settleMemberEvents();
   await bot.tracker.stop();
   const handedBack = await bot.app.actions.stop();
   await incidents.flushNow(stoppingIncident(version, handedBack), EXIT_POST_MS);

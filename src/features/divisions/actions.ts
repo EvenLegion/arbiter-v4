@@ -160,8 +160,10 @@ async function changeMembership(
   input: MembershipInput,
 ): Promise<string> {
   const userId = input.member;
+  const division = await ctx.divisions.find((list) =>
+    findDivision(list, input.division),
+  );
   const divisions = ctx.divisions.list();
-  const division = findDivision(divisions, input.division);
   if (division === undefined) {
     throw new UserError(
       "Selected division was not found. Choose a division from autocomplete.",
@@ -201,7 +203,11 @@ async function changeMembership(
     first = snapshot;
   } else {
     if (await isMergedAccount(ctx.db, userId)) return replaced(userId);
-    changed = snapshot.roleIds.includes(roleId) !== add;
+    changed = await ctx.commit(
+      "planned",
+      async () => snapshot.roleIds.includes(roleId) !== add,
+      { label: "Role change planned", result: z.boolean() },
+    );
     if (changed) {
       const reason = `Staff division membership ${add ? "add" : "remove"}`;
       await editRoles(

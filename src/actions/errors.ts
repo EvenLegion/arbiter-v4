@@ -18,6 +18,8 @@ export class UserError extends Error {
 
 export class GaveUp extends UserError {}
 
+export class MaybeRecorded extends UserError {}
+
 export class RetryLater extends Error {
   override readonly name = "RetryLater";
 }

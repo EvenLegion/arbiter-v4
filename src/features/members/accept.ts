@@ -20,8 +20,10 @@ export const acceptMember = defineAction({
   kind: "member.accept",
   input: acceptInput,
   async run(ctx, { member: userId, name }) {
+    const initiate = await ctx.divisions.find((list) =>
+      list.find((d) => d.code === INITIATE),
+    );
     const divisions = ctx.divisions.list();
-    const initiate = divisions.find((d) => d.code === INITIATE);
     const roleId = initiate?.discordRoleId ?? null;
     if (roleId === null) {
       throw new UserError(

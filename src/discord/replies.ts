@@ -32,6 +32,7 @@ const REFUSALS: Record<Requirement, string> = {
   staff: "Only staff members can perform this action.",
   eventOperator:
     "Only staff members, Centurions or Optios can perform this action.",
+  legionnaire: "Only Legionnaires can select a division.",
 };
 
 const DISCORD_FAILURES: Record<DiscordErrorKind, string> = {

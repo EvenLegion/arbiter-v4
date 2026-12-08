@@ -1,4 +1,6 @@
-import { UserError } from "./actions/errors.ts";
+import { setTimeout as delay } from "node:timers/promises";
+import { MaybeRecorded, UserError } from "./actions/errors.ts";
+import { retryTransient } from "./actions/retry-transient.ts";
 import type { ActionDefinition } from "./actions/steps.ts";
 import { createActions, type Actions } from "./actions/worker.ts";
 import type { Clock } from "./clock.ts";
@@ -17,7 +19,7 @@ import {
   type DivisionCache,
 } from "./features/members/divisions.ts";
 import { createEchoFilter } from "./features/members/echo.ts";
-import { allows } from "./features/members/policy.ts";
+import { allows, reconcilesFor } from "./features/members/policy.ts";
 import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
 import { createIncidents, type Incidents } from "./incidents/reporter.ts";
@@ -25,6 +27,11 @@ import { createSelfCheck, type SelfCheck } from "./incidents/self-check.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;
+
+export const MEMBER_EVENT_RETRY_MS = [1_000, 5_000, 30_000] as const;
+const SETTLE_MS = 10_000;
+
+const retryable = (error: unknown) => error instanceof MaybeRecorded;
 
 export interface App {
   readonly config: Config;
@@ -42,6 +49,7 @@ export interface Bot {
   readonly router: Router;
   readonly tracker: Tracker;
   memberEvent(event: MemberEvent): Promise<void>;
+  settleMemberEvents(): Promise<void>;
   readyReviews(): Promise<void>;
   readonly selfCheck: SelfCheck;
   stop(): void;
@@ -101,16 +109,66 @@ export async function createApp(
       allows(divisions.capabilities(actor.roleIds), requirement),
     recordAction: actions.record,
   });
-  const memberEvent = async (event: MemberEvent) => {
-    const recorded = memberEventAction(event, echoes);
-    if (recorded === null) return;
-    const { kind, input, dedupeKey } = recorded;
+  const { roleIds: badgeRoles, dividerRoleId } = parts.config.badges;
+  const badgeRoleIds = [
+    ...badgeRoles.values(),
+    ...(dividerRoleId === null ? [] : [dividerRoleId]),
+  ];
+  const stopped = Promise.withResolvers<void>();
+  const pendingEvents = new Set<Promise<void>>();
+  const wait = (ms: number) =>
+    Promise.race([delay(ms, undefined, { ref: false }), stopped.promise]);
+  const watched = async (event: MemberEvent) => {
+    if (event.type !== "memberRolesChanged") return true;
+    if (event.member.isBot || event.unknownBefore === true) return true;
+    const changed = [...event.added, ...event.removed];
+    const known = (list: readonly { discordRoleId: string | null }[]) => {
+      const roles = new Set([
+        ...list.map((d) => d.discordRoleId),
+        ...badgeRoleIds,
+      ]);
+      return changed.every((roleId) => roles.has(roleId)) ? true : undefined;
+    };
+    await divisions.find(known);
+    return reconcilesFor(divisions.list(), event, badgeRoleIds) !== "nothing";
+  };
+  const record = async (event: MemberEvent) => {
     try {
-      await actions.submit(kind, input, { source: "event", dedupeKey });
+      const relevant = await retryTransient(
+        () => watched(event),
+        MEMBER_EVENT_RETRY_MS,
+        wait,
+      );
+      if (!relevant) return;
+      const recorded = memberEventAction(event, echoes);
+      if (recorded === null) return;
+      const { kind, input, dedupeKey } = recorded;
+      await retryTransient(
+        () => actions.submit(kind, input, { source: "event", dedupeKey }),
+        MEMBER_EVENT_RETRY_MS,
+        wait,
+        retryable,
+      );
     } catch (error) {
       app.log.error(
-        { err: error, kind, userId: event.member.userId },
+        { err: error, type: event.type, userId: event.member.userId },
         "Member event not recorded; nothing was changed",
+      );
+    }
+  };
+  const memberEvent = async (event: MemberEvent) => {
+    const run = record(event).finally(() => pendingEvents.delete(run));
+    pendingEvents.add(run);
+    await run;
+  };
+  const settleMemberEvents = async () => {
+    stopped.resolve();
+    const settled = Promise.all(pendingEvents).then(() => true);
+    const timedOut = delay(SETTLE_MS, false, { ref: false });
+    if (!(await Promise.race([settled, timedOut]))) {
+      app.log.error(
+        { pending: pendingEvents.size },
+        "Member events still not recorded at shutdown; they are lost",
       );
     }
   };
@@ -141,5 +199,14 @@ export async function createApp(
       incidents.report(incident);
     },
   });
-  return { app, router, tracker, memberEvent, readyReviews, selfCheck, stop };
+  return {
+    app,
+    router,
+    tracker,
+    memberEvent,
+    settleMemberEvents,
+    readyReviews,
+    selfCheck,
+    stop,
+  };
 }
