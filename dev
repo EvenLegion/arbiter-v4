@@ -25,11 +25,10 @@ install() {
 }
 
 admin_url() {
-  local url=""
-  if [[ -f .env ]]; then
-    url="$(sed -n 's/^DB_TEST_ADMIN_URL=//p' .env | tail -n 1)"
-  fi
-  printf '%s' "${DB_TEST_ADMIN_URL:-${url:-$COMPOSE_ADMIN_URL}}"
+  local url env_file=()
+  [[ -f .env ]] && env_file=(--env-file=.env)
+  url="$(node "${env_file[@]}" -e 'process.stdout.write(process.env.DB_TEST_ADMIN_URL ?? "")')"
+  printf '%s' "${url:-$COMPOSE_ADMIN_URL}"
 }
 
 postgres_reachable() {
