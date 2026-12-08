@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import {
+  buildReport,
   INLINE_PROBLEMS,
   PROBLEMS_FILE,
   renderReport,
@@ -38,4 +39,33 @@ test("the report shows the first 20 failures inline and attaches every failure a
 
 test("twenty failures or fewer need no CSV", () => {
   expect(renderReport(report(INLINE_PROBLEMS)).files).toBeUndefined();
+});
+
+const failedFanOut = (done: number, warned: number) => ({
+  roles: {
+    status: "failed" as const,
+    label: "Roles",
+    reason: "Discord kept rate-limiting this action.",
+    items: {
+      total: 3,
+      done,
+      warned,
+      failed: 0,
+      skipped: 3 - done - warned,
+      problems: [],
+    },
+  },
+});
+
+const nothing = (done: number, warned: number) =>
+  buildReport({
+    status: "FAILED",
+    headline: undefined,
+    steps: failedFanOut(done, warned),
+  }).lines.includes("Nothing was changed.");
+
+test("a failed fan-out says nothing was changed only when no item was done or may have been", () => {
+  expect(nothing(0, 0)).toBe(true);
+  expect(nothing(1, 0)).toBe(false);
+  expect(nothing(0, 1)).toBe(false);
 });

@@ -84,7 +84,11 @@ export function buildReport(options: {
       lines.push(`${step.label}: ${MAY_NOT_HAVE_BEEN_DELIVERED}`);
     }
   }
-  const changed = Object.values(steps).some((step) => step.status !== "failed");
+  const changed = Object.values(steps).some(
+    (step) =>
+      step.status !== "failed" ||
+      (step.items !== undefined && step.items.done + step.items.warned > 0),
+  );
   if (status === "FAILED" && !changed) lines.push("Nothing was changed.");
   const fallback = status === "FAILED" ? "Not finished." : "Done.";
   const headline = options.headline ?? fallback;
