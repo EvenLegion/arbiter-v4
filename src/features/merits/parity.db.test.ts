@@ -73,6 +73,15 @@ const V3_STANDINGS = `
 
 type Standing = { awards: number; total: number; tier: number };
 
+const V3_BADGE_FLOORS = [
+  1, 2, 3, 4, 5, 6, 8, 11, 14, 18, 22, 27, 32, 40, 48, 60, 72, 86, 100, 116,
+  134, 154, 174, 194, 214, 240, 267, 307, 347, 400, 467, 547, 640, 747, 867,
+  1000,
+];
+
+const v3RankOf = (total: number) =>
+  V3_BADGE_FLOORS.filter((floor) => total >= floor).length;
+
 const rankOf = (total: number) => tierFor(total)?.tier ?? 0;
 
 async function v3Standings(client: Client): Promise<Map<string, Standing>> {
@@ -84,7 +93,7 @@ async function v3Standings(client: Client): Promise<Map<string, Standing>> {
   return new Map(
     rows.map((r) => [
       r.discordUserId,
-      { awards: r.awards, total: r.total, tier: rankOf(r.total) },
+      { awards: r.awards, total: r.total, tier: v3RankOf(r.total) },
     ]),
   );
 }
