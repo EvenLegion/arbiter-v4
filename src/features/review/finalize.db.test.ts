@@ -237,9 +237,12 @@ test("a member read that fails on every attempt ends PARTIAL with the awards sav
   expect(await stored(id)).toMatchObject({
     status: "PARTIAL",
     report: {
+      headline: expect.stringContaining(
+        "merits awarded to 2 members. Badge roles were not set and promotion DMs were not sent.",
+      ),
       lines: expect.arrayContaining([
         "Review finalized and merits saved: done.",
-        "Badge roles and promotion DMs: not done. Discord or the database did not respond, and I stopped retrying.",
+        "Member read for badge roles and DMs: may or may not have been done; it did not complete before I stopped retrying.",
       ]),
     },
   });

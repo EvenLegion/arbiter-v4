@@ -6,7 +6,6 @@ import { discordReason } from "../discord/replies.ts";
 import { classify, RATE_LIMITED_FOR_MS } from "./errors.ts";
 import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
-import { STOPPED_RETRYING } from "./report.ts";
 import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
 
@@ -244,7 +243,7 @@ export function startRun(options: {
       if (mode === "retry") {
         if (!required && classified.kind === "transient" && lastAttempt) {
           services.log.warn({ err: error, ref, step: name }, "Step skipped");
-          steps[name] = { status: "failed", label, reason: STOPPED_RETRYING };
+          steps[name] = { status: "unknown", label, effect: "retry" };
           return fail(required, label);
         }
         if (classified.kind !== "user") interrupted = { name, label };

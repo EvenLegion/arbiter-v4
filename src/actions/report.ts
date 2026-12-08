@@ -45,9 +45,6 @@ export const MAY_HAVE_BEEN_SAVED =
 export const MAY_NOT_HAVE_BEEN_DONE =
   "may or may not have been done; it did not complete before I stopped retrying.";
 
-export const STOPPED_RETRYING =
-  "Discord or the database did not respond, and I stopped retrying.";
-
 export function failureMessage(classified: Classified, ref: string): string {
   if (classified.kind === "user") return classified.message;
   if (classified.kind === "permanent") return discordReason(classified.discord);
@@ -55,7 +52,7 @@ export function failureMessage(classified: Classified, ref: string): string {
   if (classified.kind === "rate_limited") {
     return `Discord kept rate-limiting this action for over an hour, so I stopped. (ref ${ref})`;
   }
-  return `${STOPPED_RETRYING} (ref ${ref})`;
+  return `Discord or the database did not respond, and I stopped retrying. (ref ${ref})`;
 }
 
 export function buildReport(options: {

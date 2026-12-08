@@ -20,6 +20,7 @@ import { finalizeReview } from "./finalize-store.ts";
 import { planAwarded, type AwardedMember } from "./policy.ts";
 import { reviewState } from "./store.ts";
 import {
+  BADGES_NOT_SENT,
   finalizedHeadline,
   finalizeRefused,
   hostMeritLine,
@@ -72,7 +73,7 @@ async function postHostLine(
 async function settleAwarded(
   ctx: ActionContext,
   awarded: readonly AwardedMember[],
-): Promise<void> {
+): Promise<boolean> {
   const plan = await ctx.step(
     "plan",
     async () => {
@@ -86,12 +87,12 @@ async function settleAwarded(
       return planAwarded(ctx.config.badges, awarded, members, totals);
     },
     {
-      label: "Badge roles and promotion DMs",
+      label: "Member read for badge roles and DMs",
       result: planned,
       required: false,
     },
   );
-  if (plan === undefined) return;
+  if (plan === undefined) return false;
   if (plan.badges.length > 0) {
     const summary = await ctx.forEachItem(
       "badges",
@@ -120,7 +121,7 @@ async function settleAwarded(
       );
     }
   }
-  if (plan.dms.length === 0) return;
+  if (plan.dms.length === 0) return true;
   const emojis = ctx.config.badges.emojiIds;
   await ctx.forEachItem(
     "dms",
@@ -136,6 +137,7 @@ async function settleAwarded(
     },
     { label: "Promotion DMs", mode: "once", required: false },
   );
+  return true;
 }
 
 export const eventFinalize = defineAction({
@@ -205,7 +207,13 @@ export const eventFinalize = defineAction({
       label: "Review message updated",
       required: false,
     });
-    if (result.awarded.length > 0) await settleAwarded(ctx, result.awarded);
-    return finalizedHeadline(result.name, mode, result.awarded.length);
+    const settled =
+      result.awarded.length === 0 || (await settleAwarded(ctx, result.awarded));
+    const headline = finalizedHeadline(
+      result.name,
+      mode,
+      result.awarded.length,
+    );
+    return settled ? headline : `${headline} ${BADGES_NOT_SENT}`;
   },
 });
