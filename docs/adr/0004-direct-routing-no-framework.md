@@ -31,12 +31,12 @@ export const browseRanks = button({ id: "rank:browse", kind: "read", requires: "
 - Slash command JSON for registration is generated from the same definitions. All commands are registered to the configured guild only. `/dev` commands are registered only when that guild is the dev guild, and each run checks the guild ID again ([ADR 0009](0009-config.md)).
 - Custom IDs are `feature:action[:arg…]`, at most 100 characters, parsed by `src/discord/custom-id.ts`. An unknown custom ID gets an ephemeral "This control is no longer active", which is also how v3's old buttons answer after cutover.
 - Authorisation happens once, in the router, from `requires`. `staff` means the member holds the role of any `STAFF` division; `eventOperator` means staff, Centurion (`CENT`) or Optio (`OPT`). Action handlers that act on a target re-check only target-specific rules.
-- Handlers receive `(ix, app)`. `app` is a plain object: `{ db, discord, config, clock, log, actions }`. There is no container and no decorators.
+- Handlers receive `(ix, app)`. `app` is a plain object: `{ db, discord, config, clock, log, divisions, actions }`. There is no container and no decorators.
 
-A feature is one folder with at most these files: `routes.ts` (definitions and read handlers), `actions.ts` (action handlers), `policy.ts` (pure rules), `store.ts` (Drizzle queries), `view.ts` (message payloads), plus tests. No gateway, presenter, runtime or deps-factory layers.
+A feature is one folder built around these files: `routes.ts` (definitions and read handlers), `actions.ts` (action handlers), `policy.ts` (pure rules), `store.ts` (Drizzle queries), `view.ts` (message payloads), plus tests. A large feature splits one of them into more files of the same kind (`events/end.ts`, `review/finalize-store.ts`). No gateway, presenter, runtime or deps-factory layers.
 
 ## Consequences
 
 - One file shows every command and button the bot answers.
-- The router is ours: about 200 lines to maintain, unit-tested with plain interaction objects.
+- The router is ours: about 260 lines to maintain, unit-tested with plain interaction objects.
 - If `/rank` shows the router getting in the way, a framework can replace `src/discord/live/` and the router without touching features, because features depend only on our types.

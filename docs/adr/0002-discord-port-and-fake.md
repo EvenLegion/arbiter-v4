@@ -16,7 +16,7 @@ Feature code never imports `discord.js`. It talks to Discord through two small s
 Only `src/discord/live/` imports `discord.js`; lint enforces it. Message payloads are plain objects typed with `discord-api-types/v10` (type-only imports are allowed anywhere). There are no builders.
 
 ```ts
-// src/discord/port.ts (sketch; AV4-03 finalises names)
+// src/discord/port.ts (abridged; port.ts is authoritative)
 export interface Discord {
   // members and roles (reads come from the gateway cache)
   getMember(userId: string): Promise<Member | null>;
@@ -28,7 +28,7 @@ export interface Discord {
   setNickname(userId: string, nickname: string | null, reason: string): Promise<void>;
   // channels, threads, voice
   listVoiceChannels(): Promise<VoiceChannel[]>;
-  voiceMembers(channelId: string): Promise<VoiceMember[] | null>; // null: channel missing
+  voiceMembers(channelId: string): Promise<Member[] | null>; // null: channel missing
   voiceChannelOf(userId: string): Promise<string | null>; // null: not in voice
   renameChannel(channelId: string, name: string, reason: string): Promise<void>;
   createThread(channelId: string, thread: NewThread): Promise<{ threadId: string; starterMessageId?: string }>;
@@ -42,7 +42,8 @@ export interface Discord {
   sendDm(userId: string, message: Message, opts?: { nonce?: string }): Promise<{ messageId: string }>;
   // replies to an acknowledged interaction, by token
   editReply(token: string, message: Message): Promise<void>;
-  followUp(token: string, message: Message, opts: { ephemeral: boolean }): Promise<void>;
+  followUp(token: string, message: Message, opts: { ephemeral: boolean }): Promise<{ messageId: string }>;
+  editFollowUp(token: string, messageId: string, message: Message): Promise<void>;
   // scheduling class for everything above (ADR 0003)
   as(priority: "interactive" | "background"): Discord;
 }
@@ -54,7 +55,7 @@ Errors from the port are `DiscordError` with `kind`: `permission`, `unknown_memb
 
 ### FakeDiscord: a recorder, not a simulation
 
-`src/discord/fake.ts` implements the port in about 150 lines:
+`src/discord/fake.ts` implements the port in about 250 lines:
 
 - **State is plain data the test supplies**: members with their roles and nicknames, roles, voice channels and who is in them. Reads return it.
 - **Every write is recorded** in `fake.calls` as `{ method, args }`, and applied to that data where a later read depends on it (roles, nicknames). IDs for new threads and messages come from a counter.

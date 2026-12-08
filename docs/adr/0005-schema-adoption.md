@@ -54,6 +54,6 @@ Merit types, event tiers and divisions are rows, not migrations. `db/seed/refere
 
 ## Consequences
 
-- Handwritten SQL is limited to migrations' backfills and the two statements named in ADRs 0007 and 0008.
+- Handwritten SQL is limited to migrations, the migrate runner, and the few statements where one statement is the guarantee: the tick (ADR 0007), the channel lock (ADR 0008), and event setup, end and finalize.
 - Reads of merit totals keep a join until the contract migration ([ADR 0006](0006-award-points-and-retry-keys.md)).
 - Drizzle and drizzle-kit versions are pinned to the versions in [ADR 0016](0016-tooling.md); AV4-02 follows that version's migration folder format.

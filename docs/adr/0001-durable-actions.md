@@ -90,7 +90,7 @@ Errors are classified once, in `src/actions/errors.ts`:
 | --------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `UserError(message)`                                                                    | the request cannot be done ("Event is not active") | `FAILED` at once with that message. Not logged as an error.                                    |
 | Discord permanent (Missing Permissions, Unknown Member, cannot DM, invalid form)        | retrying will not help                          | the step fails. A required step fails the action; an optional one makes it `PARTIAL`.          |
-| Discord or database transient (429 beyond the short wait, 5xx, timeout, connection lost), or `RetryLater(message)` | safe to try later                               | `attempts += 1`, back to `QUEUED` with backoff 5 s, 30 s, 2 min, 10 min. A 429 uses its own `retry_after` and does not count as an attempt. |
+| Discord or database transient (429 beyond the short wait, 5xx, timeout, connection lost), or `RetryLater(message)` | safe to try later                               | `attempts += 1`, back to `QUEUED` with backoff 5 s, 30 s, 2 min, 10 min. A 429 uses its own `retry_after` and does not count as an attempt; an action still rate-limited an hour after it started fails. |
 | anything else                                                                           | a bug                                           | treated as transient (steps are idempotent), logged with the stack. After the last attempt the report says "Unexpected error, ref A-123". |
 
 `maxAttempts` is 5. `attempts` counts failures, not claims.
@@ -120,7 +120,7 @@ Statement count is a design goal. Rules:
 - A bulk action's statements grow with its duration, not its member count. Items are inserted in one multi-row statement. Results are buffered in memory and flushed every 15 s or 50 results as one multi-row upsert plus one `Action` update (progress, lease, fencing check). `once` effects are pre-marked 25 members at a time.
 - Domain writes are multi-row too: 100 awards are one `INSERT … ON CONFLICT (retryKey) DO NOTHING`.
 - The worker does not poll. Ingress wakes it; delayed retries use an in-memory timer; a fallback query runs every 15 minutes, and every 5 s for the first 5 minutes after startup (to pick up work an older instance handed back; the window outlasts the longest upgrade overlap, [ADR 0015](0015-zero-downtime-upgrades.md)).
-- A crash loses at most one unflushed buffer. Those members are checked again, which is harmless for `retry` effects; pre-marked `once` effects become `unknown`.
+- A crash loses at most one unflushed buffer. Those members are checked again, which is harmless for `retry` effects; pre-marked `once` items become `WARNED`, noted "may not have been delivered".
 
 Rough count for finalising an event with 100 attendees, then giving all of them a medal:
 

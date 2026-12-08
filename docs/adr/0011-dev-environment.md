@@ -12,7 +12,7 @@ Following v3's README does not produce a running bot: it needs Redis, Postgres, 
 
 | Command       | What it does                                                                                                                                                          |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `./dev`       | Checks Node (`.nvmrc`) and pnpm, runs `pnpm install`, `docker compose up -d`, creates `.env` from `.env.example` if missing, runs `pnpm db:setup`, then starts the bot. |
+| `./dev`       | Checks Node (`.nvmrc`) and pnpm, runs `pnpm install`, `docker compose up -d`, creates `.env` from `.env.example` if missing, runs `pnpm db:setup`, registers the guild's slash commands, then starts the bot. |
 | `./dev fake`  | The same, with `DISCORD_FAKE=1`: the bot boots on FakeDiscord. No credentials needed.                                                                                  |
 | `./dev test`  | Makes sure Postgres is up, then `pnpm test`.                                                                                                                           |
 | `./dev reset` | Drops and rebuilds this checkout's dev database.                                                                                                                       |

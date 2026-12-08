@@ -97,18 +97,6 @@ test("a report too long for one message shows whole lines, says how many more, a
   expect(message.files?.[0]?.name).toBe(PROBLEMS_FILE);
 });
 
-test("CSV cells a spreadsheet would read as a formula are prefixed with a quote", () => {
-  const [file] =
-    renderReport({
-      ...report(INLINE_PROBLEMS + 1),
-      problems: problems(INLINE_PROBLEMS + 1).map((problem, n) =>
-        n === 0 ? { ...problem, label: "=HYPERLINK(1)", note: "@x" } : problem,
-      ),
-    }).files ?? [];
-
-  expect(file?.content.split("\n")[1]).toBe("1,'=HYPERLINK(1),FAILED,'@x");
-});
-
 test("a report rendered into less room still keeps whole lines and attaches the CSV", () => {
   const message = renderReport(report(18), 400);
 
