@@ -3,6 +3,8 @@ import { UserError } from "../actions/errors.ts";
 import type { App } from "../app.ts";
 import { settableClock } from "../clock.ts";
 import { loadConfig } from "../config.ts";
+import { createDb } from "../db/client.ts";
+import { createDivisionCache } from "../features/members/divisions.ts";
 import { createLog } from "../log.ts";
 import {
   buttonInteraction,
@@ -16,11 +18,16 @@ import { type Authorize, createRouter, type RecordAction } from "./router.ts";
 import { button, command, type Route } from "./routes.ts";
 
 function setup(routes: Route[], authorize: Authorize = () => true) {
+  const clock = settableClock(new Date("2026-12-08T00:00:00Z"));
+  const log = createLog("silent");
+  const db = createDb("postgres://x/y", { log });
   const app: App = {
     config: loadConfig({ DATABASE_URL: "postgres://x/y", DISCORD_FAKE: "1" }),
-    clock: settableClock(new Date("2026-12-08T00:00:00Z")),
-    log: createLog("silent"),
+    clock,
+    log,
+    db,
     discord: new FakeDiscord(),
+    divisions: createDivisionCache(db, clock),
   };
   const journals = new Map<string, Response[]>();
   const recordAction: RecordAction = (ix, action) => {

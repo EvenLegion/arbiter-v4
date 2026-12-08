@@ -1,0 +1,71 @@
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { user } from "../../db/schema/index.ts";
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from "../../db/testing/test-database.ts";
+import type { Member } from "../../discord/port.ts";
+import { createTestApp, type TestApp } from "../../testing/app.ts";
+import { ensureUsers } from "./store.ts";
+
+let database: TestDatabase;
+let bot: TestApp;
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  bot = await createTestApp({ db: database.db });
+});
+
+afterAll(async () => {
+  bot.stop();
+  await database.drop();
+});
+
+const member = (n: number, names: Partial<Member> = {}): Member => ({
+  userId: String(100000000000000000n + BigInt(n)),
+  username: `user${n}`,
+  globalName: null,
+  nickname: null,
+  avatarUrl: `https://cdn.example/${n}.png`,
+  roleIds: [],
+  isBot: false,
+  ...names,
+});
+
+test("ensureUsers for 50 members is one statement and keeps existing base nicknames", async () => {
+  const { db } = bot.app;
+  await db.insert(user).values(
+    [0, 1].map((n) => ({
+      discordUserId: member(n).userId,
+      discordUsername: "old",
+      discordNickname: `Kept${n}`,
+      discordAvatarUrl: "",
+    })),
+  );
+  const members = Array.from({ length: 50 }, (_, n) =>
+    member(n, {
+      nickname: n % 3 === 0 ? `Nick${n}` : null,
+      globalName: n % 3 === 1 ? `Global${n}` : null,
+    }),
+  );
+
+  for (let run = 0; run < 2; run += 1) {
+    const before = db.statements();
+    const ensured = await ensureUsers(db, members);
+    expect(db.statements() - before).toBe(1);
+    expect(ensured).toHaveLength(50);
+  }
+
+  const rows = await db.select().from(user);
+  const byId = new Map(rows.map((row) => [row.discordUserId, row]));
+  expect(rows).toHaveLength(50);
+  expect(byId.get(member(0).userId)).toMatchObject({
+    discordNickname: "Kept0",
+    discordUsername: "user0",
+    discordAvatarUrl: "https://cdn.example/0.png",
+  });
+  expect(byId.get(member(1).userId)?.discordNickname).toBe("Kept1");
+  expect(byId.get(member(3).userId)?.discordNickname).toBe("Nick3");
+  expect(byId.get(member(4).userId)?.discordNickname).toBe("Global4");
+  expect(byId.get(member(5).userId)?.discordNickname).toBe("user5");
+});

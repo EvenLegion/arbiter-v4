@@ -40,7 +40,7 @@ One package, no workspace.
 ```
 src/
   main.ts              composition root: config, db, Discord, router, worker, tracker, signals
-  app.ts               the App object handlers receive: { db, discord, config, clock, log, actions }
+  app.ts               the App object handlers receive: { db, discord, config, clock, log, divisions, actions }
   config.ts            the only reader of process.env
   db/                  schema/, client.ts, migrate.ts, testing/
   discord/             port.ts, interactions.ts, router.ts, custom-id.ts, outbound-queue.ts, fake.ts
