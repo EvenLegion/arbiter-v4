@@ -1,5 +1,5 @@
 ---
-"arbiter": patch
+"arbiter": minor
 ---
 
-Internal: Bulk actions run item by item, resume after a restart without repeating DMs, can be cancelled, show progress in the reply, and send their report by DM when the reply has expired, with a CSV beyond 20 failures (AV4-10).
+Changed: An action's report now reaches its caller by DM when the reply has expired or cannot be edited, and a report with more than 20 problems attaches the rest as a CSV; bulk actions also run item by item, show progress, can be cancelled, and resume after a restart without repeating DMs (AV4-10).
