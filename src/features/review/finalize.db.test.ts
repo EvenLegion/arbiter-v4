@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { MAX_ATTEMPTS } from "../../actions/errors.ts";
 import { badgeRoleEnvName } from "../../config.ts";
@@ -215,6 +215,35 @@ test("a crash after the commit resumes the same action without writing an award 
     report: { headline: "This event review has already been finalized." },
   });
   expect(await awardsOf(eventId)).toHaveLength(4);
+});
+
+test("a member who leaves after the plan, before their badge role, is WARNED, not FAILED", async () => {
+  const leaver = buildMember();
+  const host = buildMember();
+  const bot = await botWith([host, leaver]);
+  const { eventId } = await review(host, [leaver]);
+
+  bot.discord.failNext("addRole", new DiscordError("unknown_member"));
+  const id = await finalize(bot, eventId, "with", host);
+  bot.stop();
+  const [item] = await database.db
+    .select({ status: actionItem.status, note: actionItem.note })
+    .from(actionItem)
+    .where(eq(actionItem.key, `badges:${leaver.userId}`));
+  expect(item).toEqual({
+    status: "WARNED",
+    note: "That member is no longer in the server. Their award stands.",
+  });
+  const failed = await database.db
+    .select({ key: actionItem.key })
+    .from(actionItem)
+    .where(and(eq(actionItem.actionId, id), eq(actionItem.status, "FAILED")));
+  expect(failed).toEqual([]);
+  const roleCalls = bot.discord.calls.filter(
+    (call) => call.method === "addRole" && call.args[0] === leaver.userId,
+  );
+  expect(roleCalls).toEqual([]);
+  expect(promotionDms(bot).map((call) => call.args[0])).toEqual([host.userId]);
 });
 
 test("a member read that fails on every attempt ends PARTIAL with the awards saved and no badge or DM", async () => {
