@@ -1,8 +1,20 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError } from "../../actions/errors.ts";
+import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { actionStatus } from "../../db/schema/index.ts";
-import { command, group, type Route } from "../../discord/routes.ts";
-import { cancelAction, retryFailedAction } from "./actions.ts";
+import { ACTION_BUTTONS } from "../../incidents/action-buttons.ts";
+import type { App } from "../../app.ts";
+import type {
+  ButtonInteraction,
+  CommandInteraction,
+} from "../../discord/interactions.ts";
+import { button, command, group, type Route } from "../../discord/routes.ts";
+import {
+  cancelAction,
+  cancelPressAction,
+  retryFailedAction,
+  retryPressAction,
+} from "./actions.ts";
 import { actionDetail, recentActions } from "./store.ts";
 import { listView, showView } from "./view.ts";
 
@@ -13,6 +25,20 @@ const actionOption = {
   required: true,
   min_value: 1,
 } as const;
+
+async function showAction(
+  ix: CommandInteraction | ButtonInteraction,
+  app: App,
+  id: number,
+): Promise<void> {
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new UserError(NO_LONGER_ACTIVE);
+  }
+  await ix.deferReply({ ephemeral: true });
+  const found = await actionDetail(app.db, id);
+  if (found === undefined) throw new UserError(`There is no action A-${id}.`);
+  await app.discord.editReply(ix.token, showView(found.row, found.items));
+}
 
 const staffActions = group({
   name: "staff actions",
@@ -48,13 +74,28 @@ const show = command({
   options: [actionOption],
   requires: "staff",
   kind: "read",
-  run: async (ix, app) => {
-    const id = Number(ix.options["action"]);
-    await ix.deferReply({ ephemeral: true });
-    const found = await actionDetail(app.db, id);
-    if (found === undefined) throw new UserError(`There is no action A-${id}.`);
-    await app.discord.editReply(ix.token, showView(found.row, found.items));
-  },
+  run: (ix, app) => showAction(ix, app, Number(ix.options["action"])),
+});
+
+const showButton = button({
+  id: ACTION_BUTTONS.show,
+  requires: "staff",
+  kind: "read",
+  run: (ix, app) => showAction(ix, app, Number(ix.args[0])),
+});
+
+const retryButton = button({
+  id: ACTION_BUTTONS.retry,
+  requires: "staff",
+  kind: "action",
+  action: retryPressAction,
+});
+
+const cancelButton = button({
+  id: ACTION_BUTTONS.cancel,
+  requires: "staff",
+  kind: "action",
+  action: cancelPressAction,
 });
 
 const cancel = command({
@@ -83,4 +124,7 @@ export const adminRoutes: readonly Route[] = [
   show,
   cancel,
   retry,
+  showButton,
+  retryButton,
+  cancelButton,
 ];

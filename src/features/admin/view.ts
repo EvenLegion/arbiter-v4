@@ -8,6 +8,7 @@ import {
   reportSchema,
   type Cause,
 } from "../../actions/report.ts";
+import { actionButtons } from "../../incidents/action-buttons.ts";
 import { retryRefusal } from "../../actions/retry.ts";
 import { readSteps, type Steps } from "../../actions/steps.ts";
 import type { Message } from "../../discord/port.ts";
@@ -151,4 +152,16 @@ export function showView(row: Shown, items: ItemCounts): Message {
     MESSAGE_LIMIT - header.length - 2,
   );
   return { ...rendered, content: `${header}\n\n${rendered.content ?? ""}` };
+}
+
+export function retriedPost(
+  id: number,
+  retries: number,
+  by: string | null,
+): Message {
+  return {
+    content: `Retried by ${who(by)}. The outcome arrives as a new post.`,
+    allowed_mentions: { parse: [] },
+    components: [actionButtons(id, { pressed: retries })],
+  };
 }

@@ -1,4 +1,5 @@
 import type { APIEmbedField } from "discord-api-types/v10";
+import { actionButtons } from "./action-buttons.ts";
 import {
   problemsCsv,
   PROBLEMS_FILE,
@@ -22,6 +23,7 @@ export interface Incident {
   readonly repeats?: string;
   readonly nonce?: string;
   readonly problems?: readonly ItemProblem[];
+  readonly components?: Message["components"];
 }
 
 export const SEVERITY_COLOURS: Record<Severity, number> = {
@@ -54,6 +56,16 @@ const reference = (ref: string) =>
   /^A-\d+$/.test(ref)
     ? `${ref} · \`/staff actions show action:${ref.slice(2)}\``
     : ref;
+
+const ACTION_REF = /^A-(\d+)$/;
+
+function componentsOf(incident: Incident): Pick<Message, "components"> {
+  if (incident.components !== undefined) {
+    return { components: incident.components };
+  }
+  const id = ACTION_REF.exec(incident.ref ?? "")?.[1];
+  return id === undefined ? {} : { components: [actionButtons(Number(id))] };
+}
 
 export function renderIncident(incident: Incident): Message {
   const parts: [string, string | undefined][] = [
@@ -89,6 +101,7 @@ export function renderIncident(incident: Incident): Message {
   return {
     embeds: [embed],
     allowed_mentions: { parse: [] },
+    ...componentsOf(incident),
     ...(incident.problems === undefined || incident.problems.length === 0
       ? {}
       : {
