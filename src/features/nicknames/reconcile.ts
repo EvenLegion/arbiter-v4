@@ -18,6 +18,7 @@ export async function reconcileNickname(
   if (inputs === undefined) {
     throw new UserError(
       `<@${userId}> has no stored base nickname, so their nickname was not changed.`,
+      "Set one with `/staff nickname set`.",
     );
   }
   const plan = planNickname(

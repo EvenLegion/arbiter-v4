@@ -27,7 +27,9 @@ import {
   CANNOT_RENAME,
   memberSynced,
   NOT_IN_SERVER,
+  NOT_IN_SERVER_NEXT,
   REPLACED,
+  REPLACED_NEXT,
   nicknameSaved,
   syncFinished,
 } from "./view.ts";
@@ -104,7 +106,8 @@ export const setNickname = defineAction({
       "member",
       async () => {
         const read = await ctx.discord.fetchMember(userId);
-        if (read === null || read.isBot) throw new UserError(NOT_IN_SERVER);
+        if (read === null || read.isBot)
+          throw new UserError(NOT_IN_SERVER, NOT_IN_SERVER_NEXT);
         return { ...read, roleIds: [...read.roleIds] };
       },
       { label: "Member read", result: memberRead },
@@ -113,7 +116,7 @@ export const setNickname = defineAction({
       "save",
       async (tx) => {
         const saved = await saveBaseNickname(tx, member, name);
-        if (saved.merged) throw new UserError(REPLACED);
+        if (saved.merged) throw new UserError(REPLACED, REPLACED_NEXT);
         const stored = await nicknameInputs(tx, userId);
         const roleless = new Set(
           ctx.divisions
@@ -158,9 +161,10 @@ export const syncMemberNickname = defineAction({
       "nickname",
       async (): Promise<Synced> => {
         const member = await ctx.discord.fetchMember(userId);
-        if (member === null || member.isBot) throw new UserError(NOT_IN_SERVER);
+        if (member === null || member.isBot)
+          throw new UserError(NOT_IN_SERVER, NOT_IN_SERVER_NEXT);
         if (await isMergedAccount(ctx.db, userId)) {
-          throw new UserError(REPLACED);
+          throw new UserError(REPLACED, REPLACED_NEXT);
         }
         const includeStaff = input.include_staff ?? false;
         const options = { includeStaff, reason: SYNC_REASON };
@@ -258,6 +262,7 @@ export const syncNicknames = defineAction({
         {
           label: "Confirm (if not done, run the sync again)",
           required: false,
+          remedy: "Run the sync again; it only changes what is still wrong.",
         },
       );
     }

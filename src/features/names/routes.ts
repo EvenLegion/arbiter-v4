@@ -10,7 +10,7 @@ import {
   type Route,
 } from "../../discord/routes.ts";
 import { REASON_MAX_LENGTH, REQUESTED_NAME_MAX_LENGTH } from "./policy.ts";
-import { ALREADY_REVIEWED, findNameRequest } from "./store.ts";
+import { alreadyReviewed, findNameRequest, requestNotFound } from "./store.ts";
 import { editModal, REQUESTED_NAME_FIELD } from "./view.ts";
 
 const requestId = z.coerce.number().int().positive();
@@ -59,8 +59,9 @@ export const nameRoutes: readonly Route[] = [
       const id = requestId.safeParse(ix.args[0]);
       if (!id.success) throw new UserError(NO_LONGER_ACTIVE);
       const request = await findNameRequest(app.db, id.data);
-      if (request?.status !== "PENDING") {
-        return ix.reply({ content: ALREADY_REVIEWED, ephemeral: true });
+      if (request === undefined) throw requestNotFound(id.data);
+      if (request.status !== "PENDING") {
+        throw alreadyReviewed(request.status, request.reviewerDiscordUserId);
       }
       return ix.showModal(editModal(request, ix.messageId));
     },

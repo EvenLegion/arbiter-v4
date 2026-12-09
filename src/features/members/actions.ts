@@ -15,6 +15,8 @@ import {
 import type { EchoFilter } from "./echo.ts";
 import { reconcilesFor } from "./policy.ts";
 import { ensureUsers, isMergedAccount } from "./store.ts";
+import { badgeRemedy } from "../merits/view.ts";
+import { nicknameRemedy } from "../nicknames/view.ts";
 import { welcomeMessage } from "./view.ts";
 
 export const profile = z.object({
@@ -66,7 +68,12 @@ export const memberJoined = defineAction({
         ctx.discord.sendMessage(ctx.config.channels.welcome, message, {
           nonce: `${ctx.action.id}:welcome`,
         }),
-      { label: "Welcome message", mode: "once", required: false },
+      {
+        label: "Welcome message",
+        mode: "once",
+        required: false,
+        remedy: `Check <#${ctx.config.channels.welcome}>; if it is not there, welcome them yourself. I will not send it again.`,
+      },
     );
     const divisions =
       isBot === true ? undefined : await settleDivisions(ctx, member.userId);
@@ -74,6 +81,7 @@ export const memberJoined = defineAction({
     await ctx.step("badge", () => restoreBadge(ctx, member.userId, fresh), {
       label: "Badge role",
       required: false,
+      remedy: badgeRemedy(member.userId),
     });
     return `Welcomed <@${member.userId}>.`;
   },
@@ -156,7 +164,7 @@ export async function settleDivisions(ctx: ActionContext, userId: string) {
 export async function nicknameStep(
   ctx: ActionContext,
   userId: string,
-  options: { includeStaff: boolean; reason: string },
+  options: { includeStaff: boolean; reason: string; byMember?: boolean },
   first?: Member,
 ): Promise<{ outcome?: NicknameOutcome; tooLong?: string }> {
   const result: { outcome?: NicknameOutcome; tooLong?: string } = {};
@@ -172,7 +180,11 @@ export async function nicknameStep(
         throw new DiscordError("invalid", error.message, { cause: error });
       }
     },
-    { label: "Nickname", required: false },
+    {
+      label: "Nickname",
+      required: false,
+      remedy: nicknameRemedy(userId, options.includeStaff, options.byMember),
+    },
   );
   return result;
 }
@@ -193,6 +205,7 @@ export const memberRolesChanged = defineAction({
       ctx.step("badge", () => restoreBadge(ctx, userId, first), {
         label: "Badge role",
         required: false,
+        remedy: badgeRemedy(userId),
       });
     const scope = reconcilesFor(ctx.divisions.list(), input);
     if (scope !== "full") {

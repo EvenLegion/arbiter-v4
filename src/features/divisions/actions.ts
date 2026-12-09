@@ -32,7 +32,8 @@ export const postSelector = defineAction({
     const divisions = selectableDivisions(ctx.divisions.list());
     if (divisions.length === 0) {
       throw new UserError(
-        "No Navy, Marines or Support division has a Discord role, so there is nothing to select. Nothing was posted.",
+        "No Navy, Marines or Support division has a Discord role in my setup, so there is nothing to select. Nothing was posted.",
+        "Tell the bot's owner.",
       );
     }
     const message = selectorView({
@@ -77,6 +78,7 @@ async function editRoles(
             ? `Division role <@&${roleId}> added`
             : `Division role <@&${roleId}> removed`,
         required: index === 0,
+        remedy: "Do it again; I only change what is still missing.",
       },
     );
   }
@@ -104,14 +106,18 @@ export const selectDivision = defineAction({
       userId === null ? null : await ctx.discord.fetchMember(userId);
     if (userId === null || member === null) {
       throw new UserError(
-        "Could not find you in the server. Nothing was changed.",
+        "I could not find you in this server. Nothing was changed.",
+        "If you just joined, wait a minute and press the button again.",
       );
     }
     const fresh = planSelection(ctx.divisions.list(), member.roleIds, target);
     if (fresh.kind === "refused") {
       const role = legionnaireRole(ctx);
       const who = role === null ? "Legionnaires" : `<@&${role}> members`;
-      throw new UserError(`Only ${who} can select a division.`);
+      throw new UserError(
+        `Only ${who} can select a division. Nothing was changed.`,
+        "Nothing more to do.",
+      );
     }
     if (fresh.kind === "unknown") throw new UserError(NO_LONGER_ACTIVE);
     const plan = await ctx.commit("plan", async () => fresh, {
@@ -138,7 +144,7 @@ export const selectDivision = defineAction({
     const { tooLong } = await nicknameStep(
       ctx,
       userId,
-      { includeStaff: false, reason },
+      { includeStaff: false, reason, byMember: true },
       settled.member,
     );
     return tooLong === undefined ? headline : `${headline} ${tooLong}`;
@@ -167,18 +173,23 @@ async function changeMembership(
   const divisions = ctx.divisions.list();
   if (division === undefined) {
     throw new UserError(
-      "Selected division was not found. Choose a division from autocomplete.",
+      "I could not find that division. Nothing was changed.",
+      "Pick a division from the list.",
     );
   }
   if (add && grantsCapability(division, divisions)) {
     throw new UserError(
       `**${division.name}** grants staff or event rights, so it cannot be added with this command. Nothing was changed.`,
+      division.discordRoleId === null
+        ? "It has no Discord role in my setup; tell the bot's owner."
+        : "Give its role in Discord instead.",
     );
   }
   const snapshot = await ctx.discord.fetchMember(userId);
   if (snapshot === null) {
     throw new UserError(
-      `<@${userId}> is not in the server, so nothing was changed.`,
+      `<@${userId}> is not in this server, so nothing was changed.`,
+      "Check you picked the right member.",
     );
   }
   const roleId = division.discordRoleId;
