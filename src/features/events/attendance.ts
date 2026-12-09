@@ -22,7 +22,7 @@ export interface SampledEvent {
   readonly channelIds: readonly string[];
 }
 
-export interface Attendance {
+export interface Attendance<Into extends Db | Tx = Db | Tx> {
   readonly sample: (
     tracked: SampledEvent,
     at: Date,
@@ -32,13 +32,10 @@ export interface Attendance {
     eventId: number,
     at: Date,
   ) => Promise<AttendanceSample | null>;
-  readonly credit: (
-    db: Db | Tx,
-    sample: AttendanceSample,
-  ) => Promise<TickResult>;
+  readonly credit: (db: Into, sample: AttendanceSample) => Promise<TickResult>;
 }
 
-export function createAttendance(deps: {
+interface AttendanceDeps {
   readonly discord: Pick<Discord, "gatewayReady" | "voiceMembers">;
   readonly intervalSeconds: number;
   readonly remembersMembers?: true;
@@ -46,7 +43,15 @@ export function createAttendance(deps: {
     readonly log: Log;
     readonly incidents: Pick<Incidents, "report">;
   };
-}): Attendance {
+}
+
+export function createAttendance(
+  deps: AttendanceDeps & { readonly remembersMembers: true },
+): Attendance<Db>;
+export function createAttendance(
+  deps: AttendanceDeps & { readonly remembersMembers?: undefined },
+): Attendance;
+export function createAttendance(deps: AttendanceDeps): Attendance {
   const { discord, intervalSeconds: seconds } = deps;
   const reported = new Set<string>();
   const seen = new Set<string>();
