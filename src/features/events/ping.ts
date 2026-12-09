@@ -8,7 +8,8 @@ import {
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { discordKindOf, discordReason } from "../../discord/replies.ts";
-import { actorOf, button, eventIdOf } from "./actions.ts";
+import { actorOf, button } from "./actions.ts";
+import { EVENT_CONTROLS } from "./controls.ts";
 import { definiteRefusal } from "./policy.ts";
 import { claimPing, pingState, releasePing, type PingClaim } from "./store.ts";
 import { trackingThread } from "./thread.ts";
@@ -89,7 +90,7 @@ export const eventPing = defineAction({
   input: button,
   reportsSuccess: true,
   async run(ctx, input) {
-    const eventId = eventIdOf(input.args);
+    const [eventId] = EVENT_CONTROLS.ping.read(input.args);
     const actorId = actorOf(ctx);
     const claim = await ctx.commit(
       "claim",

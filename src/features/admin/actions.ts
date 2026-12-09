@@ -6,6 +6,7 @@ import { retryAction, type RetryRefusal } from "../../actions/retry.ts";
 import { pruneActions, requestCancel } from "../../actions/store.ts";
 import type { App } from "../../app.ts";
 import { digestIncident, digestSections } from "./digest.ts";
+import { ACTION_BUTTONS } from "../../incidents/action-buttons.ts";
 import { retriedPost } from "./view.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -41,15 +42,13 @@ async function cancel(ctx: ActionContext, id: number): Promise<string> {
 
 const commandInput = z.object({ action: z.number().int().positive() });
 
-const actionNumber = z.coerce.number().int().positive();
-
 const pressInput = z.object({
-  args: z.tuple([actionNumber]),
+  args: ACTION_BUTTONS.cancel.args,
   messageId: z.string(),
 });
 
 const retryPressInput = z.object({
-  args: z.tuple([actionNumber, z.coerce.number().int().nonnegative()]),
+  args: ACTION_BUTTONS.retry.args,
   messageId: z.string(),
 });
 

@@ -11,6 +11,7 @@ import {
 import { eventCancel, eventSetup, eventStart } from "./actions.ts";
 import { eventAddChannel } from "./add-channel.ts";
 import { liveEventChoices, reservedChannels } from "./channel-store.ts";
+import { EVENT_CONTROLS } from "./controls.ts";
 import { eventPing } from "./ping.ts";
 import { channelChoices, EXPECTED_DURATIONS } from "./policy.ts";
 import { stateLabel } from "./view.ts";
@@ -61,7 +62,7 @@ const setup = command({
 });
 
 const cancel = button({
-  id: "events:cancel",
+  id: EVENT_CONTROLS.cancel.route,
   requires: "eventOperator",
   kind: "action",
   action: eventCancel,
@@ -132,14 +133,14 @@ const addChannelChannel = autocomplete({
 });
 
 const start = button({
-  id: "events:start",
+  id: EVENT_CONTROLS.start.route,
   requires: "eventOperator",
   kind: "action",
   action: eventStart,
 });
 
 const ping = button({
-  id: "events:ping",
+  id: EVENT_CONTROLS.ping.route,
   requires: "eventOperator",
   kind: "action",
   action: eventPing,

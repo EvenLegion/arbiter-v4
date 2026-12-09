@@ -9,7 +9,6 @@ import {
 } from "../../actions/steps.ts";
 import { eventSessionState } from "../../db/schema/index.ts";
 import type { Message } from "../../discord/port.ts";
-import { STALE_CONTROL } from "../../discord/replies.ts";
 import {
   isExpectedDuration,
   parentChannelName,
@@ -27,6 +26,7 @@ import {
   type Host,
 } from "./store.ts";
 import { trackingThread } from "./thread.ts";
+import { EVENT_CONTROLS } from "./controls.ts";
 import {
   cancelLine,
   eventNotFound,
@@ -292,13 +292,8 @@ export const button = z.object({
   messageId: z.string(),
 });
 
-export function eventIdOf(args: readonly string[]): number {
-  const eventId = Number(args[0]);
-  if (!Number.isSafeInteger(eventId)) throw new UserError(...STALE_CONTROL);
-  return eventId;
-}
-
 const fromDraft = (change: {
+  readonly control: (typeof EVENT_CONTROLS)["start"];
   readonly name: string;
   readonly to: "ACTIVE" | "CANCELLED";
   readonly label: string;
@@ -306,7 +301,7 @@ const fromDraft = (change: {
 }) => ({
   input: button,
   async run(ctx: ActionContext, input: z.output<typeof button>) {
-    const eventId = eventIdOf(input.args);
+    const [eventId] = change.control.read(input.args);
     const actorId = actorOf(ctx);
     const name = await ctx.commit(
       change.name,
@@ -340,6 +335,7 @@ const fromDraft = (change: {
 export const eventCancel = defineAction({
   kind: "event.cancel",
   ...fromDraft({
+    control: EVENT_CONTROLS.cancel,
     name: "cancel",
     to: "CANCELLED",
     label: "Draft cancelled",
@@ -350,6 +346,7 @@ export const eventCancel = defineAction({
 export const eventStart = defineAction({
   kind: "event.start",
   ...fromDraft({
+    control: EVENT_CONTROLS.start,
     name: "start",
     to: "ACTIVE",
     label: "Event started",

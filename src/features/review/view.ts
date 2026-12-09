@@ -5,7 +5,6 @@ import {
   type APIButtonComponent,
   type APIEmbedField,
 } from "discord-api-types/v10";
-import { customId } from "../../discord/custom-id.ts";
 import { UserError } from "../../actions/errors.ts";
 import { QUIET } from "../../actions/report.ts";
 import type { Message } from "../../discord/port.ts";
@@ -24,6 +23,7 @@ import {
   type Decision,
   type Durations,
 } from "./policy.ts";
+import { REVIEW_CONTROLS } from "./controls.ts";
 import type { ReviewRow, ReviewView } from "./store.ts";
 
 export type SubmitMode = "with" | "without";
@@ -115,7 +115,7 @@ const pageTo = (
   label: string,
   target: number,
   pages: number,
-) => pageButton(label, customId("review:page", eventId, target), target, pages);
+) => pageButton(label, REVIEW_CONTROLS.page.id(eventId, target), target, pages);
 
 const submitButton = (
   eventId: number,
@@ -124,7 +124,7 @@ const submitButton = (
   type: ComponentType.Button,
   style: mode === "with" ? ButtonStyle.Success : ButtonStyle.Danger,
   label: mode === "with" ? "Submit With Merits" : "Submit Without Merits",
-  custom_id: customId("review:submit", eventId, mode),
+  custom_id: REVIEW_CONTROLS.submit.id(eventId, mode),
 });
 
 function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
@@ -135,7 +135,7 @@ function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
       type: ComponentType.Button,
       style: ButtonStyle.Secondary,
       label: `Page ${page}/${pages}`,
-      custom_id: customId("review:at", id),
+      custom_id: REVIEW_CONTROLS.at.id(id),
       disabled: true,
     },
     pageTo(id, "Next", page + 1, pages),
@@ -156,8 +156,7 @@ function decisionButton(
     type: ComponentType.Button,
     style: merit ? ButtonStyle.Success : ButtonStyle.Danger,
     label: buttonLabel(attendee),
-    custom_id: customId(
-      "review:decide",
+    custom_id: REVIEW_CONTROLS.decide.id(
       review.id,
       attendee.userId,
       target,

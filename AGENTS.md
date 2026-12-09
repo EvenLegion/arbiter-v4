@@ -47,12 +47,12 @@ src/
   member-event-intake.ts  member joins and role changes from Discord into recorded actions
   config.ts            the only reader of process.env
   db/                  schema/, client.ts, migrate.ts, testing/
-  discord/             port.ts, interactions.ts, router.ts, custom-id.ts, message-parts.ts, outbound-queue.ts, fake.ts
+  discord/             port.ts, interactions.ts, router.ts, custom-id.ts, control.ts, message-parts.ts, outbound-queue.ts, fake.ts
     live/              the only folder that imports discord.js
   actions/             machine.ts, store.ts, worker.ts, steps.ts, items.ts, report.ts, errors.ts
   features/
     index.ts           the list of every feature's routes and actions
-    <feature>/         routes.ts, actions.ts, policy.ts, store.ts, view.ts, *.test.ts, *.db.test.ts
+    <feature>/         routes.ts, actions.ts, controls.ts, policy.ts, store.ts, view.ts, *.test.ts, *.db.test.ts
   testing/             createTestApp, fixtures, interaction
   *.db.test.ts         tests that run the whole app: lifecycle, overlap, startup window
 db/

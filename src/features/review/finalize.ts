@@ -1,10 +1,10 @@
 import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
 import { applyAndConfirm } from "../../actions/reconcile.ts";
-import { ItemWarning, UserError } from "../../actions/errors.ts";
+import { ItemWarning } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
-import { discordReason, STALE_CONTROL } from "../../discord/replies.ts";
+import { discordReason } from "../../discord/replies.ts";
 import { reconcileBadge, settleBadges } from "../badges/reconcile.ts";
 import { badgeEarnedText } from "../badges/view.ts";
 import { actorOf, button } from "../events/actions.ts";
@@ -14,6 +14,7 @@ import { tierFor } from "../rank/policy.ts";
 import { finalizeReview } from "./finalize-store.ts";
 import { planAwarded, type AwardedMember } from "./policy.ts";
 import { reviewState } from "./store.ts";
+import { REVIEW_CONTROLS } from "./controls.ts";
 import { reviewThread } from "./thread.ts";
 import {
   BADGES_NOT_SENT,
@@ -24,11 +25,6 @@ import {
   NO_HOST_MERIT,
   submittedLine,
 } from "./view.ts";
-
-const submitArgs = z.tuple([
-  z.coerce.number().int(),
-  z.enum(["with", "without"]),
-]);
 
 const finalized = z.object({
   name: z.string(),
@@ -151,9 +147,7 @@ export const eventFinalize = defineAction({
   bulk: true,
   singletonKey: ({ args }) => `finalize:${args[0] ?? ""}`,
   async run(ctx, input) {
-    const parsed = submitArgs.safeParse(input.args);
-    if (!parsed.success) throw new UserError(...STALE_CONTROL);
-    const [eventId, mode] = parsed.data;
+    const [eventId, mode] = REVIEW_CONTROLS.submit.read(input.args);
     const actorId = actorOf(ctx);
     const actor = await ctx.discord.getMember(actorId);
     const result = await ctx.commit(
