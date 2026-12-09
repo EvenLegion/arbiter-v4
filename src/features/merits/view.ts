@@ -49,12 +49,8 @@ export function historyView(options: {
             : entries.map(entryText).join("\n\n"),
         fields: [
           field("Total Merits", summary.total),
-          { name: "Merit Awards", value: String(summary.awards), inline: true },
-          {
-            name: "Merit Awarding Events",
-            value: String(summary.events),
-            inline: true,
-          },
+          field("Merit Awards", summary.awards),
+          field("Merit Awarding Events", summary.events),
           ...badgeFields(options.progress, options.emojis),
         ],
       },

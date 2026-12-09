@@ -68,7 +68,7 @@ export function badgeFields(
           `${merits(progress.remaining)} to ${progress.next.label}`,
         ].join("\n");
   return [
-    { name: "Current Badge", value: badge, inline: true },
+    field("Current Badge", badge),
     { name: "Badge Progress", value: toNext, inline: false },
   ];
 }

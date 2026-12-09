@@ -231,7 +231,7 @@ The definition of one command, button, modal or autocomplete: its kind (`read`, 
 The interface the bot uses to talk to Discord. The live adapter and FakeDiscord both implement it.
 
 **Message parts**:
-The generic pieces of a message payload, shared by every feature in `src/discord/message-parts.ts`: the embed colour, a button row, an inline field, a page button, clipping text to a limit with a marker, a plural count and the "Preview only" note. A feature's own wording stays in its `view.ts`.
+The generic pieces of a message payload, shared by every feature in `src/discord/message-parts.ts`: the embed colour, a button row, an inline field, a page button, clipping text to a limit with a marker, an autocomplete choice name, the message length limit, a plural count and the "Preview only" note. A feature's own wording stays in its `view.ts`.
 
 **FakeDiscord**:
 The small in-memory implementation of the port used by tests. It returns data the test supplied and records every call. It does not simulate Discord.
