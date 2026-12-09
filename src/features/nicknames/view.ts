@@ -1,7 +1,7 @@
 import type { Refusal } from "../../actions/errors.ts";
 import { QUIET, toCsv } from "../../actions/report.ts";
+import { COLOR, field, PREVIEW_NOTE } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
-import { COLOR } from "../rank/view.ts";
 import { countSync, type SyncCounts, type SyncRow } from "./policy.ts";
 import type { NicknameOutcome } from "./reconcile.ts";
 
@@ -95,12 +95,6 @@ export function syncFinished(counts: SyncCounts): string {
   return `Nickname sync finished: ${parts.join(", ")}.`;
 }
 
-const field = (name: string, value: number | string) => ({
-  name,
-  value: String(value),
-  inline: true,
-});
-
 const sample = (row: SyncRow) =>
   `${row.current === null ? "(no nickname)" : escape(row.current)} → ${escape(row.planned ?? "")}`;
 
@@ -122,8 +116,7 @@ export function previewView(options: {
       ? "No nickname needs a change."
       : `**Nicknames a sync would change**\n${changes.slice(0, SAMPLES).map(sample).join("\n")}${more}`;
   return {
-    content:
-      "Preview only: nothing was changed. Run it again with `apply` set to True to apply it. The CSV lists every stored user's plan.",
+    content: `${PREVIEW_NOTE} The CSV lists every stored user's plan.`,
     embeds: [
       {
         title: "Nickname Sync Preview",

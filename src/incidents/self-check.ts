@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Clock } from "../clock.ts";
 import type { Config } from "../config.ts";
+import { plural } from "../discord/message-parts.ts";
 import type { ChannelAccess, Discord, Role } from "../discord/port.ts";
 import { configuredBadgeRoles } from "../features/badges/policy.ts";
 import type { Log } from "../log.ts";
@@ -23,9 +24,6 @@ export interface CheckedRole {
 }
 
 const BODY_BUDGET = 1_800;
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 const NEEDS: Record<ChannelUse, readonly (keyof ChannelAccess)[]> = {
   link: [],

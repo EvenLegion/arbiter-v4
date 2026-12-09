@@ -1,12 +1,9 @@
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import { QUIET } from "../../actions/report.ts";
 import { customId } from "../../discord/custom-id.ts";
+import { plural, row } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
-import { row } from "../rank/view.ts";
 import type { Recipients } from "./policy.ts";
-
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
 
 export function medalDm(roleName: string, eventName: string | null): Message {
   const lines = [`You were awarded the **${roleName}** medal.`];

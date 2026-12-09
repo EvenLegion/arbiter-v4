@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { MESSAGE_LIMIT } from "../discord/message-parts.ts";
 import { discordReason } from "../discord/replies.ts";
 import { NOTHING_MORE } from "./errors.ts";
 import {
@@ -7,7 +8,6 @@ import {
   GRANT_AND_RERUN,
   grantAndRetry,
   INLINE_PROBLEMS,
-  MESSAGE_LIMIT,
   PROBLEMS_FILE,
   renderReport,
   toCsv,

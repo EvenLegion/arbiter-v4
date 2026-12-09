@@ -1,28 +1,14 @@
-import {
-  ButtonStyle,
-  ComponentType,
-  type APIButtonComponent,
-} from "discord-api-types/v10";
+import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
+import { clip, COLOR, pageButton, row } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import { badgeEarnedText, nextBadgeLine } from "../badges/view.ts";
 import { tierFor, type Progress } from "../rank/policy.ts";
-import {
-  badgeFields,
-  badgeName,
-  COLOR,
-  row,
-  type BadgeEmojis,
-} from "../rank/view.ts";
+import { badgeFields, badgeName, type BadgeEmojis } from "../rank/view.ts";
 import { signed } from "./policy.ts";
 import type { HistoryEntry, MeritSummary } from "./store.ts";
 
-function trim(value: string, max: number): string {
-  const trimmed = value.trim();
-  return trimmed.length <= max
-    ? trimmed
-    : `${trimmed.slice(0, Math.max(0, max - 1))}...`;
-}
+const trim = (value: string, max: number) => clip(value.trim(), max, "...");
 
 function entryText(entry: HistoryEntry): string {
   const when = `<t:${Math.floor(entry.createdAt.getTime() / 1000)}:f>`;
@@ -34,19 +20,6 @@ function entryText(entry: HistoryEntry): string {
     `Reason: ${trim(entry.reason ?? "No reason provided", 180)}`,
   ].join("\n");
 }
-
-const pageButton = (
-  label: string,
-  targetUserId: string,
-  target: number,
-  pages: number,
-): APIButtonComponent => ({
-  type: ComponentType.Button,
-  style: ButtonStyle.Secondary,
-  label,
-  custom_id: customId("merits:page", targetUserId, target),
-  disabled: target < 1 || target > pages,
-});
 
 export function historyView(options: {
   readonly targetUserId: string;
@@ -82,7 +55,12 @@ export function historyView(options: {
     ],
     components: [
       row(
-        pageButton("Prev", targetUserId, page - 1, pages),
+        pageButton(
+          "Prev",
+          customId("merits:page", targetUserId, page - 1),
+          page - 1,
+          pages,
+        ),
         {
           type: ComponentType.Button,
           style: ButtonStyle.Secondary,
@@ -90,7 +68,12 @@ export function historyView(options: {
           custom_id: customId("merits:position", targetUserId, page),
           disabled: true,
         },
-        pageButton("Next", targetUserId, page + 1, pages),
+        pageButton(
+          "Next",
+          customId("merits:page", targetUserId, page + 1),
+          page + 1,
+          pages,
+        ),
       ),
     ],
   };

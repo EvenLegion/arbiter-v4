@@ -8,7 +8,7 @@ import {
 import { customId } from "../../discord/custom-id.ts";
 import type { Modal } from "../../discord/interactions.ts";
 import type { Message } from "../../discord/port.ts";
-import { row } from "../rank/view.ts";
+import { row } from "../../discord/message-parts.ts";
 import { REQUESTED_NAME_MAX_LENGTH } from "./policy.ts";
 import type { NameRequest } from "./store.ts";
 

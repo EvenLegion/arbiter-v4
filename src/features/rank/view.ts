@@ -1,11 +1,10 @@
 import {
   ButtonStyle,
   ComponentType,
-  type APIActionRowComponent,
-  type APIButtonComponent,
   type APIEmbedField,
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
+import { COLOR, pageButton, row } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import {
   LADDER_PAGES,
@@ -16,8 +15,6 @@ import {
   type RankCounts,
   type Tier,
 } from "./policy.ts";
-
-export const COLOR = 0x2563eb;
 
 const BAR_WIDTH = 12;
 
@@ -45,12 +42,6 @@ export function badgeName(tier: Tier, emojis: BadgeEmojis): string {
 
 export const merits = (count: number) =>
   `${count} merit${count === 1 ? "" : "s"}`;
-
-export function row(
-  ...buttons: APIButtonComponent[]
-): APIActionRowComponent<APIButtonComponent> {
-  return { type: ComponentType.ActionRow, components: buttons };
-}
 
 export function badgeFields(
   progress: Progress,
@@ -106,13 +97,8 @@ export function rankView(options: {
   };
 }
 
-const arrow = (label: string, target: number): APIButtonComponent => ({
-  type: ComponentType.Button,
-  style: ButtonStyle.Secondary,
-  label,
-  custom_id: customId("rank:browse", target),
-  disabled: target < 1 || target > LADDER_PAGES,
-});
+const arrow = (label: string, target: number) =>
+  pageButton(label, customId("rank:browse", target), target, LADDER_PAGES);
 
 export function ladderView(options: {
   readonly page: number;

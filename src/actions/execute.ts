@@ -9,11 +9,11 @@ import { classify, errorText, retry } from "./errors.ts";
 import { incidentFor } from "./incident.ts";
 import { hasItems, writeItems } from "./item-store.ts";
 import type { ActionStatus } from "./machine.ts";
+import { MESSAGE_LIMIT } from "../discord/message-parts.ts";
 import { causeOf, type Cause } from "./outcome.ts";
 import {
   buildReport,
   failureMessage,
-  MESSAGE_LIMIT,
   renderReport,
   waitingReason,
   type Report,

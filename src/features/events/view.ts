@@ -8,7 +8,7 @@ import { QUIET } from "../../actions/report.ts";
 import type { Config } from "../../config.ts";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
-import { COLOR, row } from "../rank/view.ts";
+import { COLOR, row } from "../../discord/message-parts.ts";
 import { feedbackUrl, pendingActionId, type EventState } from "./policy.ts";
 import type { EventView, Holder } from "./store.ts";
 

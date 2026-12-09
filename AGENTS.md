@@ -47,7 +47,7 @@ src/
   member-event-intake.ts  member joins and role changes from Discord into recorded actions
   config.ts            the only reader of process.env
   db/                  schema/, client.ts, migrate.ts, testing/
-  discord/             port.ts, interactions.ts, router.ts, custom-id.ts, outbound-queue.ts, fake.ts
+  discord/             port.ts, interactions.ts, router.ts, custom-id.ts, message-parts.ts, outbound-queue.ts, fake.ts
     live/              the only folder that imports discord.js
   actions/             machine.ts, store.ts, worker.ts, steps.ts, items.ts, report.ts, errors.ts
   features/
