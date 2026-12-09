@@ -15,11 +15,14 @@ import {
   postSelector,
   removeDivision,
   selectDivision,
+  syncDivisions,
 } from "./actions.ts";
+import { projectMembers } from "../dev/policy.ts";
+import { syncUsers } from "../nicknames/store.ts";
 import { divisionChoices, grantsCapability } from "./policy.ts";
 import { ladderPage } from "../rank/policy.ts";
 import { breakdownByDivision } from "./store.ts";
-import { breakdownView } from "./view.ts";
+import { breakdownView, divisionSyncPreview } from "./view.ts";
 
 const staffDivision = group({
   name: "staff division",
@@ -48,6 +51,34 @@ const breakdown = command({
         breakdown: await breakdownByDivision(app.db),
       }),
     );
+  },
+});
+
+const sync = command({
+  name: "staff division sync",
+  description:
+    "Preview or apply division memberships from every member's Discord roles",
+  options: [
+    {
+      type: ApplicationCommandOptionType.Boolean,
+      name: "apply",
+      description: "Apply the changes (default: preview only)",
+      required: false,
+    },
+  ],
+  requires: "staff",
+  kind: "choose",
+  reply: "ephemeral",
+  choose: (options) => (options["apply"] === true ? syncDivisions : null),
+  run: async (ix, app) => {
+    await ix.deferReply({ ephemeral: true });
+    await app.divisions.load();
+    const [members, stored] = await Promise.all([
+      app.discord.listMembers(),
+      syncUsers(app.db),
+    ]);
+    const projected = projectMembers(app.divisions.list(), members, stored);
+    await app.discord.editReply(ix.token, divisionSyncPreview(projected));
   },
 });
 
@@ -157,4 +188,5 @@ export const divisionRoutes: readonly Route[] = [
   select,
   ...membershipRoutes("add", addDivision),
   ...membershipRoutes("remove", removeDivision),
+  sync,
 ];

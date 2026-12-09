@@ -30,6 +30,7 @@ const membersSync = command({
   choose: (options) => (options["apply"] === true ? syncMembers : null),
   run: async (ix, app) => {
     await ix.deferReply({ ephemeral: true });
+    await app.divisions.load();
     const configured = app.config.badges.roleIds.size > 0;
     const [members, stored, totals] = await Promise.all([
       app.discord.listMembers(),

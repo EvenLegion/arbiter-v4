@@ -5,7 +5,7 @@ import {
   type ActionContext,
   type Services,
 } from "../../actions/steps.ts";
-import { reconcileDivisions } from "../divisions/reconcile.ts";
+import { syncMemberships } from "../divisions/sync.ts";
 import {
   confirmNicknames,
   readSyncPlan,
@@ -20,18 +20,12 @@ import {
   transformReason,
   type Transform,
 } from "./policy.ts";
+import { NOT_STORED } from "../nicknames/view.ts";
 import { membersSynced, transformFinished } from "./view.ts";
 
 const SYNC_REASON = "Development guild member sync";
 
 const snowflake = z.string().regex(/^\d{17,20}$/);
-
-const savedSchema = z.object({
-  members: z.number().int(),
-  added: z.number().int(),
-  removed: z.number().int(),
-  replaced: z.number().int(),
-});
 
 const nicknameItem = z.object({
   key: z.string(),
@@ -73,21 +67,7 @@ export const syncMembers = defineAction({
   bulk: true,
   singletonKey: () => "dev-members-sync",
   async run(ctx) {
-    const humans = (await ctx.discord.listMembers()).filter((m) => !m.isBot);
-    const saved = await ctx.commit(
-      "members",
-      async (tx) => {
-        const divisions = ctx.divisions.list();
-        const plan = await reconcileDivisions(tx, divisions, humans);
-        return {
-          members: humans.length,
-          added: plan.add.length,
-          removed: plan.remove.length,
-          replaced: plan.merged.length,
-        };
-      },
-      { label: "Users and divisions", result: savedSchema },
-    );
+    const saved = await syncMemberships(ctx);
     const planned = await ctx.step(
       "nicknames-plan",
       async () => {
@@ -123,8 +103,7 @@ export const syncMembers = defineAction({
             planLabel: "Badges: plan",
             confirmLabel: "Badges: confirm",
           });
-    const nicknames = planned.filter((item) => item.problem === null).length;
-    return membersSynced({ ...saved, nicknames, badges });
+    return membersSynced({ ...saved, nicknames: written.length, badges });
   },
 });
 
@@ -160,6 +139,9 @@ export const transformNicknames = defineAction({
           transform,
           ...(input.member === undefined ? {} : { member: input.member }),
         });
+        if (input.member !== undefined && rows.length === 0) {
+          throw new UserError(NOT_STORED);
+        }
         return { items: nicknameItems(rows), counts: countSync(rows) };
       },
       {
@@ -171,10 +153,15 @@ export const transformNicknames = defineAction({
       },
     );
     const reason = transformReason(transform);
-    await setNicknames(ctx, plan.items, (item) =>
+    const written = await setNicknames(ctx, plan.items, (item) =>
       ctx.discord.setNickname(item.key, item.nickname, reason),
     );
-    return transformFinished(transform, plan.counts);
+    const notWritten = (plan.counts["change"] ?? 0) - written.length;
+    return transformFinished(transform, {
+      ...plan.counts,
+      change: written.length,
+      failed: (plan.counts["failed"] ?? 0) + notWritten,
+    });
   },
 });
 
