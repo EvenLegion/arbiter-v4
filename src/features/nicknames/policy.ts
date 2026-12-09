@@ -42,7 +42,8 @@ export class NicknameTooLong extends UserError {
 
   constructor(nickname: string) {
     super(
-      `The nickname "${nickname}" would be ${nickname.length} characters, over Discord's limit of ${NICKNAME_MAX_LENGTH}. Choose a shorter base nickname.`,
+      `The nickname "${nickname}" would be ${nickname.length} characters, over Discord's limit of ${NICKNAME_MAX_LENGTH}.`,
+      "Choose a shorter base nickname.",
     );
     this.nickname = nickname;
   }

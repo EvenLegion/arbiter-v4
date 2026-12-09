@@ -8,7 +8,7 @@ import {
 } from "../../actions/steps.ts";
 import { eventSessionState } from "../../db/schema/index.ts";
 import type { Message } from "../../discord/port.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import { postTimeline, syncEventMessages } from "./messages.ts";
 import {
   isExpectedDuration,
@@ -148,8 +148,8 @@ async function orCancel<T>(
         : typeof saved === "string"
           ? saved
           : null;
-    if (kept !== null) throw new GaveUp(setupFailedKept(kept));
-    throw new GaveUp(threadFailed(draft.channelId));
+    if (kept !== null) throw new GaveUp(...setupFailedKept(kept));
+    throw new GaveUp(...threadFailed(draft.channelId));
   }
 }
 
@@ -292,7 +292,7 @@ export const button = z.object({
 
 export function eventIdOf(args: readonly string[]): number {
   const eventId = Number(args[0]);
-  if (!Number.isSafeInteger(eventId)) throw new UserError(NO_LONGER_ACTIVE);
+  if (!Number.isSafeInteger(eventId)) throw new UserError(...STALE_CONTROL);
   return eventId;
 }
 
@@ -322,7 +322,7 @@ const fromDraft = (change: {
         });
         if (moved !== undefined) return moved.name;
         const state = await eventState(tx, eventId);
-        if (state === "DRAFT") throw new UserError(STILL_SETTING_UP);
+        if (state === "DRAFT") throw new UserError(...STILL_SETTING_UP);
         throw state === undefined
           ? eventNotFound()
           : noLongerIn("DRAFT", state);

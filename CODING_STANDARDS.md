@@ -22,7 +22,7 @@ A step that sets a state (add a role, set a nickname, edit a message) is `retry`
 
 ## Errors are never swallowed
 
-Refuse a request by throwing `UserError("…", next)` with a message the caller can act on: what stopped it, then the way forward, or `NOTHING_MORE` ("Nothing more to do."). `next` is optional until the wording tickets make it required (D500). A catch rethrows, classifies, or records a step failure; it never continues as if nothing happened. A failure message says what was done and what was not.
+Refuse a request by throwing `UserError("…", next)` with a message the caller can act on: what stopped it, then the way forward, or `NOTHING_MORE` ("Nothing more to do."). `next` is required (D650); a refusal shared between places is a `Refusal` pair, spread into the constructor. A catch rethrows, classifies, or records a step failure; it never continues as if nothing happened. A failure message says what was done and what was not.
 
 ## Count statements
 

@@ -1,3 +1,4 @@
+import { NOTHING_MORE, type Refusal } from "../../actions/errors.ts";
 import type { eventSessionState } from "../../db/schema/index.ts";
 import type { Member, Role } from "../../discord/port.ts";
 
@@ -22,33 +23,53 @@ export const medalEventSince = (now: Date): Date =>
   new Date(now.getTime() - MEDAL_EVENT_DAYS * DAY_MS);
 
 export const MEDAL_REFUSALS = {
-  role: "Invalid `medal` value. Select a medal role from autocomplete.",
-  target: "Select an `event` for an event medal, or a `member`.",
-  event: `Selected event is not available. Choose an event created in the last ${MEDAL_EVENT_DAYS} days.`,
-  noMerits:
+  role: ["Invalid `medal` value.", "Select a medal role from autocomplete."],
+  target: [
+    "Choose who gets the medal.",
+    "Select an `event` for an event medal, or a `member`.",
+  ],
+  event: [
+    "Selected event is not available.",
+    `Choose an event created in the last ${MEDAL_EVENT_DAYS} days.`,
+  ],
+  noMerits: [
     "You can't award all attendees with a medal because the event was submitted without merits.",
-  notFinalized:
-    "You must first end the event and submit with merits to award merit-receiving attendees with this medal.",
-};
+    "Give it to each attendee with `member` and `event` instead.",
+  ],
+  notFinalized: [
+    "The event has not been submitted with merits yet.",
+    "End it and press Submit With Merits, then run this again.",
+  ],
+} as const satisfies Record<string, Refusal>;
 
-export const cannotManage = (name: string) =>
-  `I cannot manage **${name}**. Check my role's position and the Manage Roles permission.`;
+export const cannotManage = (name: string): Refusal => [
+  `I cannot manage **${name}**.`,
+  "Move my role above it and check I have Manage Roles, then run the command again.",
+];
 
-export const managedRole = (name: string) =>
-  `I cannot give **${name}**: an integration manages that role.`;
+export const managedRole = (name: string): Refusal => [
+  `I cannot give **${name}**: an integration manages that role.`,
+  "Pick another medal role.",
+];
 
-export const didNotAttend = (memberId: string, eventName: string) =>
-  `<@${memberId}> did not attend **${eventName}**. Select an attendee.`;
+export const didNotAttend = (memberId: string, eventName: string): Refusal => [
+  `<@${memberId}> did not attend **${eventName}**.`,
+  "Select an attendee.",
+];
 
-export const notStandalone = (memberId: string) =>
-  `<@${memberId}> is not eligible for a medal without an event. Select a member in INT, LGN or RES.`;
+export const notStandalone = (memberId: string): Refusal => [
+  `<@${memberId}> is not eligible for a medal without an event.`,
+  "Select a member in INT, LGN or RES, or add the `event` they attended.",
+];
 
-export const notInServer = (memberId: string, name: string) =>
-  `Could not give **${name}** to <@${memberId}> because they are not in the server.`;
+export const notInServer = (memberId: string, name: string): Refusal => [
+  `Could not give **${name}** to <@${memberId}> because they are not in the server.`,
+  NOTHING_MORE,
+];
 
 export type MedalRole =
   | { readonly ok: true; readonly id: string; readonly name: string }
-  | { readonly ok: false; readonly refusal: string };
+  | { readonly ok: false; readonly refusal: Refusal };
 
 export function medalRole(roles: readonly Role[], roleId: string): MedalRole {
   const role = roles.find((r) => r.id === roleId);
@@ -60,7 +81,7 @@ export function medalRole(roles: readonly Role[], roleId: string): MedalRole {
   return { ok: true, id: role.id, name: role.name };
 }
 
-export function eventMedalRefusal(state: EventState): string | null {
+export function eventMedalRefusal(state: EventState): Refusal | null {
   if (state === "FINALIZED_WITH_MERITS") return null;
   if (state === "FINALIZED_NO_MERITS") return MEDAL_REFUSALS.noMerits;
   return MEDAL_REFUSALS.notFinalized;
@@ -104,11 +125,11 @@ export interface SingleTarget {
 }
 
 export type SingleCheck =
-  | { readonly kind: "refused"; readonly refusal: string }
+  | { readonly kind: "refused"; readonly refusal: Refusal }
   | { readonly kind: "has" }
   | { readonly kind: "give" };
 
-function eligibility(target: SingleTarget): string | null {
+function eligibility(target: SingleTarget): Refusal | null {
   const { event, memberId } = target;
   if (event === null) {
     return target.standalone ? null : notStandalone(memberId);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import { button } from "../events/actions.ts";
 import { settleMessages, type Placement } from "../events/messages.ts";
 import { pendingActionId } from "../events/policy.ts";
@@ -89,7 +89,7 @@ export const reviewDecide = defineAction({
   input: button,
   async run(ctx, input) {
     const parsed = decisionArgs.safeParse(input.args);
-    if (!parsed.success) throw new UserError(NO_LONGER_ACTIVE);
+    if (!parsed.success) throw new UserError(...STALE_CONTROL);
     const [eventId, targetUserId, decision, page] = parsed.data;
     let first: ReviewView | undefined;
     await ctx.commit(

@@ -52,7 +52,7 @@ async function checkReady(app: Reader): Promise<void> {
   if (missing.length > 0) {
     throw setupProblem(app.incidents, missingBadgeRoles(missing));
   }
-  if (issues.length > 0) throw new UserError(notManageable(issues));
+  if (issues.length > 0) throw new UserError(...notManageable(issues));
 }
 
 export async function readPlan(app: Reader): Promise<BadgesPlan> {
@@ -72,7 +72,9 @@ export async function readMemberPlan(
   const member = await (fresh
     ? app.discord.fetchMember(userId)
     : app.discord.getMember(userId));
-  if (member === null || member.isBot) throw new UserError(NOT_IN_SERVER);
+  if (member === null || member.isBot) {
+    throw new UserError(...NOT_IN_SERVER);
+  }
   const [merged, totals] = await Promise.all([
     isMergedAccount(app.db, userId),
     meritTotals(app.db, [userId]),
@@ -144,6 +146,7 @@ export async function reconcileBadges(
       {
         label: `${names.confirmLabel} (batches of ${CONFIRM_BATCH})`,
         required: false,
+        remedy: "Run the same command again; it checks each member again.",
       },
     );
   }

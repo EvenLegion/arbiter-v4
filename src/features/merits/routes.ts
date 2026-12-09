@@ -1,9 +1,9 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { UserError } from "../../actions/errors.ts";
+import { UserError, type Refusal } from "../../actions/errors.ts";
 import type { App } from "../../app.ts";
 import type { Actor } from "../../discord/interactions.ts";
 import type { Message } from "../../discord/port.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import {
   autocomplete,
   button,
@@ -32,7 +32,10 @@ import {
 } from "./store.ts";
 import { historyView } from "./view.ts";
 
-const NOT_FOUND = "Selected user was not found.";
+const NOT_FOUND: Refusal = [
+  "Selected user was not found.",
+  "Pick a member who is in this server.",
+];
 
 async function authorisedName(
   app: App,
@@ -41,11 +44,14 @@ async function authorisedName(
 ): Promise<string> {
   const staff = app.divisions.capabilities(actor.roleIds).staff;
   if (!mayReadHistory({ userId: actor.userId, staff }, targetUserId)) {
-    throw new UserError("Only staff can list merits for another user.");
+    throw new UserError(
+      "Only staff can list merits for another user.",
+      "Run `/merits` without `member` to see your own.",
+    );
   }
   if (targetUserId === actor.userId) return baseNicknameFor(actor);
   const member = await app.discord.getMember(targetUserId);
-  if (member === null || member.isBot) throw new UserError(NOT_FOUND);
+  if (member === null || member.isBot) throw new UserError(...NOT_FOUND);
   return baseNicknameFor(member);
 }
 
@@ -108,7 +114,7 @@ const page = button({
   kind: "read",
   run: async (ix, app) => {
     const request = pageRequest(ix.args);
-    if (request === null) throw new UserError(NO_LONGER_ACTIVE);
+    if (request === null) throw new UserError(...STALE_CONTROL);
     await ix.deferUpdate();
     await app.discord.editReply(
       ix.token,

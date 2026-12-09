@@ -1,3 +1,4 @@
+import { NOTHING_MORE, type Refusal } from "../../actions/errors.ts";
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
@@ -12,22 +13,53 @@ import type {
   ReplacementPreview,
 } from "./store.ts";
 
-const TEXT: Readonly<Record<Exclude<Blocker["kind"], "in_event">, string>> = {
-  same_user: "The old and new accounts are the same account.",
-  old_missing:
+const TEXT: Readonly<Record<Exclude<Blocker["kind"], "in_event">, Refusal>> = {
+  same_user: [
+    "The old and new accounts are the same account.",
+    "Pick two different accounts.",
+  ],
+  old_missing: [
     "The old account has no record in Arbiter, so there is no history to move.",
-  new_missing: "The new account has no record in Arbiter yet.",
-  old_merged_elsewhere:
+    NOTHING_MORE,
+  ],
+  new_missing: [
+    "The new account has no record in Arbiter yet.",
+    "Run `/staff member migrate` again once the new account has joined this server.",
+  ],
+  old_merged_elsewhere: [
     "The old account was already replaced by a different account.",
-  new_merged:
-    "The new account was itself replaced by another account; choose the account the member uses now.",
+    NOTHING_MORE,
+  ],
+  new_merged: [
+    "The new account was itself replaced by another account.",
+    "Choose the account the member uses now.",
+  ],
 };
 
-export function blockerText(blocker: Blocker): string {
+export function blockerRefusal(blocker: Blocker): Refusal {
   if (blocker.kind === "in_event") {
-    return `The ${blocker.account} account has attendance in an event that is active or in review; finalize or cancel that event first.`;
+    return [
+      `The ${blocker.account} account has attendance in an event that is active or in review.`,
+      "Finalize or cancel that event first.",
+    ];
   }
   return TEXT[blocker.kind];
+}
+
+export const blockerText = (blocker: Blocker): string =>
+  blockerRefusal(blocker).join(" ");
+
+export function blockersRefusal(blockers: readonly Blocker[]): Refusal {
+  const refusals = blockers.map(blockerRefusal);
+  const steps = [
+    ...new Set(
+      refusals.map(([, next]) => next).filter((next) => next !== NOTHING_MORE),
+    ),
+  ];
+  return [
+    `${refusals.map(([reason]) => reason).join(" ")} Nothing was moved.`,
+    steps.length === 0 ? NOTHING_MORE : steps.join(" "),
+  ];
 }
 
 const CONTENT_MAX = 2000;
@@ -183,5 +215,7 @@ export function replacedText(
   );
 }
 
-export const newReplacedSince = (newId: string) =>
-  `History moved to <@${newId}>, but that account was itself replaced since, so I copied nothing more to it. Copy any roles it is missing by hand to the account the member uses now.`;
+export const newReplacedSince = (newId: string): Refusal => [
+  `History moved to <@${newId}>, but that account was itself replaced since, so I copied nothing more to it.`,
+  "Copy any roles it is missing by hand to the account the member uses now.",
+];

@@ -1,7 +1,7 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import {
   button,
   command,
@@ -57,7 +57,7 @@ export const nameRoutes: readonly Route[] = [
     kind: "ui",
     async run(ix, app) {
       const id = requestId.safeParse(ix.args[0]);
-      if (!id.success) throw new UserError(NO_LONGER_ACTIVE);
+      if (!id.success) throw new UserError(...STALE_CONTROL);
       const request = await findNameRequest(app.db, id.data);
       if (request === undefined) throw requestNotFound(id.data);
       if (request.status !== "PENDING") {

@@ -1,7 +1,7 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError } from "../../actions/errors.ts";
 import { clip, QUIET } from "../../actions/report.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import { actionStatus } from "../../db/schema/index.ts";
 import { ACTION_BUTTONS } from "../../incidents/action-buttons.ts";
 import type { App } from "../../app.ts";
@@ -13,6 +13,7 @@ import { button, command, group, type Route } from "../../discord/routes.ts";
 import {
   cancelAction,
   cancelPressAction,
+  noAction,
   retryFailedAction,
   retryPressAction,
 } from "./actions.ts";
@@ -34,11 +35,11 @@ async function showAction(
   id: number,
 ): Promise<void> {
   if (!Number.isSafeInteger(id) || id < 1) {
-    throw new UserError(NO_LONGER_ACTIVE);
+    throw new UserError(...STALE_CONTROL);
   }
   await ix.deferReply({ ephemeral: true });
   const found = await actionDetail(app.db, id);
-  if (found === undefined) throw new UserError(`There is no action A-${id}.`);
+  if (found === undefined) throw new UserError(...noAction(id));
   await app.discord.editReply(ix.token, showView(found.row, found.items));
 }
 

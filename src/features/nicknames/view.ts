@@ -1,3 +1,4 @@
+import type { Refusal } from "../../actions/errors.ts";
 import { QUIET, toCsv } from "../../actions/report.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR } from "../rank/view.ts";
@@ -13,8 +14,12 @@ export const NOT_IN_SERVER =
 
 export const NOT_IN_SERVER_NEXT = "Check you picked the right member.";
 
-export const NOT_STORED =
-  "I have no record of that member yet, so there is no stored nickname to sync. Nothing was changed. Accepting them with `/staff member accept`, or setting a name with `/staff nickname set`, saves one.";
+export const NOT_STORED_REFUSAL: Refusal = [
+  "I have no record of that member yet, so there is no stored nickname to sync. Nothing was changed.",
+  "Accepting them with `/staff member accept`, or setting a name with `/staff nickname set`, saves one.",
+];
+
+export const NOT_STORED = NOT_STORED_REFUSAL.join(" ");
 
 export const REPLACED =
   "That account has been replaced, so its nickname is left alone.";

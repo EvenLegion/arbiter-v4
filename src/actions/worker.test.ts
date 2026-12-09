@@ -89,7 +89,10 @@ test("input the action refuses is answered with the option's name", async () => 
       method: "editReply",
       args: [
         built.ix.token,
-        { content: "`name` must not be empty. Nothing was changed." },
+        {
+          content:
+            "`name` must not be empty. Nothing was changed. Try again with a valid value.",
+        },
       ],
     },
   ]);

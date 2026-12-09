@@ -3,7 +3,7 @@ import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { Member } from "../../discord/port.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import { nicknameStep, settleDivisions } from "../members/actions.ts";
 import { ensureUsers, isMergedAccount } from "../members/store.ts";
 import {
@@ -125,7 +125,7 @@ export const selectDivision = defineAction({
         "Nothing more to do.",
       );
     }
-    if (fresh.kind === "unknown") throw new UserError(NO_LONGER_ACTIVE);
+    if (fresh.kind === "unknown") throw new UserError(...STALE_CONTROL);
     const plan = await ctx.commit("plan", async () => fresh, {
       label: "Selection",
       result: plannedSelection,

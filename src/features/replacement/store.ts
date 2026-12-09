@@ -23,7 +23,7 @@ import {
 } from "../../db/schema/index.ts";
 import { ensureUsers, type Profile } from "../members/store.ts";
 import { uniteHistory } from "./unite.ts";
-import { blockerText } from "./view.ts";
+import { blockersRefusal } from "./view.ts";
 
 export type Tx = Pick<Db, "select" | "insert" | "update" | "delete">;
 
@@ -353,8 +353,7 @@ export async function replaceAccount(
   const assessment = await assess(tx, rows, pair);
   const { old, new: next } = assessment;
   if (old === undefined || next === undefined || assessment.blockers.length) {
-    const reasons = assessment.blockers.map(blockerText).join(" ");
-    throw new UserError(`${reasons} Nothing was moved.`);
+    throw new UserError(...blockersRefusal(assessment.blockers));
   }
   const [from, to] = [old.id, next.id];
   const reassign = async (

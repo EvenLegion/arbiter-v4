@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { GaveUp, UserError } from "../../actions/errors.ts";
+import {
+  GaveUp,
+  NOTHING_MORE,
+  UserError,
+  type Refusal,
+} from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { discordKindOf, discordReason } from "../../discord/replies.ts";
@@ -33,10 +38,21 @@ const answer = z.discriminatedUnion("kind", [
     reason: z.string(),
     discord: z.string().optional(),
   }),
-  z.object({ kind: z.literal("ended"), reason: z.string() }),
+  z.object({
+    kind: z.literal("ended"),
+    reason: z.string(),
+    refusal: z.tuple([z.string(), z.string()]).optional(),
+  }),
 ]);
 
 type Answer = z.output<typeof answer>;
+
+function firstSentence(message: string): Refusal {
+  const end = message.indexOf(". ");
+  return end === -1
+    ? [message, NOTHING_MORE]
+    : [message.slice(0, end + 1), message.slice(end + 2)];
+}
 
 async function sendPing(
   ctx: ActionContext,
@@ -45,9 +61,11 @@ async function sendPing(
   found: Awaited<ReturnType<typeof pingState>>,
 ): Promise<Answer> {
   if (found?.state !== "ACTIVE") {
+    const refusal = pingRefusal(found, ctx.config.channels.eventPing);
     return {
       kind: "ended",
-      reason: pingRefusal(found, ctx.config.channels.eventPing).message,
+      reason: refusal.message,
+      refusal: [refusal.reason, refusal.next],
     };
   }
   const { pingRoleId } = ctx.config.events;
@@ -112,7 +130,7 @@ export const eventPing = defineAction({
       .catch(async (error: unknown) => {
         if (!(error instanceof StepFailed)) throw error;
         await syncSummary();
-        throw new GaveUp(pingUnconfirmed(ctx.config.channels.eventPing));
+        throw new GaveUp(...pingUnconfirmed(ctx.config.channels.eventPing));
       });
     if (sent.kind === "sent") {
       await syncSummary();
@@ -124,7 +142,9 @@ export const eventPing = defineAction({
       );
       await syncSummary();
     }
-    if (sent.kind === "ended") throw new UserError(sent.reason);
+    if (sent.kind === "ended") {
+      throw new UserError(...(sent.refusal ?? firstSentence(sent.reason)));
+    }
     const outcome = sent.kind === "sent" ? PING_SENT : PING_REFUSED;
     await ctx.step(
       "audit",

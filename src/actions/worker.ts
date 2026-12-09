@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { NO_LONGER_ACTIVE } from "../discord/replies.ts";
+import { STALE_CONTROL } from "../discord/replies.ts";
 import type { RecordAction } from "../discord/router.ts";
 import {
   invalidInput,
   MaybeRecorded,
   mayHaveCommitted,
   UserError,
+  type Refusal,
 } from "./errors.ts";
 import {
   EXPIRY_NOTICE_MS,
@@ -36,17 +37,25 @@ export const STARTUP_WINDOW_MS = 5 * 60_000;
 export const FALLBACK_POLL_MS = 15 * 60_000;
 export const REPLY_TTL_MS = 15 * 60_000;
 export const RENEW_MS = 20_000;
-export const MAYBE_RECORDED =
-  "I could not confirm this was recorded. Check `/staff actions` before trying again.";
+const NOT_CONFIRMED: Refusal = [
+  "I could not confirm this was recorded.",
+  "Check `/staff actions` before trying again.",
+];
+
+export const MAYBE_RECORDED = NOT_CONFIRMED.join(" ");
 
 const startedBy = (row: ActionRow) =>
   row.actorDiscordUserId === null ? "the bot" : `<@${row.actorDiscordUserId}>`;
 
-export const alreadyRunning = (row: ActionRow) =>
-  `Already running as A-${row.id}, started by ${startedBy(row)} <t:${Math.floor(row.createdAt.getTime() / 1000)}:R>. Wait for it to finish, or stop it with \`/staff actions cancel\`.`;
+export const alreadyRunning = (row: ActionRow): Refusal => [
+  `Already running as A-${row.id}, started by ${startedBy(row)} <t:${Math.floor(row.createdAt.getTime() / 1000)}:R>.`,
+  "Wait for it to finish, or stop it with `/staff actions cancel`.",
+];
 
-export const JUST_ENDED =
-  "The run that was in the way has just ended. Try again.";
+export const JUST_ENDED: Refusal = [
+  "The run that was in the way has just ended.",
+  "Try again.",
+];
 
 export interface Actions {
   readonly workerId: string;
@@ -478,7 +487,7 @@ export function createActions(
       const duplicate = found.some((other) => other.dedupeKey === dedupeKey);
       if (dedupeKey !== null && duplicate) return undefined;
       const holder = found.find((other) => other.singletonKey === singletonKey);
-      throw new UserError(holder ? alreadyRunning(holder) : JUST_ENDED);
+      throw new UserError(...(holder ? alreadyRunning(holder) : JUST_ENDED));
     }
     if (inserted && row?.status === "RUNNING") launch(row);
     if (row?.status === "QUEUED") {
@@ -496,12 +505,12 @@ export function createActions(
     const found = await findByDedupeKey(db, dedupeKey).catch(
       (lookup: unknown) => {
         log.error({ err: [error, lookup], dedupeKey }, MAYBE_RECORDED);
-        throw new MaybeRecorded(MAYBE_RECORDED);
+        throw new MaybeRecorded(...NOT_CONFIRMED);
       },
     );
     if (found === undefined) {
       log.error({ err: error, dedupeKey }, MAYBE_RECORDED);
-      throw new MaybeRecorded(MAYBE_RECORDED);
+      throw new MaybeRecorded(...NOT_CONFIRMED);
     }
     log.warn(
       { err: error, ref: `A-${found.id}` },
@@ -523,7 +532,7 @@ export function createActions(
         const typed = error.issues[0]?.path[0] === "fields";
         if (ix.type === "command" || typed) throw invalidInput(error);
         log.warn({ err: error, kind: ref.kind }, "Control input refused");
-        throw new UserError(NO_LONGER_ACTIVE);
+        throw new UserError(...STALE_CONTROL);
       }
       await submit(ref.kind, input, {
         source: ix.type,

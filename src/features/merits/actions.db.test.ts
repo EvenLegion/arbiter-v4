@@ -199,7 +199,7 @@ test("a merit for a replaced account is refused and saves nothing", async () => 
     .where(eq(action.id, row!.id));
   expect(done).toMatchObject({
     status: "FAILED",
-    report: { headline: REPLACED_TARGET },
+    report: { headline: REPLACED_TARGET.join(" ") },
   });
   const awards = await database.db
     .select({ id: merit.id })
