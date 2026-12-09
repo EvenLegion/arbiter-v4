@@ -11,16 +11,15 @@ import {
 } from "./outcome.ts";
 import type { Steps } from "./steps.ts";
 
-const RULES: Record<
-  Cause,
-  {
-    refusal: boolean;
-    retryable: boolean;
-    attention: boolean;
-    postedWhenTold: boolean;
-    postedUntold: boolean;
-  }
-> = {
+const RETRYABLE = {
+  refusal: false,
+  retryable: true,
+  attention: true,
+  postedWhenTold: true,
+  postedUntold: true,
+};
+
+const RULES: Record<Cause, typeof RETRYABLE> = {
   user: {
     refusal: true,
     retryable: false,
@@ -28,13 +27,7 @@ const RULES: Record<
     postedWhenTold: false,
     postedUntold: true,
   },
-  gave_up: {
-    refusal: false,
-    retryable: false,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
+  gave_up: { ...RETRYABLE, retryable: false },
   setup: {
     refusal: true,
     retryable: false,
@@ -42,55 +35,13 @@ const RULES: Record<
     postedWhenTold: false,
     postedUntold: false,
   },
-  permission: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
-  discord: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
-  temporary: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
-  rate_limited: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
-  bug: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
-  interrupted: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
-  cancelled: {
-    refusal: false,
-    retryable: true,
-    attention: true,
-    postedWhenTold: true,
-    postedUntold: true,
-  },
+  permission: RETRYABLE,
+  discord: RETRYABLE,
+  temporary: RETRYABLE,
+  rate_limited: RETRYABLE,
+  bug: RETRYABLE,
+  interrupted: RETRYABLE,
+  cancelled: RETRYABLE,
 };
 
 const caller = {
