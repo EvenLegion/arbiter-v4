@@ -9,18 +9,13 @@ import { migrate } from "./db/migrate.ts";
 import { FakeDiscord } from "./discord/fake.ts";
 import { connectDiscord } from "./discord/live/client.ts";
 import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
-import {
-  crashIncident,
-  EXIT_POST_MS,
-  packageVersion,
-  readyIncident,
-  stoppingIncident,
-} from "./incidents/lifecycle.ts";
+import { packageVersion, readyIncident } from "./incidents/lifecycle.ts";
 import type { Incident } from "./incidents/render.ts";
 import { pausedIncident } from "./incidents/background.ts";
 import { gatewayWatch } from "./incidents/watch.ts";
 import { createIncidents } from "./incidents/reporter.ts";
 import { createLog } from "./log.ts";
+import { createProcessLifecycle } from "./process-lifecycle.ts";
 
 const READY_FILE = join(tmpdir(), "arbiter-ready");
 const INGRESS_SETTLE_MS = 5_000;
@@ -32,38 +27,21 @@ const startedAt = new Date();
 const notReady = () => rmSync(READY_FILE, { force: true });
 notReady();
 
-let announce: ((incident: Incident) => Promise<void>) | undefined;
-let stopIngress: () => void = () => undefined;
-let stopWork: () => void = () => undefined;
-let crashed: Promise<void> | undefined;
-const exitOnError = (what: string) => (error: unknown) => {
-  notReady();
-  log.fatal({ err: error }, `${what}; exiting`);
-  if (crashed !== undefined) return;
-  if (announce === undefined) process.exit(1);
-  stopIngress();
-  stopWork();
-  setTimeout(() => process.exit(1), EXIT_POST_MS + 500).unref();
-  crashed = announce(crashIncident(version, error)).finally(() => {
-    process.exit(1);
-  });
-};
-process.on("uncaughtException", exitOnError("Uncaught exception"));
-process.on("unhandledRejection", exitOnError("Unhandled rejection"));
-
-let shutdown: ((signal: NodeJS.Signals) => Promise<void>) | undefined;
-let stopping = false;
-const onSignal = (signal: NodeJS.Signals) => {
-  if (shutdown !== undefined) {
-    void shutdown(signal);
-    return;
-  }
-  notReady();
-  log.info({ signal }, "Stopping during startup, before any work was taken");
-  process.exit(0);
-};
-process.on("SIGTERM", onSignal);
-process.on("SIGINT", onSignal);
+const lifecycle = createProcessLifecycle({
+  log,
+  version,
+  exit: (code) => process.exit(code),
+  ready: {
+    mark: () => {
+      writeFileSync(READY_FILE, `${process.pid}\n`);
+    },
+    clear: notReady,
+  },
+});
+process.on("uncaughtException", lifecycle.crash("Uncaught exception"));
+process.on("unhandledRejection", lifecycle.crash("Unhandled rejection"));
+process.on("SIGTERM", lifecycle.signal);
+process.on("SIGINT", lifecycle.signal);
 
 const migrated = await migrate(config.databaseUrl);
 log.info(
@@ -117,7 +95,9 @@ const incidents = createIncidents({
 reportIncident = (incident) => {
   incidents.report(incident);
 };
-announce = (incident) => incidents.flushNow(incident, EXIT_POST_MS);
+lifecycle.announceWith((incident, withinMs) =>
+  incidents.flushNow(incident, withinMs),
+);
 const bot = await createApp(
   {
     config,
@@ -142,72 +122,63 @@ const bot = await createApp(
     },
   },
 );
-stopWork = () => {
-  void bot.app.actions.stop();
-};
-shutdown = stop;
-stopIngress =
-  live?.listen({
-    interaction: (ix) => bot.router.ingress(ix),
-    memberEvent: (event) => bot.memberEvent(event),
-  }) ?? (() => undefined);
-
-bot.app.actions.start();
-await bot.readyReviews();
-if (!stopping) goLive();
-
-function goLive(): void {
-  bot.housekeeping.start();
-  bot.tracker.start();
-  writeFileSync(READY_FILE, `${process.pid}\n`);
-  incidents.report(readyIncident(version));
-  log.info(
-    {
-      version,
-      discord: live === null ? "fake" : "live",
-      divisions: bot.app.divisions.list().length,
-      readyFile: READY_FILE,
-    },
-    "Ready: ingress on",
-  );
-  if (live !== null) {
-    bot.selfCheck.run().then(
-      (findings) => {
-        log.info({ problems: findings.length }, "Setup check done");
+await lifecycle.run({
+  openIngress: () =>
+    live?.listen({
+      interaction: (ix) => bot.router.ingress(ix),
+      memberEvent: (event) => bot.memberEvent(event),
+    }) ?? (() => undefined),
+  start: async () => {
+    bot.app.actions.start();
+    await bot.readyReviews();
+  },
+  goLive: () => {
+    bot.housekeeping.start();
+    bot.tracker.start();
+  },
+  wentLive: () => {
+    incidents.report(readyIncident(version));
+    log.info(
+      {
+        version,
+        discord: live === null ? "fake" : "live",
+        divisions: bot.app.divisions.list().length,
+        readyFile: READY_FILE,
       },
-      (error: unknown) => {
-        log.error({ err: error }, "Setup check could not run");
-      },
+      "Ready: ingress on",
     );
-  }
-}
-
-async function stop(signal: NodeJS.Signals): Promise<void> {
-  if (stopping) return;
-  stopping = true;
-  stopIngress();
-  notReady();
-  log.info({ signal }, "Stopping: ingress off");
-  gateway.stop();
-  bot.housekeeping.stop();
-  const [unfinished] = await Promise.all([
-    live?.settled(INGRESS_SETTLE_MS) ?? 0,
-    bot.settleMemberEvents(),
-  ]);
-  if (unfinished > 0) {
-    log.warn(
-      { unfinished },
-      "Stopping with interactions or member events still being handled",
-    );
-  }
-  bot.stop();
-  await bot.tracker.stop();
-  const handedBack = await bot.app.actions.stop();
-  await incidents.flushNow(stoppingIncident(version, handedBack), EXIT_POST_MS);
-  if (crashed !== undefined) await crashed;
-  await live?.destroy();
-  await db.close();
-  if (crashed !== undefined) await crashed;
-  log.info("Stopped");
-  process.exit(0);
-}
+    if (live !== null) {
+      bot.selfCheck.run().then(
+        (findings) => {
+          log.info({ problems: findings.length }, "Setup check done");
+        },
+        (error: unknown) => {
+          log.error({ err: error }, "Setup check could not run");
+        },
+      );
+    }
+  },
+  abandonWork: () => {
+    void bot.app.actions.stop();
+  },
+  stopTimers: () => {
+    gateway.stop();
+    bot.housekeeping.stop();
+  },
+  settle: async () => {
+    const [unfinished] = await Promise.all([
+      live?.settled(INGRESS_SETTLE_MS) ?? 0,
+      bot.settleMemberEvents(),
+    ]);
+    return unfinished;
+  },
+  stopWork: async () => {
+    bot.stop();
+    await bot.tracker.stop();
+    return bot.app.actions.stop();
+  },
+  close: async () => {
+    await live?.destroy();
+    await db.close();
+  },
+});
