@@ -13,9 +13,9 @@ export const MESSAGE_LIMIT = 2000;
 export const PREVIEW_NOTE =
   "Preview only: nothing was changed. Run it again with `apply` set to True to apply it.";
 
-export function row(
-  ...buttons: APIButtonComponent[]
-): APIActionRowComponent<APIButtonComponent> {
+export function row<Button extends APIButtonComponent>(
+  ...buttons: Button[]
+): APIActionRowComponent<Button> {
   return { type: ComponentType.ActionRow, components: buttons };
 }
 

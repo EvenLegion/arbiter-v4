@@ -1,6 +1,12 @@
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
-import { clip, COLOR, pageButton, row } from "../../discord/message-parts.ts";
+import {
+  clip,
+  COLOR,
+  field,
+  pageButton,
+  row,
+} from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import { badgeEarnedText, nextBadgeLine } from "../badges/view.ts";
 import { tierFor, type Progress } from "../rank/policy.ts";
@@ -42,7 +48,7 @@ export function historyView(options: {
             ? "No merit awards found."
             : entries.map(entryText).join("\n\n"),
         fields: [
-          { name: "Total Merits", value: String(summary.total), inline: true },
+          field("Total Merits", summary.total),
           { name: "Merit Awards", value: String(summary.awards), inline: true },
           {
             name: "Merit Awarding Events",

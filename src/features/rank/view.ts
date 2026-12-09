@@ -4,7 +4,13 @@ import {
   type APIEmbedField,
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
-import { COLOR, pageButton, row } from "../../discord/message-parts.ts";
+import {
+  COLOR,
+  field,
+  pageButton,
+  plural,
+  row,
+} from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import {
   LADDER_PAGES,
@@ -40,8 +46,7 @@ export function badgeName(tier: Tier, emojis: BadgeEmojis): string {
     .join(" ");
 }
 
-export const merits = (count: number) =>
-  `${count} merit${count === 1 ? "" : "s"}`;
+export const merits = (count: number) => plural(count, "merit");
 
 export function badgeFields(
   progress: Progress,
@@ -81,7 +86,7 @@ export function rankView(options: {
         title: `Rank for ${name}`,
         color: COLOR,
         fields: [
-          { name: "Total Merits", value: String(total), inline: true },
+          field("Total Merits", total),
           ...badgeFields(progress, emojis),
         ],
       },

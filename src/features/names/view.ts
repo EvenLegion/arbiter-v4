@@ -8,7 +8,7 @@ import {
 import { customId } from "../../discord/custom-id.ts";
 import type { Modal } from "../../discord/interactions.ts";
 import type { Message } from "../../discord/port.ts";
-import { row } from "../../discord/message-parts.ts";
+import { clip, row } from "../../discord/message-parts.ts";
 import { REQUESTED_NAME_MAX_LENGTH } from "./policy.ts";
 import type { NameRequest } from "./store.ts";
 
@@ -24,10 +24,7 @@ const STATUS_LABELS = {
   DENIED: "Denied",
 } as const;
 
-function trimmed(value: string, max: number): string {
-  const text = value.trim();
-  return text.length <= max ? text : `${text.slice(0, max - 3)}...`;
-}
+const trimmed = (value: string, max: number) => clip(value.trim(), max, "...");
 
 export function threadName(request: Pick<NameRequest, "id" | "requestedName">) {
   return trimmed(

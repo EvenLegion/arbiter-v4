@@ -1,3 +1,4 @@
+import { clip } from "../../discord/message-parts.ts";
 import { inArray, param, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { action } from "../../db/schema/index.ts";
@@ -108,11 +109,7 @@ function setupLine(setup: readonly string[] | undefined): string {
   if (setup === undefined) return "not run";
   if (setup.length === 0) return "no problems";
   return listed(
-    setup.map((finding) =>
-      finding.length <= FINDING_LENGTH
-        ? finding
-        : `${finding.slice(0, FINDING_LENGTH - 1)}…`,
-    ),
+    setup.map((finding) => clip(finding, FINDING_LENGTH)),
     FINDINGS_SHOWN,
     "(the log and the error channel have all of them)",
   );

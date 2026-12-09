@@ -1,3 +1,4 @@
+import { choiceName, plural } from "../../discord/message-parts.ts";
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { EVENT_TIERS, MERIT_TYPES } from "../../../db/seed/reference.ts";
 import {
@@ -7,7 +8,6 @@ import {
   group,
   type Route,
 } from "../../discord/routes.ts";
-import { merits } from "../rank/view.ts";
 import { eventCancel, eventSetup, eventStart } from "./actions.ts";
 import { eventAddChannel } from "./add-channel.ts";
 import { liveEventChoices, reservedChannels } from "./channel-store.ts";
@@ -17,7 +17,7 @@ import { stateLabel } from "./view.ts";
 
 const tierChoices = EVENT_TIERS.map((tier) => {
   const type = MERIT_TYPES.find((t) => t.code === tier.meritTypeCode);
-  const amount = merits(type?.meritAmount ?? 0);
+  const amount = plural(type?.meritAmount ?? 0, "merit");
   return {
     name: `${tier.name} ${tier.description} (${amount})`,
     value: tier.code,
@@ -111,9 +111,8 @@ const addChannelEvent = autocomplete({
   requires: "eventOperator",
   run: async (ix, app) =>
     (await liveEventChoices(app.db, ix.focused.value)).map((event) => ({
-      name: `${event.tierName} | ${event.name} | ${stateLabel(event.state)}`.slice(
-        0,
-        100,
+      name: choiceName(
+        `${event.tierName} | ${event.name} | ${stateLabel(event.state)}`,
       ),
       value: event.id,
     })),
