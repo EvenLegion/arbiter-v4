@@ -73,7 +73,7 @@ const REVIEW: Readonly<Record<ReviewStep, ReviewSpec>> = {
 
 export interface ReviewPage {
   readonly page: number;
-  readonly first: ReviewView | undefined;
+  readonly first?: ReviewView | undefined;
 }
 
 export interface ReviewThread extends TrackingThread {
@@ -87,7 +87,7 @@ export function reviewThread(
 ): ReviewThread {
   return {
     ...trackingThread(ctx, eventId, seed),
-    async review(as, shown = { page: 1, first: undefined }) {
+    async review(as, shown = { page: 1 }) {
       const spec = REVIEW[as];
       const options: StepOptions =
         spec.remedy === undefined
@@ -102,7 +102,7 @@ export function reviewThread(
         async () => {
           let { first } = shown;
           if (spec.checksImport === true) {
-            first = await loadReview(ctx.db, eventId);
+            first ??= await loadReview(ctx.db, eventId);
             if (first !== undefined && notImported(first)) {
               ctx.log.error({ eventId }, NOT_IMPORTED);
             }

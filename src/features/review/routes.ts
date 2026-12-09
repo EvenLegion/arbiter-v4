@@ -3,7 +3,7 @@ import { UserError } from "../../actions/errors.ts";
 import { STALE_CONTROL } from "../../discord/replies.ts";
 import { button, command, type Route } from "../../discord/routes.ts";
 import { eventNotFound } from "../events/view.ts";
-import { reviewDecide } from "./actions.ts";
+import { reviewDecide, reviewReady } from "./actions.ts";
 import { eventEnd } from "./end.ts";
 import { eventFinalize } from "./finalize.ts";
 import { eventResync } from "./resync.ts";
@@ -74,4 +74,10 @@ export const reviewRoutes: readonly Route[] = [
   submit,
 ];
 
-export const reviewEventActions = [eventEnd, eventResync];
+export const reviewActions = [
+  eventEnd,
+  eventResync,
+  reviewReady,
+  reviewDecide,
+  eventFinalize,
+];
