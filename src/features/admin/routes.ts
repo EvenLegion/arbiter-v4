@@ -1,5 +1,6 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError } from "../../actions/errors.ts";
+import { clip, QUIET } from "../../actions/report.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { actionStatus } from "../../db/schema/index.ts";
 import { ACTION_BUTTONS } from "../../incidents/action-buttons.ts";
@@ -15,6 +16,7 @@ import {
   retryFailedAction,
   retryPressAction,
 } from "./actions.ts";
+import { actionCounts, statusText } from "./status.ts";
 import { actionDetail, recentActions } from "./store.ts";
 import { listView, showView } from "./view.ts";
 
@@ -118,6 +120,25 @@ const retry = command({
   reply: "ephemeral",
 });
 
+const status = command({
+  name: "staff status",
+  description: "Whether the bot is healthy and what it is doing",
+  requires: "staff",
+  kind: "read",
+  run: async (ix, app) => {
+    await ix.deferReply({ ephemeral: true });
+    const counts = await actionCounts(
+      app.db,
+      app.clock.now(),
+      app.actions.bulkKinds,
+    );
+    await app.discord.editReply(ix.token, {
+      content: clip(statusText(app.status(), counts)),
+      ...QUIET,
+    });
+  },
+});
+
 export const adminRoutes: readonly Route[] = [
   staffActions,
   list,
@@ -127,4 +148,5 @@ export const adminRoutes: readonly Route[] = [
   showButton,
   retryButton,
   cancelButton,
+  status,
 ];

@@ -90,6 +90,7 @@ test("three refused posts suspend posting without rejecting, and one line says w
     "5 problems were only logged.",
   ]);
   expect(incidents.status().suspendedSince).toBeNull();
+  expect(incidents.status().refusedAt).toBeNull();
   incidents.stop();
 });
 

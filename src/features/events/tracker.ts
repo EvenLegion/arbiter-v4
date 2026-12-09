@@ -31,6 +31,13 @@ export interface Tracker {
   reload(): Promise<void>;
   refresh(): void;
   check(): Promise<void>;
+  active(): readonly ActiveEvent[];
+}
+
+export interface ActiveEvent {
+  readonly id: number;
+  readonly name: string;
+  readonly lastTickAt: Date;
 }
 
 interface Tracked {
@@ -235,6 +242,12 @@ export function createTracker(deps: {
   }
 
   return {
+    active: () =>
+      [...events.values()].map(({ id, name, lastTickAt }) => ({
+        id,
+        name,
+        lastTickAt,
+      })),
     start() {
       started = true;
       background("Loading active events", reload);

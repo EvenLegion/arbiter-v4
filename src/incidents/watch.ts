@@ -41,6 +41,7 @@ export interface GatewayWatch {
   up(): void;
   replaced(): void;
   stop(): void;
+  disconnectedSince(): Date | undefined;
 }
 
 export function gatewayWatch(report: Report, now: () => Date): GatewayWatch {
@@ -106,5 +107,6 @@ export function gatewayWatch(report: Report, now: () => Date): GatewayWatch {
       });
     },
     stop: clear,
+    disconnectedSince: () => since,
   };
 }

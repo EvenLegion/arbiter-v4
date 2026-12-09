@@ -125,7 +125,7 @@ export interface Step {
   ): Promise<z.output<S> | undefined>;
 }
 
-export type Services = Omit<App, "actions">;
+export type Services = Omit<App, "actions" | "status">;
 
 export interface ActionContext extends Services {
   readonly action: {
