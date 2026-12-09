@@ -103,7 +103,7 @@ The member who created the event.
 
 **Tracking thread**:
 The Discord thread created for an event, holding its summary, timeline and review.
-In code, `trackingThread(ctx, eventId)` in `src/features/events/thread.ts` is the one module that shows the event in it: handlers commit their change, then ask it to update the summary or post a line, and it records each as the right step.
+In code, `trackingThread(ctx, eventId)` in `src/features/events/thread.ts` shows the event in it: handlers commit their change, then ask it to update the summary or post a line, and it records each as the right step.
 
 **Tracked channel**:
 A voice channel whose occupants count as attending: the parent channel the event started in, plus child channels added later. A channel is reserved by at most one draft or active event.

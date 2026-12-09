@@ -24,7 +24,8 @@ interface SummarySpec {
   readonly copies: (view: EventView) => readonly SummaryKind[];
   readonly remedy?: (eventId: number) => string;
   readonly reuse?: true;
-  readonly frozen?: true;
+  readonly copiesFromSeed?: true;
+  readonly stores?: true;
 }
 
 const SUMMARY: Readonly<Record<SummaryStep, SummarySpec>> = {
@@ -39,7 +40,8 @@ const SUMMARY: Readonly<Record<SummaryStep, SummarySpec>> = {
     label: "Summary updated",
     copies: (view) => (LIVE.includes(view.state) ? BOTH : ["TRACKING_SUMMARY"]),
     remedy: resyncRemedy,
-    frozen: true,
+    copiesFromSeed: true,
+    stores: true,
   },
   thread: {
     step: "summary",
@@ -155,14 +157,6 @@ export function trackingThread(
 ): TrackingThread {
   let known = seed.view;
   const view = async () => known ?? (await load(ctx, eventId));
-  const direct = (spec: LineSpec, message: Message) => {
-    if (seed.threadId === undefined) {
-      throw new Error(`The ${spec.step} line needs the event's thread`);
-    }
-    return ctx.discord.sendMessage(seed.threadId, message, {
-      nonce: `${ctx.action.id}:${spec.nonce(0)}`,
-    });
-  };
   return {
     view,
     async summary(as = "updated") {
@@ -179,7 +173,9 @@ export function trackingThread(
         spec.step,
         async () => {
           const only =
-            spec.frozen === true ? spec.copies(await view()) : undefined;
+            spec.copiesFromSeed === true
+              ? spec.copies(await view())
+              : undefined;
           const settled = await syncSummary(
             ctx,
             eventId,
@@ -187,23 +183,34 @@ export function trackingThread(
             spec.reuse === true ? known : undefined,
           );
           known = settled;
-          return spec.frozen === true ? settled : undefined;
+          return spec.stores === true ? settled : undefined;
         },
         options,
       );
     },
     async post(line, message) {
       const spec = LINES[line];
+      if (spec.direct === true) {
+        const { threadId } = seed;
+        if (threadId === undefined || typeof message === "function") {
+          throw new Error(`The ${line} line needs a known thread and message`);
+        }
+        await ctx.step(
+          spec.step,
+          () =>
+            ctx.discord.sendMessage(threadId, message, {
+              nonce: `${ctx.action.id}:${spec.nonce(0)}`,
+            }),
+          once(spec),
+        );
+        return;
+      }
       await ctx.step(
         spec.step,
         async () => {
-          if (spec.direct === true && typeof message !== "function") {
-            return direct(spec, message);
-          }
           const shown = await view();
           const text = typeof message === "function" ? message(shown) : message;
           await postLine(ctx, spec.places(shown), text, spec.nonce);
-          return undefined;
         },
         once(spec),
       );
