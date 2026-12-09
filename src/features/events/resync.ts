@@ -20,7 +20,7 @@ export const eventResync = defineAction({
         "If its setup is still running, wait for the thread to appear; if setup failed, run `/event setup` again.",
       );
     }
-    await trackingThread(ctx, eventId).summary("resync");
+    await trackingThread(ctx, eventId, { view }).summary("resync");
     if (view.state !== "ENDED_PENDING_REVIEW") return;
     await ctx.commit(
       "ready",

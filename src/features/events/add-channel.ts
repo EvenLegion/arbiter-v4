@@ -3,7 +3,6 @@ import { UserError, type Refusal } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { addChild, stillHolds } from "./channel-store.ts";
 import { childName } from "./policy.ts";
-import type { EventView } from "./store.ts";
 import { trackingThread } from "./thread.ts";
 import {
   alreadyParent,
@@ -123,17 +122,13 @@ export const eventAddChannel = defineAction({
       },
       { label: "Sub channel saved", result: saved },
     );
-    const thread = trackingThread(ctx, eventId);
-    let view: EventView | undefined;
+    let parentId: string | null = null;
     if (added) {
+      const thread = trackingThread(ctx, eventId);
       await thread.summary();
-      view = await thread.view();
-    }
-    const parentId =
-      view?.channels.find((c) => c.kind === "PARENT_VC")?.channelId ?? null;
-    if (added) {
-      const notice = childNotice(actorId, channelId, parentId, name);
-      await thread.notice(channelId, notice);
+      parentId = await thread.notice(channelId, (parent) =>
+        childNotice(actorId, channelId, parent, name),
+      );
     }
     const rename = childName(input.rename);
     if (rename !== null) {

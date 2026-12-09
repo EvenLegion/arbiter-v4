@@ -224,7 +224,7 @@ export const eventSetup = defineAction({
         }),
       { label: "Event thread saved" },
     );
-    const thread = trackingThread(ctx, eventId);
+    const thread = trackingThread(ctx, eventId, { threadId });
     await orCancel(ctx, reserved, () => thread.summary("thread"));
     await thread.summary("voice");
     await thread.post("opened", setupLine(name, actorId));

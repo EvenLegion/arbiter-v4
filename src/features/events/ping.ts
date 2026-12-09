@@ -106,7 +106,7 @@ export const eventPing = defineAction({
       },
       { label: "Event Ping claimed", result: claimed },
     );
-    const thread = trackingThread(ctx, eventId);
+    const thread = trackingThread(ctx, eventId, { threadId: claim.threadId });
     const found = await pingState(ctx.db, eventId);
     const sent = await ctx
       .step("ping", () => sendPing(ctx, eventId, claim, found), {

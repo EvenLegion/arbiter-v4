@@ -2,7 +2,7 @@ import type { ActionContext, StepOptions } from "../../actions/steps.ts";
 import type { Message } from "../../discord/port.ts";
 import { BOTH, load, postLine, syncSummary, type Context } from "./messages.ts";
 import type { EventState, SummaryKind } from "./policy.ts";
-import type { EventView } from "./store.ts";
+import { loadEvent, type EventView } from "./store.ts";
 import {
   FEEDBACK_REMEDY,
   NOTICE_REMEDY,
@@ -24,6 +24,7 @@ interface SummarySpec {
   readonly copies: (view: EventView) => readonly SummaryKind[];
   readonly remedy?: (eventId: number) => string;
   readonly reuse?: true;
+  readonly frozen?: true;
 }
 
 const SUMMARY: Readonly<Record<SummaryStep, SummarySpec>> = {
@@ -38,6 +39,7 @@ const SUMMARY: Readonly<Record<SummaryStep, SummarySpec>> = {
     label: "Summary updated",
     copies: (view) => (LIVE.includes(view.state) ? BOTH : ["TRACKING_SUMMARY"]),
     remedy: resyncRemedy,
+    frozen: true,
   },
   thread: {
     step: "summary",
@@ -67,6 +69,7 @@ const parentOf = (view: EventView): string | null =>
 export type LineKind = "opened" | "timeline" | "feedback" | "host" | "audit";
 
 interface LineSpec {
+  readonly direct?: true;
   readonly step: string;
   readonly label: string;
   readonly remedy: string;
@@ -76,6 +79,7 @@ interface LineSpec {
 
 const LINES: Readonly<Record<LineKind, LineSpec>> = {
   opened: {
+    direct: true,
     step: "timeline",
     label: "Timeline line posted",
     remedy: THREAD_REMEDY,
@@ -104,6 +108,7 @@ const LINES: Readonly<Record<LineKind, LineSpec>> = {
     nonce: () => "hm",
   },
   audit: {
+    direct: true,
     step: "audit",
     label: "Audit line posted",
     remedy: THREAD_REMEDY,
@@ -132,15 +137,32 @@ export interface TrackingThread {
     line: LineKind,
     message: Message | ((view: EventView) => Message),
   ) => Promise<void>;
-  readonly notice: (child: string, message: Message) => Promise<void>;
+  readonly notice: (
+    child: string,
+    message: (parentId: string | null) => Message,
+  ) => Promise<string | null>;
+}
+
+export interface Known {
+  readonly view?: EventView;
+  readonly threadId?: string;
 }
 
 export function trackingThread(
   ctx: ThreadContext,
   eventId: number,
+  seed: Known = {},
 ): TrackingThread {
-  let known: EventView | undefined;
-  const view = async () => (known ??= await load(ctx, eventId));
+  let known = seed.view;
+  const view = async () => known ?? (await load(ctx, eventId));
+  const direct = (spec: LineSpec, message: Message) => {
+    if (seed.threadId === undefined) {
+      throw new Error(`The ${spec.step} line needs the event's thread`);
+    }
+    return ctx.discord.sendMessage(seed.threadId, message, {
+      nonce: `${ctx.action.id}:${spec.nonce(0)}`,
+    });
+  };
   return {
     view,
     async summary(as = "updated") {
@@ -156,12 +178,16 @@ export function trackingThread(
       await ctx.step(
         spec.step,
         async () => {
-          known = await syncSummary(
+          const only =
+            spec.frozen === true ? spec.copies(await view()) : undefined;
+          const settled = await syncSummary(
             ctx,
             eventId,
-            spec.copies,
+            only === undefined ? spec.copies : () => only,
             spec.reuse === true ? known : undefined,
           );
+          known = settled;
+          return spec.frozen === true ? settled : undefined;
         },
         options,
       );
@@ -171,28 +197,34 @@ export function trackingThread(
       await ctx.step(
         spec.step,
         async () => {
+          if (spec.direct === true && typeof message !== "function") {
+            return direct(spec, message);
+          }
           const shown = await view();
           const text = typeof message === "function" ? message(shown) : message;
           await postLine(ctx, spec.places(shown), text, spec.nonce);
+          return undefined;
         },
         once(spec),
       );
     },
     async notice(child, message) {
-      const shown = await view();
-      const places = { thread: shown.threadId, child, parent: parentOf(shown) };
+      const shown = known ?? (await loadEvent(ctx.db, eventId));
+      const parent = shown === undefined ? null : parentOf(shown);
+      const places = { thread: shown?.threadId ?? null, child, parent };
       for (const [key, label] of NOTICES) {
         const channelId = places[key];
         if (channelId === null) continue;
         await ctx.step(
           `notice-${key}`,
           () =>
-            ctx.discord.sendMessage(channelId, message, {
+            ctx.discord.sendMessage(channelId, message(parent), {
               nonce: `${ctx.action.id}:n${key}`,
             }),
           once({ label, remedy: NOTICE_REMEDY }),
         );
       }
+      return parent;
     },
   };
 }
