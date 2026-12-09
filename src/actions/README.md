@@ -10,10 +10,12 @@ error. Badge roles, nicknames and the medal role settle through it.
 
 Three loops look alike but stay out on purpose:
 
-- `settleDivisions` (`features/members/actions.ts`) stores one step per round
-  (`member:2`, `divisions:2`) and caps only the rounds that wrote. Retry reads
+- `settleDivisions` (`features/members/actions.ts`) stores a member-read step
+  and a separate divisions commit for each member snapshot it handles
+  (`member:2`, `divisions:2`), and caps only the rounds that wrote. Retry reads
   those stored step names.
-- `syncMemberships` (`features/divisions/sync.ts`) runs 4 rounds, each a
-  commit, and reports `settled: false` instead of throwing.
+- `syncMemberships` (`features/divisions/sync.ts`) runs up to 4 rounds,
+  each a commit, returns as soon as a round changes nothing, and reports
+  `settled: false` instead of throwing.
 - `settleMessages` (`features/events/messages.ts`) settles a whole view, not a
   list of members, and gathers every failure before throwing the worst.

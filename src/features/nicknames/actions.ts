@@ -205,8 +205,8 @@ export async function confirmNicknames(
   let written = new Map(items.map((item) => [item.key, item.nickname]));
   await settle(
     [...written.keys()],
-    async () => {
-      const users = await syncUsers(ctx.db, [...written.keys()]);
+    async (pending) => {
+      const users = await syncUsers(ctx.db, pending);
       const kept = new Map<string, string>();
       for (const [userId, nickname] of staleNicknames(users, written)) {
         if (!includeStaff && (await becameStaff(ctx, userId))) continue;

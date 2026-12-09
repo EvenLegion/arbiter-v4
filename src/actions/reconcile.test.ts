@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { DiscordError } from "../discord/port.ts";
-import { settle, SETTLE_ROUNDS } from "./reconcile.ts";
+import { settle } from "./reconcile.ts";
 
 test("settling stops once nothing changed, and gives up with the caller's words after the last round", async () => {
   const rounds: (readonly string[])[] = [];
@@ -14,9 +14,13 @@ test("settling stops once nothing changed, and gives up with the caller's words 
   );
   expect(rounds).toEqual([["a", "b"], ["b"]]);
 
+  const tried: number[] = [];
   const stuck = settle(
     ["a"],
-    async (pending) => pending,
+    async (pending, n) => {
+      tried.push(n);
+      return pending;
+    },
     (left) => `${left.length} still changed`,
   );
   await expect(stuck).rejects.toThrow(DiscordError);
@@ -24,6 +28,7 @@ test("settling stops once nothing changed, and gives up with the caller's words 
     kind: "unavailable",
     message: "1 still changed",
   });
+  expect(tried).toEqual([0, 1, 2]);
   let calls = 0;
   await settle(
     [],
@@ -34,5 +39,4 @@ test("settling stops once nothing changed, and gives up with the caller's words 
     () => "never",
   );
   expect(calls).toBe(0);
-  expect(SETTLE_ROUNDS).toBe(3);
 });
