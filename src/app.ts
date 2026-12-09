@@ -17,7 +17,6 @@ import {
   type DivisionCache,
 } from "./features/members/divisions.ts";
 import { createEchoFilter } from "./features/members/echo.ts";
-import { createMemberEventIntake } from "./features/members/intake.ts";
 import { allows } from "./features/members/policy.ts";
 import { reviewReady } from "./features/review/actions.ts";
 import { unreadyReviews } from "./features/review/store.ts";
@@ -26,6 +25,7 @@ import { createIncidents, type Incidents } from "./incidents/reporter.ts";
 import type { Gateway, Snapshot } from "./features/admin/status.ts";
 import { createSelfCheck, type SelfCheck } from "./incidents/self-check.ts";
 import { createHousekeeping, type Housekeeping } from "./housekeeping.ts";
+import { createMemberEventIntake } from "./member-event-intake.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;

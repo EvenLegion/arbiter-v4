@@ -36,6 +36,7 @@ export function createHousekeeping(app: App): Housekeeping {
       todo: "Old actions pile up and no daily summary is posted until it works; the log has the error.",
     },
   });
+  let running = false;
   let refresh: NodeJS.Timeout | undefined;
   let pruneTimer: NodeJS.Timeout | undefined;
   const refreshDivisions = () => {
@@ -51,7 +52,7 @@ export function createHousekeeping(app: App): Housekeeping {
     );
   };
   const schedulePrune = (delayMs: number) => {
-    pruneTimer = setTimeout(prune, delayMs);
+    if (running) pruneTimer = setTimeout(prune, delayMs);
   };
   function prune(): void {
     submitPrune(app)
@@ -73,10 +74,12 @@ export function createHousekeeping(app: App): Housekeeping {
   }
   return {
     start() {
+      running = true;
       refresh = setInterval(refreshDivisions, DIVISION_REFRESH_MS);
       prune();
     },
     stop() {
+      running = false;
       clearInterval(refresh);
       clearTimeout(pruneTimer);
     },

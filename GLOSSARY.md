@@ -159,7 +159,7 @@ Read the truth, compare with the other side, apply the difference. Used for divi
 _Avoid_: sync (in code names for new work)
 
 **Member-event intake**:
-Turns a member join or role change from Discord into a recorded action: it decides whether the event is relevant, retries a database that did not answer, and posts an incident when it cannot record it. At shutdown it waits up to 10 s for events still being recorded (`src/features/members/intake.ts`).
+Turns a member join or role change from Discord into a recorded action: it decides whether the event is relevant, retries a database that did not answer, and posts an incident when it cannot record it. At shutdown it waits up to 10 s for events still being recorded (`src/member-event-intake.ts`).
 
 **Echo**:
 A role change event caused by the bot's own role edit in the last minute. It records no action.
