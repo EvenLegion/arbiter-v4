@@ -52,6 +52,9 @@ export const TIMELINE_REMEDY =
 export const FEEDBACK_REMEDY =
   "Check the voice channels' chats. I will not send it again.";
 
+export const NOTICE_REMEDY =
+  "Check the event thread and the channels. I will not send it again.";
+
 export const RESERVED_NEXT =
   "Nothing was changed. Use another voice channel, or end or cancel that event first.";
 

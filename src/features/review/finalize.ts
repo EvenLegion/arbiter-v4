@@ -12,13 +12,7 @@ import {
 } from "../badges/reconcile.ts";
 import { badgeEarnedText } from "../badges/view.ts";
 import { actorOf, button } from "../events/actions.ts";
-import { load, postTimeline, syncEventMessages } from "../events/messages.ts";
-import type { EventView } from "../events/store.ts";
-import {
-  summaryRemedy,
-  THREAD_REMEDY,
-  TIMELINE_REMEDY,
-} from "../events/view.ts";
+import { trackingThread } from "../events/thread.ts";
 import { ensureUsers } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import { tierFor } from "../rank/policy.ts";
@@ -70,20 +64,6 @@ const RANK_SYNC =
   "Run `/staff rank sync apply:True` to set any badge roles still missing.";
 
 const LEFT = `${discordReason("unknown_member")} Their award stands.`;
-
-async function postHostLine(
-  ctx: ActionContext,
-  eventId: number,
-  known: EventView | undefined,
-): Promise<void> {
-  const view = known ?? (await load(ctx, eventId));
-  if (view.threadId === null) return;
-  await ctx.discord.sendMessage(
-    view.threadId,
-    hostMeritLine(view.hostDiscordUserId),
-    { nonce: `${ctx.action.id}:hm` },
-  );
-}
 
 async function settleAwarded(
   ctx: ActionContext,
@@ -217,41 +197,13 @@ export const eventFinalize = defineAction({
         result: finalized,
       },
     );
-    let view: EventView | undefined;
-    await ctx.step(
-      "summary",
-      async () => {
-        view = await syncEventMessages(ctx, eventId);
-      },
-      {
-        label: "Summary updated",
-        required: false,
-        remedy: summaryRemedy(eventId),
-      },
-    );
-    await ctx.step(
-      "timeline",
-      () =>
-        postTimeline(
-          ctx,
-          eventId,
-          submittedLine(result.name, actorId, mode),
-          view,
-        ),
-      {
-        label: "Timeline line posted",
-        mode: "once",
-        required: false,
-        remedy: TIMELINE_REMEDY,
-      },
-    );
+    const thread = trackingThread(ctx, eventId);
+    await thread.summary();
+    await thread.post("timeline", submittedLine(result.name, actorId, mode));
     if (mode === "with") {
-      await ctx.step("host", () => postHostLine(ctx, eventId, view), {
-        label: "Host line posted",
-        mode: "once",
-        required: false,
-        remedy: THREAD_REMEDY,
-      });
+      await thread.post("host", (view) =>
+        hostMeritLine(view.hostDiscordUserId),
+      );
     }
     await ctx.step("review", () => syncReview(ctx, eventId), {
       label: "Review message updated",

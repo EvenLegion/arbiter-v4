@@ -17,7 +17,7 @@ import {
 import { loadEvent, type EventView, type MessageRef } from "./store.ts";
 import { summaryFooter, summaryView } from "./view.ts";
 
-type Context = Pick<ActionContext, "db" | "discord" | "action">;
+export type Context = Pick<ActionContext, "db" | "discord" | "action">;
 
 const ROUNDS = 3;
 
@@ -49,7 +49,7 @@ export interface Placement {
 
 function summaryTargets(
   view: EventView,
-  only: readonly SummaryKind[] | undefined,
+  only: readonly SummaryKind[],
 ): Target[] {
   const parent = view.channels.find((c) => c.kind === "PARENT_VC");
   const all = [
@@ -57,9 +57,7 @@ function summaryTargets(
     { kind: "TRACKING_SUMMARY_PARENT_VC", channelId: parent?.channelId },
   ] as const;
   return all.flatMap(({ kind, channelId }) =>
-    channelId === null ||
-    channelId === undefined ||
-    (only !== undefined && !only.includes(kind))
+    channelId === null || channelId === undefined || !only.includes(kind)
       ? []
       : [{ eventId: view.id, kind, channelId, footer: summaryFooter(view.id) }],
   );
@@ -158,48 +156,18 @@ export async function settleMessages<V>(
   );
 }
 
-export function syncEventMessages(
+export async function postLine(
   ctx: Context,
-  eventId: number,
-  options: {
-    readonly only?: readonly SummaryKind[];
-    readonly view?: EventView | undefined;
-  } = {},
-): Promise<EventView> {
-  return settleMessages(
-    ctx,
-    eventId,
-    () => load(ctx, eventId),
-    (view) =>
-      summaryTargets(view, options.only).map((target) => ({
-        target,
-        stored: view.messages.find((m) => m.kind === target.kind),
-        message: summaryView(view),
-      })),
-    options.view,
-  );
-}
-
-export async function postTimeline(
-  ctx: Context,
-  eventId: number,
+  channels: readonly string[],
   message: Message,
-  known?: EventView,
-  tag: "tl" | "fb" = "tl",
+  nonce: (index: number) => string,
 ): Promise<void> {
-  const view = known ?? (await load(ctx, eventId));
-  const thread = tag === "tl" ? view.threadId : null;
-  const tracked = view.channels
-    .filter((c) => c.kind === "PARENT_VC" || c.kind === "CHILD_VC")
-    .map((c) => c.channelId);
-  const channels = [
-    ...new Set([...(thread === null ? [] : [thread]), ...tracked]),
-  ];
   const failures: unknown[] = [];
   for (const [index, channelId] of channels.entries()) {
-    const nonce = `${ctx.action.id}:${tag}${index}`;
     try {
-      await ctx.discord.sendMessage(channelId, message, { nonce });
+      await ctx.discord.sendMessage(channelId, message, {
+        nonce: `${ctx.action.id}:${nonce(index)}`,
+      });
     } catch (error) {
       failures.push(error);
     }
@@ -211,5 +179,27 @@ export async function postTimeline(
     "unavailable",
     `Timeline sent to ${channels.length - failures.length} of ${channels.length} channels`,
     { cause: worst },
+  );
+}
+
+export const BOTH = ["TRACKING_SUMMARY", "TRACKING_SUMMARY_PARENT_VC"] as const;
+
+export function syncSummary(
+  ctx: Context,
+  eventId: number,
+  copies: (view: EventView) => readonly SummaryKind[] = () => BOTH,
+  first?: EventView,
+): Promise<EventView> {
+  return settleMessages(
+    ctx,
+    eventId,
+    () => load(ctx, eventId),
+    (view) =>
+      summaryTargets(view, copies(view)).map((target) => ({
+        target,
+        stored: view.messages.find((m) => m.kind === target.kind),
+        message: summaryView(view),
+      })),
+    first,
   );
 }

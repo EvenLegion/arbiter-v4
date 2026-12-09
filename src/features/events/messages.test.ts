@@ -3,7 +3,7 @@ import { createDb } from "../../db/client.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { createLog } from "../../log.ts";
-import { postTimeline, syncEventMessages } from "./messages.ts";
+import { postLine, syncSummary } from "./messages.ts";
 import type { EventView } from "./store.ts";
 
 const db = createDb("postgres://127.0.0.1:1/arbiter_test", {
@@ -41,11 +41,11 @@ test("a channel that refuses a timeline line does not stop the others", async ()
   const discord = new FakeDiscord();
   discord.failNext("sendMessage", new DiscordError("unknown_channel"));
 
-  const posted = postTimeline(
+  const posted = postLine(
     { db, discord, action },
-    3,
+    ["thread", "main", "sub"],
     { content: "x" },
-    view,
+    (index) => `tl${index}`,
   );
 
   await expect(posted).rejects.toThrow("Timeline sent to 2 of 3 channels");
@@ -56,11 +56,11 @@ test("a rate limit after one channel got the line does not send it again", async
   const discord = new FakeDiscord();
   discord.failNext("sendMessage", new DiscordError("rate_limited"));
 
-  const posted = postTimeline(
+  const posted = postLine(
     { db, discord, action },
-    3,
+    ["thread", "main", "sub"],
     { content: "x" },
-    view,
+    (index) => `tl${index}`,
   );
 
   await expect(posted).rejects.toThrow("Timeline sent to 2 of 3 channels");
@@ -70,7 +70,7 @@ test("a summary copy that cannot be edited does not stop the other", async () =>
   const discord = new FakeDiscord();
   discord.failNext("editMessage", new DiscordError("unknown_channel"));
 
-  const synced = syncEventMessages({ db, discord, action }, 3, { view });
+  const synced = syncSummary({ db, discord, action }, 3, undefined, view);
 
   await expect(synced).rejects.toThrow("unknown_channel");
   expect(discord.calls.map((call) => [call.method, call.args[0]])).toEqual([

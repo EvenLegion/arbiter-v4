@@ -9,7 +9,6 @@ import {
 import { eventSessionState } from "../../db/schema/index.ts";
 import type { Message } from "../../discord/port.ts";
 import { STALE_CONTROL } from "../../discord/replies.ts";
-import { postTimeline, syncEventMessages } from "./messages.ts";
 import {
   isExpectedDuration,
   parentChannelName,
@@ -24,9 +23,9 @@ import {
   storeThread,
   threadClaims,
   transitionEvent,
-  type EventView,
   type Host,
 } from "./store.ts";
+import { trackingThread } from "./thread.ts";
 import {
   cancelLine,
   eventNotFound,
@@ -39,10 +38,7 @@ import {
   startLine,
   setupFailedKept,
   STILL_SETTING_UP,
-  summaryRemedy,
-  THREAD_REMEDY,
   threadFailed,
-  TIMELINE_REMEDY,
   threadStarter,
 } from "./view.ts";
 
@@ -228,42 +224,10 @@ export const eventSetup = defineAction({
         }),
       { label: "Event thread saved" },
     );
-    let view: EventView | undefined;
-    await orCancel(ctx, reserved, () =>
-      ctx.step(
-        "summary",
-        async () => {
-          const only = ["TRACKING_SUMMARY"] as const;
-          view = await syncEventMessages(ctx, eventId, { only });
-        },
-        { label: "Summary posted in the thread" },
-      ),
-    );
-    await ctx.step(
-      "voice-summary",
-      async () => {
-        const only = ["TRACKING_SUMMARY_PARENT_VC"] as const;
-        await syncEventMessages(ctx, eventId, { only, view });
-      },
-      {
-        label: "Summary posted in the voice channel's chat",
-        required: false,
-        remedy: summaryRemedy(eventId),
-      },
-    );
-    await ctx.step(
-      "timeline",
-      () =>
-        ctx.discord.sendMessage(threadId, setupLine(name, actorId), {
-          nonce: `${ctx.action.id}:tl`,
-        }),
-      {
-        label: "Timeline line posted",
-        mode: "once",
-        required: false,
-        remedy: THREAD_REMEDY,
-      },
-    );
+    const thread = trackingThread(ctx, eventId, { threadId });
+    await orCancel(ctx, reserved, () => thread.summary("thread"));
+    await thread.summary("voice");
+    await thread.post("opened", setupLine(name, actorId));
     await ctx.step(
       "rename",
       async () => {
@@ -329,28 +293,9 @@ const fromDraft = (change: {
       },
       { label: change.label, result: z.string() },
     );
-    let view: EventView | undefined;
-    await ctx.step(
-      "summary",
-      async () => {
-        view = await syncEventMessages(ctx, eventId);
-      },
-      {
-        label: "Summary updated",
-        required: false,
-        remedy: summaryRemedy(eventId),
-      },
-    );
-    await ctx.step(
-      "timeline",
-      () => postTimeline(ctx, eventId, change.line(name, actorId), view),
-      {
-        label: "Timeline line posted",
-        mode: "once",
-        required: false,
-        remedy: TIMELINE_REMEDY,
-      },
-    );
+    const thread = trackingThread(ctx, eventId);
+    await thread.summary();
+    await thread.post("timeline", change.line(name, actorId));
   },
 });
 

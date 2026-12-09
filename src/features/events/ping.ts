@@ -9,9 +9,9 @@ import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { discordKindOf, discordReason } from "../../discord/replies.ts";
 import { actorOf, button, eventIdOf } from "./actions.ts";
-import { syncEventMessages } from "./messages.ts";
 import { definiteRefusal } from "./policy.ts";
 import { claimPing, pingState, releasePing, type PingClaim } from "./store.ts";
+import { trackingThread } from "./thread.ts";
 import {
   PING_REFUSED,
   PING_SENT,
@@ -20,8 +20,6 @@ import {
   pingNotSent,
   pingRefusal,
   pingUnconfirmed,
-  summaryRemedy,
-  THREAD_REMEDY,
 } from "./view.ts";
 
 const claimed = z.object({
@@ -108,18 +106,7 @@ export const eventPing = defineAction({
       },
       { label: "Event Ping claimed", result: claimed },
     );
-    const syncSummary = () =>
-      ctx.step(
-        "summary",
-        async () => {
-          await syncEventMessages(ctx, eventId);
-        },
-        {
-          label: "Summary updated",
-          required: false,
-          remedy: summaryRemedy(eventId),
-        },
-      );
+    const thread = trackingThread(ctx, eventId, { threadId: claim.threadId });
     const found = await pingState(ctx.db, eventId);
     const sent = await ctx
       .step("ping", () => sendPing(ctx, eventId, claim, found), {
@@ -129,38 +116,24 @@ export const eventPing = defineAction({
       })
       .catch(async (error: unknown) => {
         if (!(error instanceof StepFailed)) throw error;
-        await syncSummary();
+        await thread.summary();
         throw new GaveUp(...pingUnconfirmed(ctx.config.channels.eventPing));
       });
     if (sent.kind === "sent") {
-      await syncSummary();
+      await thread.summary();
     } else {
       await ctx.commit(
         "release",
         (tx) => releasePing(tx, eventId, new Date(claim.at)),
         { label: "Event Ping claim released" },
       );
-      await syncSummary();
+      await thread.summary();
     }
     if (sent.kind === "ended") {
       throw new UserError(...(sent.refusal ?? firstSentence(sent.reason)));
     }
     const outcome = sent.kind === "sent" ? PING_SENT : PING_REFUSED;
-    await ctx.step(
-      "audit",
-      () =>
-        ctx.discord.sendMessage(
-          claim.threadId,
-          pingAudit(claim.name, actorId, outcome),
-          { nonce: `${ctx.action.id}:audit` },
-        ),
-      {
-        label: "Audit line posted",
-        mode: "once",
-        required: false,
-        remedy: THREAD_REMEDY,
-      },
-    );
+    await thread.post("audit", pingAudit(claim.name, actorId, outcome));
     if (sent.kind === "refused") {
       throw pingNotSent(
         sent.discord ?? discordKindOf(sent.reason),
