@@ -124,10 +124,7 @@ export function recordCause(step: StepRecord): Cause | undefined {
   return step.kind === "rate_limited" ? "rate_limited" : "discord";
 }
 
-export const EXPECTED_DISCORD: readonly string[] = [
-  "cannot_dm",
-  "unknown_member",
-];
+const EXPECTED_DISCORD: readonly string[] = ["cannot_dm", "unknown_member"];
 
 export const expectedKind = (kind: string | undefined): boolean =>
   EXPECTED_DISCORD.includes(kind ?? "");
