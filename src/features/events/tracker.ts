@@ -3,14 +3,13 @@ import type { Clock } from "../../clock.ts";
 import type { Config } from "../../config.ts";
 import type { Db } from "../../db/client.ts";
 import { event, eventChannel } from "../../db/schema/index.ts";
-import { DiscordError, type Discord, type Member } from "../../discord/port.ts";
+import { DiscordError, type Discord } from "../../discord/port.ts";
 import { classify } from "../../actions/errors.ts";
 import type { Incidents } from "../../incidents/reporter.ts";
 import type { Log } from "../../log.ts";
 import { FALLBACK_POLL_MS, STARTUP_WINDOW_MS } from "../../actions/worker.ts";
-import { ensureUsers } from "../members/store.ts";
-import { isDue, runsTooLong, TRACKED_KINDS, voiceSnapshot } from "./policy.ts";
-import { tickEvent } from "./tick.sql.ts";
+import { createAttendance, type AttendanceSample } from "./attendance.ts";
+import { isDue, runsTooLong, TRACKED_KINDS } from "./policy.ts";
 
 export const CHECK_MS = 5_000;
 
@@ -46,9 +45,7 @@ interface Tracked {
   lastTickAt: Date;
   channelIds: readonly string[];
   retry?: {
-    readonly sample: readonly Member[];
-    readonly channels: number;
-    readonly at: Date;
+    readonly sample: AttendanceSample;
     readonly failures: number;
   };
 }
@@ -65,8 +62,12 @@ export function createTracker(deps: {
   const seconds = deps.config.events.trackingIntervalSeconds;
   const startupReloadMs = Math.min(STARTUP_RELOAD_MS, seconds * 1_000);
   let events = new Map<number, Tracked>();
-  const seen = new Set<string>();
-  const missing = new Set<string>();
+  const attendance = createAttendance({
+    discord,
+    intervalSeconds: seconds,
+    remembersMembers: true,
+    missing: { log, incidents },
+  });
   const overdue = new Set<number>();
   const timers = new Set<NodeJS.Timeout>();
   const pending = new Set<Promise<void>>();
@@ -141,51 +142,12 @@ export function createTracker(deps: {
     pending.add(run);
   }
 
-  async function sample(
-    tracked: Tracked,
-    channelIds: readonly string[],
-  ): Promise<Member[]> {
-    const lists: (Member[] | null)[] = [];
-    for (const channelId of channelIds) {
-      const members = await discord.voiceMembers(channelId);
-      const key = `${tracked.id}:${channelId}`;
-      if (members !== null) missing.delete(key);
-      else if (!missing.has(key)) {
-        missing.add(key);
-        log.warn({ eventId: tracked.id, channelId }, "Tracked channel missing");
-        incidents.report({
-          key: `tracked-channel:${tracked.id}:${channelId}`,
-          severity: "warning",
-          title: `A tracked channel no longer exists · ${tracked.name}`,
-          body: `**${tracked.name}** tracks a channel that no longer exists (${channelId}). Attendance there is not counted.`,
-          todo: "If the event is still running, add the channel people moved to with `/event add-channel` and ask them to join it; if it is over, end it.",
-        });
-      }
-      lists.push(members);
-    }
-    return voiceSnapshot(lists);
-  }
-
   async function tick(tracked: Tracked, checkedAt: Date): Promise<void> {
-    const now = tracked.retry?.at ?? checkedAt;
-    let present = tracked.retry?.sample;
-    const channelIds = tracked.channelIds;
-    const channels = tracked.retry?.channels ?? channelIds.length;
-    if (present === undefined && !discord.gatewayReady()) return;
+    let taken = tracked.retry?.sample;
     try {
-      present ??= await sample(tracked, channelIds);
-      const unseen = present.filter((member) => !seen.has(member.userId));
-      if (unseen.length > 0) {
-        await ensureUsers(db, unseen);
-        for (const member of unseen) seen.add(member.userId);
-      }
-      const result = await tickEvent(db, {
-        eventId: tracked.id,
-        now,
-        intervalSeconds: seconds,
-        channels,
-        discordUserIds: present.map((member) => member.userId),
-      });
+      taken ??= (await attendance.sample(tracked, checkedAt)) ?? undefined;
+      if (taken === undefined) return;
+      const result = await attendance.credit(db, taken);
       delete tracked.retry;
       if (!result.active) events.delete(tracked.id);
       else if (result.stale) await reload();
@@ -193,8 +155,8 @@ export function createTracker(deps: {
       log.debug({ eventId: tracked.id, ...result }, "Attendance tick");
     } catch (error) {
       const failures = (tracked.retry?.failures ?? 0) + 1;
-      if (present !== undefined && failures <= RETRIES) {
-        tracked.retry = { sample: present, channels, at: now, failures };
+      if (taken !== undefined && failures <= RETRIES) {
+        tracked.retry = { sample: taken, failures };
         log.warn({ err: error, eventId: tracked.id }, "Tick failed; retrying");
         return;
       }

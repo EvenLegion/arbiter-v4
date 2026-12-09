@@ -1,16 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import type { Tx } from "../../actions/store.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import type { Member } from "../../discord/port.ts";
-import { event, eventChannel } from "../../db/schema/index.ts";
-import { ensureUsers } from "../members/store.ts";
 import { actorOf, button, eventIdOf } from "../events/actions.ts";
+import { createAttendance } from "../events/attendance.ts";
 import { reservedChannels } from "../events/channel-store.ts";
-import { isDue, TRACKED_KINDS, voiceSnapshot } from "../events/policy.ts";
 import { eventState } from "../events/store.ts";
 import type { TrackingThread } from "../events/thread.ts";
-import { tickEvent } from "../events/tick.sql.ts";
 import {
   ENDED_CHANNEL_NAME,
   endLine,
@@ -39,55 +33,6 @@ async function renameParent(
   );
 }
 
-interface DueSample {
-  readonly channels: number;
-  readonly present: readonly Member[];
-}
-
-async function sampleIfDue(
-  ctx: ActionContext,
-  eventId: number,
-  now: Date,
-): Promise<DueSample | null> {
-  const row = await ctx.db.query.event.findFirst({
-    where: and(eq(event.id, eventId), eq(event.state, "ACTIVE")),
-    columns: { trackingLastTickAt: true, startedAt: true },
-    with: {
-      channels: {
-        columns: { channelId: true },
-        where: inArray(eventChannel.kind, [...TRACKED_KINDS]),
-      },
-    },
-  });
-  const last = row?.trackingLastTickAt ?? row?.startedAt ?? null;
-  const seconds = ctx.config.events.trackingIntervalSeconds;
-  if (row === undefined || last === null || !isDue(last, now, seconds)) {
-    return null;
-  }
-  if (!ctx.discord.gatewayReady()) return null;
-  const lists = await Promise.all(
-    row.channels.map((c) => ctx.discord.voiceMembers(c.channelId)),
-  );
-  return { channels: row.channels.length, present: voiceSnapshot(lists) };
-}
-
-async function creditSample(
-  ctx: ActionContext,
-  tx: Tx,
-  eventId: number,
-  now: Date,
-  sample: DueSample,
-): Promise<void> {
-  await ensureUsers(tx, sample.present);
-  await tickEvent(tx, {
-    eventId,
-    now,
-    intervalSeconds: ctx.config.events.trackingIntervalSeconds,
-    channels: sample.channels,
-    discordUserIds: sample.present.map((m) => m.userId),
-  });
-}
-
 export const eventEnd = defineAction({
   kind: "event.end",
   input: button,
@@ -95,11 +40,15 @@ export const eventEnd = defineAction({
     const eventId = eventIdOf(input.args);
     const actorId = actorOf(ctx);
     const now = ctx.clock.now();
-    const sample = await sampleIfDue(ctx, eventId, now);
+    const attendance = createAttendance({
+      discord: ctx.discord,
+      intervalSeconds: ctx.config.events.trackingIntervalSeconds,
+    });
+    const sample = await attendance.sampleIfDue(ctx.db, eventId, now);
     const name = await ctx.commit(
       "end",
       async (tx) => {
-        if (sample !== null) await creditSample(ctx, tx, eventId, now, sample);
+        if (sample !== null) await attendance.credit(tx, sample);
         const ended = await endEvent(tx, eventId, now);
         if (ended !== undefined) return ended;
         const state = await eventState(tx, eventId);
