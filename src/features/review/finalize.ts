@@ -1,15 +1,11 @@
 import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
+import { applyAndConfirm } from "../../actions/reconcile.ts";
 import { ItemWarning, UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { discordReason, STALE_CONTROL } from "../../discord/replies.ts";
-import {
-  CONFIRM_BATCH,
-  confirmBatches,
-  reconcileBadge,
-  settleBadges,
-} from "../badges/reconcile.ts";
+import { reconcileBadge, settleBadges } from "../badges/reconcile.ts";
 import { badgeEarnedText } from "../badges/view.ts";
 import { actorOf, button } from "../events/actions.ts";
 import { ensureUsers } from "../members/store.ts";
@@ -88,11 +84,13 @@ async function settleAwarded(
   );
   if (plan === undefined) return false;
   const gone = new Set<string>();
-  if (plan.badges.length > 0) {
-    const summary = await ctx.forEachItem(
-      "badges",
-      plan.badges,
-      async (item) => {
+  const { applied } = await applyAndConfirm(ctx, plan.badges, {
+    apply: {
+      name: "badges",
+      label: "Badge roles",
+      required: false,
+      remedy: RANK_SYNC,
+      one: async (item) => {
         if (item.left) throw new ItemWarning(LEFT);
         const member = { userId: item.key, roleIds: item.roleIds };
         try {
@@ -107,28 +105,19 @@ async function settleAwarded(
           throw error;
         }
       },
-      { label: "Badge roles", required: false, remedy: RANK_SYNC },
-    );
-    const problems = new Set(summary.problems.map((problem) => problem.key));
-    for (const problem of summary.problems) {
-      if (problem.note === LEFT) gone.add(problem.key);
-    }
-    const changed = plan.badges.flatMap((item) =>
-      item.left || problems.has(item.key) ? [] : [item.key],
-    );
-    if (changed.length > 0) {
-      await ctx.forEachItem(
-        "confirm",
-        confirmBatches(changed),
-        (batch) =>
-          settleBadges(ctx, batch.userIds, (ids) => meritTotals(ctx.db, ids)),
-        {
-          label: `Confirm badge roles (batches of ${CONFIRM_BATCH})`,
-          required: false,
-          remedy: RANK_SYNC,
-        },
-      );
-    }
+    },
+    confirm: {
+      stored: "fan-out",
+      name: "confirm",
+      label: "Confirm badge roles",
+      remedy: RANK_SYNC,
+      batch: (userIds) =>
+        settleBadges(ctx, userIds, (ids) => meritTotals(ctx.db, ids)),
+    },
+    skipConfirm: (item) => item.left,
+  });
+  for (const problem of applied?.problems ?? []) {
+    if (problem.note === LEFT) gone.add(problem.key);
   }
   const dms = plan.dms.filter((item) => !gone.has(item.key));
   if (dms.length === 0) return true;

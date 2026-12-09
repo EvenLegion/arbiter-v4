@@ -19,3 +19,18 @@ Three loops look alike but stay out on purpose:
   `settled: false` instead of throwing.
 - `settleMessages` (`features/events/messages.ts`) settles a whole view, not a
   list of members, and gathers every failure before throwing the worst.
+
+`applyAndConfirm` is the bulk shape that follows a feature's plan step: apply
+the change to each member as a fan-out, drop the members that failed or
+warned (and any the feature skips, such as members who left), then confirm the
+rest by settling them again. Rank sync, finalize, event medals, nickname sync
+and dev sync use it. The plan step stays in each feature, since its result
+differs per feature.
+
+Its `confirm.stored` says how the confirm is stored, not how it behaves:
+`"fan-out"` confirms in batches of 20 as a fan-out, `"step"` confirms everyone
+as one step. Nickname sync and dev sync store their confirm as one step, the
+others as a fan-out, and retry reads the stored record as it was written, so
+the two cannot be merged without breaking the retry of an action recorded by
+the other version. The confirm runs only when at least one member changed
+(D680).

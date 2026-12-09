@@ -1,5 +1,6 @@
 import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
+import { applyAndConfirm } from "../../actions/reconcile.ts";
 import { UserError } from "../../actions/errors.ts";
 import {
   defineAction,
@@ -13,12 +14,7 @@ import {
   type BadgeRoleIssue,
   type BadgesPlan,
 } from "../badges/policy.ts";
-import {
-  CONFIRM_BATCH,
-  confirmBatches,
-  reconcileBadge,
-  settleBadges,
-} from "../badges/reconcile.ts";
+import { reconcileBadge, settleBadges } from "../badges/reconcile.ts";
 import { isMergedAccount, mergedAccounts } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import {
@@ -124,32 +120,23 @@ export async function reconcileBadges(
     },
     { label: names.planLabel, result: z.array(plannedItem) },
   );
-  if (items.length === 0) return 0;
-  const summary = await ctx.forEachItem(
-    names.items,
-    items,
-    async (item) => {
-      const member = { userId: item.key, roleIds: item.roleIds };
-      await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
-    },
-    { label: "Badge roles" },
-  );
-  const problems = new Set(summary.problems.map((problem) => problem.key));
-  const changed = items.flatMap((item) =>
-    problems.has(item.key) ? [] : [item.key],
-  );
-  if (changed.length > 0) {
-    await ctx.forEachItem(
-      names.confirm,
-      confirmBatches(changed),
-      (batch) => settleBadges(ctx, batch.userIds, totalsOf(ctx)),
-      {
-        label: `${names.confirmLabel} (batches of ${CONFIRM_BATCH})`,
-        required: false,
-        remedy: "Run the same command again; it checks each member again.",
+  await applyAndConfirm(ctx, items, {
+    apply: {
+      name: names.items,
+      label: "Badge roles",
+      one: async (item) => {
+        const member = { userId: item.key, roleIds: item.roleIds };
+        await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
       },
-    );
-  }
+    },
+    confirm: {
+      stored: "fan-out",
+      name: names.confirm,
+      label: names.confirmLabel,
+      remedy: "Run the same command again; it checks each member again.",
+      batch: (userIds) => settleBadges(ctx, userIds, totalsOf(ctx)),
+    },
+  });
   return items.length;
 }
 

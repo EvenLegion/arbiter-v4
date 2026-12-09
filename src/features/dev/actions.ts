@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
+import { applyAndConfirm } from "../../actions/reconcile.ts";
 import {
   defineAction,
   type ActionContext,
@@ -43,26 +44,33 @@ const nicknameItems = (rows: readonly SyncRow[]) =>
     problem: row.action === "failed" ? row.reason : null,
   }));
 
-async function setNicknames(
+type NicknameItem = z.infer<typeof nicknameItem>;
+
+async function refuseOrWrite(
+  item: NicknameItem,
+  write: (item: NicknameItem) => Promise<void>,
+): Promise<void> {
+  if (item.problem !== null) {
+    throw new UserError(
+      item.problem,
+      item.problem === EMPTY_NICKNAME
+        ? "Set a base name with `/staff nickname set`."
+        : "Set a shorter base name with `/staff nickname set`.",
+    );
+  }
+  await write(item);
+}
+
+async function writtenNicknames(
   ctx: ActionContext,
-  items: readonly z.infer<typeof nicknameItem>[],
-  write: (item: z.infer<typeof nicknameItem>) => Promise<void>,
-): Promise<readonly z.infer<typeof nicknameItem>[]> {
+  items: readonly NicknameItem[],
+  write: (item: NicknameItem) => Promise<void>,
+): Promise<readonly NicknameItem[]> {
   if (items.length === 0) return [];
   const summary = await ctx.forEachItem(
     "nicknames",
     items,
-    async (item) => {
-      if (item.problem !== null) {
-        throw new UserError(
-          item.problem,
-          item.problem === EMPTY_NICKNAME
-            ? "Set a base name with `/staff nickname set`."
-            : "Set a shorter base name with `/staff nickname set`.",
-        );
-      }
-      await write(item);
-    },
+    (item) => refuseOrWrite(item, write),
     { label: "Nicknames" },
   );
   const failed = new Set(summary.problems.map((problem) => problem.key));
@@ -84,24 +92,22 @@ export const syncMembers = defineAction({
       },
       { label: "Nickname plan", result: z.array(nicknameItem) },
     );
-    const written = await setNicknames(ctx, planned, (item) =>
-      writeNickname(ctx, item, { reason: SYNC_REASON, includeStaff: false }),
-    );
-    if (written.length > 0) {
-      await ctx.step(
-        "nicknames-confirm",
-        () =>
-          confirmNicknames(ctx, written, {
-            reason: SYNC_REASON,
-            includeStaff: false,
-          }),
-        {
-          label: "Nickname confirm",
-          required: false,
-          remedy: "Run the sync again.",
-        },
-      );
-    }
+    const options = { reason: SYNC_REASON, includeStaff: false };
+    const { changed: written } = await applyAndConfirm(ctx, planned, {
+      apply: {
+        name: "nicknames",
+        label: "Nicknames",
+        one: (item) =>
+          refuseOrWrite(item, () => writeNickname(ctx, item, options)),
+      },
+      confirm: {
+        stored: "step",
+        name: "nicknames-confirm",
+        label: "Nickname confirm",
+        remedy: "Run the sync again.",
+        all: (items) => confirmNicknames(ctx, items, options),
+      },
+    });
     const badges =
       ctx.config.badges.roleIds.size === 0
         ? null
@@ -162,7 +168,7 @@ export const transformNicknames = defineAction({
       },
     );
     const reason = transformReason(transform);
-    const written = await setNicknames(ctx, plan.items, (item) =>
+    const written = await writtenNicknames(ctx, plan.items, (item) =>
       ctx.discord.setNickname(item.key, item.nickname, reason),
     );
     const notWritten = (plan.counts["change"] ?? 0) - written.length;

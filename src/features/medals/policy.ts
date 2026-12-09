@@ -151,22 +151,3 @@ export function checkSingle(target: SingleTarget): SingleCheck {
   if (target.member.roleIds.includes(target.roleId)) return { kind: "has" };
   return { kind: "give" };
 }
-
-export interface ConfirmBatch {
-  readonly key: string;
-  readonly userIds: readonly string[];
-}
-
-export function confirmedRecipients(
-  batches: readonly ConfirmBatch[],
-  confirmed: {
-    readonly skipped: number;
-    readonly problems: readonly { readonly key: string }[];
-  },
-): string[] {
-  if (confirmed.skipped > 0) return [];
-  const unconfirmed = new Set(confirmed.problems.map((problem) => problem.key));
-  return batches.flatMap((batch) =>
-    unconfirmed.has(batch.key) ? [] : batch.userIds,
-  );
-}
