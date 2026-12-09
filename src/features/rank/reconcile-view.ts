@@ -1,4 +1,5 @@
 import type { SetupProblem } from "../../actions/setup.ts";
+import type { Refusal } from "../../actions/errors.ts";
 import { toCsv } from "../../actions/report.ts";
 import { badgeRoleEnvName } from "../../config.ts";
 import type { Message } from "../../discord/port.ts";
@@ -37,8 +38,10 @@ export const missingBadgeRoles = (
     )} to an existing role in the bot's environment file and restart it, then staff run the same command again.`,
 });
 
-export const NOT_IN_SERVER =
-  "Selected user is not in this server, or is a bot.";
+export const NOT_IN_SERVER: Refusal = [
+  "Selected user is not in this server, or is a bot.",
+  "Pick a member who is in this server.",
+];
 
 export const NOTHING_TO_DO =
   "Every member already has the right badge role. Nothing was changed.";
@@ -54,7 +57,14 @@ export const memberReconciled = (userId: string, changed: boolean) =>
     ? `Updated <@${userId}>'s badge role.`
     : `<@${userId}> already has the right badge role. Nothing was changed.`;
 
-export function notManageable(issues: readonly BadgeRoleIssue[]): string {
+export function notManageable(issues: readonly BadgeRoleIssue[]): Refusal {
+  return [
+    manageText(issues),
+    "Check I have Manage Roles and that those roles are below mine in Server Settings, or ask the bot's owner to fix their IDs, then run the command again.",
+  ];
+}
+
+function manageText(issues: readonly BadgeRoleIssue[]): string {
   const shared = issues.filter((issue) => issue.problem === "division");
   const sharedText =
     shared.length === 0

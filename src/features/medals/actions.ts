@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { NOTHING_MORE, UserError } from "../../actions/errors.ts";
 import {
   defineAction,
   type ActionContext,
@@ -37,7 +37,7 @@ const item = (userId: string) => ({ key: userId, label: `<@${userId}>` });
 
 async function readRole(app: Pick<Services, "discord">, roleId: string) {
   const role = medalRole(await app.discord.listRoles(), roleId);
-  if (!role.ok) throw new UserError(role.refusal);
+  if (!role.ok) throw new UserError(...role.refusal);
   return role;
 }
 
@@ -50,9 +50,9 @@ export async function readEventPlan(
     readRole(app, roleId),
     medalEvent(app.db, eventId, medalEventSince(app.clock.now())),
   ]);
-  if (found === undefined) throw new UserError(MEDAL_REFUSALS.event);
+  if (found === undefined) throw new UserError(...MEDAL_REFUSALS.event);
   const refusal = eventMedalRefusal(found.state);
-  if (refusal !== null) throw new UserError(refusal);
+  if (refusal !== null) throw new UserError(...refusal);
   const [meritIds, members] = await Promise.all([
     meritRecipients(app.db, eventId),
     app.discord.listMembers(),
@@ -86,12 +86,12 @@ export const giveMedal = defineAction({
       "check",
       async (tx) => {
         const role = medalRole(roles, input.medal);
-        if (!role.ok) throw new UserError(role.refusal);
+        if (!role.ok) throw new UserError(...role.refusal);
         const eventId = input.event ?? null;
         const since = medalEventSince(ctx.clock.now());
         const found =
           eventId === null ? null : await medalEvent(tx, eventId, since);
-        if (found === undefined) throw new UserError(MEDAL_REFUSALS.event);
+        if (found === undefined) throw new UserError(...MEDAL_REFUSALS.event);
         const eligible = await singleEligibility(tx, {
           discordUserId: input.member,
           eventId,
@@ -104,7 +104,7 @@ export const giveMedal = defineAction({
           ...eligible,
           member,
         });
-        if (result.kind === "refused") throw new UserError(result.refusal);
+        if (result.kind === "refused") throw new UserError(...result.refusal);
         const eventName = found?.name ?? null;
         return { has: result.kind === "has", roleName: role.name, eventName };
       },
@@ -124,7 +124,7 @@ export const giveMedal = defineAction({
         ctx.discord.sendDm(input.member, medalDm(roleName, eventName), {
           nonce: `${ctx.action.id}:dm`,
         }),
-      { label: "DM", mode: "once", required: false },
+      { label: "DM", mode: "once", required: false, remedy: NOTHING_MORE },
     );
     return givenOne(roleName, input.member);
   },
@@ -223,7 +223,7 @@ export const giveEventMedal = defineAction({
             nonce: `${ctx.action.id}:${BigInt(member.key).toString(36)}`,
           });
         },
-        { label: "DMs", mode: "once", required: false },
+        { label: "DMs", mode: "once", required: false, remedy: NOTHING_MORE },
       );
     }
     return givenMany(roleName, eventName, changed.length);

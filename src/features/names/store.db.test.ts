@@ -133,7 +133,7 @@ test("a second pending request is refused, and only one action finishes an unfin
     linkReviewThread(tx, first.request.id, "300000000000000001"),
   );
   await expect(request(requester, opening.id)).rejects.toThrow(
-    new UserError(alreadyPending("300000000000000001")),
+    new UserError(...alreadyPending("300000000000000001")),
   );
   const rows = await db
     .select({ id: nameChangeRequest.id })
@@ -206,5 +206,7 @@ test("a request from a replaced account that waited on the surviving user's lock
   await untilWaitingOnLock();
   gate.resolve();
   await first;
-  await expect(second).rejects.toThrow(new UserError(alreadyPending(threadId)));
+  await expect(second).rejects.toThrow(
+    new UserError(...alreadyPending(threadId)),
+  );
 });

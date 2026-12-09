@@ -7,7 +7,7 @@ test("a member event that could not be recorded names the member and the repair"
   const member = buildMember({ userId: "77" });
   const incident = memberEventIncident(
     { type: "memberJoined", member, guildName: "G", joinedAt: null },
-    new MaybeRecorded("Could not confirm."),
+    new MaybeRecorded("Could not confirm.", "Check."),
   );
   expect(incident.triggeredBy).toBe("A member joining: <@77>");
   expect(incident.todo).toContain("`member:` <@77>");
@@ -20,7 +20,7 @@ test("a member event that could not be recorded names the member and the repair"
         guildName: "G",
         joinedAt: null,
       },
-      new MaybeRecorded("Could not confirm."),
+      new MaybeRecorded("Could not confirm.", "Check."),
     ).key,
   );
 });

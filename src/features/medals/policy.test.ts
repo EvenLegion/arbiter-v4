@@ -1,3 +1,4 @@
+import type { Refusal } from "../../actions/errors.ts";
 import { describe, expect, test } from "vitest";
 import {
   cannotManage,
@@ -20,7 +21,7 @@ const B = "100000000000000002";
 const C = "100000000000000003";
 const D = "100000000000000004";
 
-const refused = (refusal: string) => ({ kind: "refused", refusal });
+const refused = (refusal: Refusal) => ({ kind: "refused", refusal });
 
 test("the recipients are members with a MERIT decision who lack the role", () => {
   const members = [

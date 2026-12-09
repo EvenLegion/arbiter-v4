@@ -8,7 +8,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { UserError } from "../../actions/errors.ts";
+import { UserError, type Refusal } from "../../actions/errors.ts";
 import type { Db } from "../../db/client.ts";
 import {
   action,
@@ -64,17 +64,25 @@ export const requestNotFound = (requestId: number): UserError =>
     "Nothing was changed. Nothing more to do.",
   );
 
-export const TOO_LONG_TO_REQUEST =
-  "Requested name is too long once any division prefix is added. Please submit a shorter name that fits Discord nickname limits.";
+export const TOO_LONG_TO_REQUEST: Refusal = [
+  "Requested name is too long once any division prefix is added.",
+  "Please submit a shorter name that fits Discord nickname limits.",
+];
 
-export const TOO_LONG_TO_APPROVE =
-  "Cannot approve this request because the resulting nickname, including any division prefix, would exceed Discord limits. Ask the requester for a shorter name.";
+export const TOO_LONG_TO_APPROVE: Refusal = [
+  "Cannot approve this request because the resulting nickname, including any division prefix, would exceed Discord limits.",
+  "Ask the requester for a shorter name.",
+];
 
-export const TOO_LONG_TO_EDIT =
-  "Edited requested name is too long once any division prefix is added. Please choose a shorter name.";
+export const TOO_LONG_TO_EDIT: Refusal = [
+  "Edited requested name is too long once any division prefix is added.",
+  "Please choose a shorter name.",
+];
 
-export const alreadyPending = (threadId: string) =>
-  `You already have a pending name change request: <#${threadId}>. Wait for staff to review it.`;
+export const alreadyPending = (threadId: string): Refusal => [
+  `You already have a pending name change request: <#${threadId}>.`,
+  "Wait for staff to review it.",
+];
 
 const requester = aliasedTable(user, "requester");
 const reviewerUser = aliasedTable(user, "reviewer");
@@ -161,7 +169,7 @@ export async function createNameRequest(
   const { pending } = first;
   if (pending !== null) {
     if (pending.reviewThreadId !== null) {
-      throw new UserError(alreadyPending(pending.reviewThreadId));
+      throw new UserError(...alreadyPending(pending.reviewThreadId));
     }
     const [other] = await tx
       .select({ id: action.id })
@@ -196,7 +204,7 @@ export async function createNameRequest(
     return { request: unfinished, resumed: true };
   }
   if (!fitsNickname(input.requestedName, divisionsOf(rows))) {
-    throw new UserError(TOO_LONG_TO_REQUEST);
+    throw new UserError(...TOO_LONG_TO_REQUEST);
   }
   const currentName = first.discordNickname || first.discordUsername;
   const [created] = await tx
@@ -277,7 +285,7 @@ export async function reviewNameRequest(
   const { request, divisions } = await lockPending(tx, input.requestId);
   const approve = input.decision === "approve";
   if (approve && !fitsNickname(request.requestedName, divisions)) {
-    throw new UserError(TOO_LONG_TO_APPROVE);
+    throw new UserError(...TOO_LONG_TO_APPROVE);
   }
   const status = approve ? "APPROVED" : "DENIED";
   await tx
@@ -317,7 +325,7 @@ export async function editNameRequest(
 ): Promise<{ readonly request: NameRequest; readonly previousName: string }> {
   const { request, divisions } = await lockPending(tx, input.requestId);
   if (!fitsNickname(input.requestedName, divisions)) {
-    throw new UserError(TOO_LONG_TO_EDIT);
+    throw new UserError(...TOO_LONG_TO_EDIT);
   }
   await tx
     .update(nameChangeRequest)

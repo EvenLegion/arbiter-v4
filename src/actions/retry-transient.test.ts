@@ -32,7 +32,7 @@ test("a transient failure is retried after each delay, and any other error is th
   waited.length = 0;
   await expect(
     retryTransient(
-      () => Promise.reject(new UserError("Already running")),
+      () => Promise.reject(new UserError("Already running.", "Wait.")),
       [1_000],
       wait,
     ),
@@ -43,7 +43,7 @@ test("a transient failure is retried after each delay, and any other error is th
   await retryTransient(
     async () => {
       maybe += 1;
-      if (maybe === 1) throw new UserError("May have been recorded");
+      if (maybe === 1) throw new UserError("May have been recorded.", "Check.");
     },
     [1_000],
     wait,

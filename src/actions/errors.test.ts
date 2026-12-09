@@ -16,8 +16,8 @@ const connectionLost = Object.assign(new Error("terminating connection"), {
 
 test.each([
   [
-    new UserError("Event is not active"),
-    { kind: "user", message: "Event is not active" },
+    new UserError("Event is not active.", "Start it first."),
+    { kind: "user", message: "Event is not active. Start it first." },
   ],
   [
     new DiscordError("permission"),
@@ -62,7 +62,9 @@ test("transient errors back off 5 s, 30 s, 2 min, 10 min, then fail", () => {
 });
 
 test("a UserError fails at once and a rate limit reschedules without an attempt", () => {
-  expect(retry(classify(new UserError("No")), 0, MAX_ATTEMPTS)).toEqual({
+  expect(
+    retry(classify(new UserError("No.", "Try again.")), 0, MAX_ATTEMPTS),
+  ).toEqual({
     status: "FAILED",
     attempts: 0,
   });

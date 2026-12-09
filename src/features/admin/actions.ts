@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { UserError, type Refusal } from "../../actions/errors.ts";
 import type { ActionStatus } from "../../actions/machine.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { retryAction, type RetryRefusal } from "../../actions/retry.ts";
@@ -24,7 +24,8 @@ async function cancel(ctx: ActionContext, id: number): Promise<string> {
       const found = await requestCancel(tx, id, ctx.clock.now());
       if (found === undefined) {
         throw new UserError(
-          `${ref} is not queued or running, so there is nothing to cancel. Check it with \`/staff actions show\`.`,
+          `${ref} is not queued or running, so there is nothing to cancel.`,
+          `Check it with \`/staff actions show action:${id}\`.`,
         );
       }
       return found;
@@ -79,11 +80,16 @@ const NOT_FAILED: Record<ActionStatus, string> = {
   RUNNING: "is running now.",
 };
 
-function refusalParts(id: number, refusal: RetryRefusal): [string, string?] {
+export const noAction = (id: number): Refusal => [
+  `There is no action A-${id}.`,
+  "Use `/staff actions list` to find it; actions are deleted 90 days after they end.",
+];
+
+function refusalParts(id: number, refusal: RetryRefusal): Refusal {
   const ref = `A-${id}`;
   switch (refusal.reason) {
     case "missing":
-      return [`There is no action ${ref}.`];
+      return noAction(id);
     case "not_failed":
       return [`${ref} ${NOT_FAILED[refusal.status]}`, SHOW(id)];
     case "refused":
@@ -204,7 +210,11 @@ export const retryPressAction = defineAction({
           messageId,
           retriedPost(id, retries, ctx.action.actorDiscordUserId),
         ),
-      { label: "Error channel post marked as retried", required: false },
+      {
+        label: "Error channel post marked as retried",
+        required: false,
+        remedy: `The retry is queued; follow it with \`/staff actions show action:${id}\`.`,
+      },
     );
     return reply;
   },
@@ -265,6 +275,7 @@ export const digestAction = defineAction({
         label: "Summary handed to the error channel",
         mode: "once",
         required: false,
+        remedy: "The summary is on this action's report. Nothing more to do.",
       },
     );
     return `${incident.title}\n\n${incident.body ?? ""}`;

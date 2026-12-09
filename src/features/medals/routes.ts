@@ -55,7 +55,8 @@ const give = command({
   run: async (ix, app) => {
     const roleId = String(ix.options["medal"] ?? "");
     const eventId = ix.options["event"];
-    if (typeof eventId !== "number") throw new UserError(MEDAL_REFUSALS.target);
+    if (typeof eventId !== "number")
+      throw new UserError(...MEDAL_REFUSALS.target);
     await ix.deferReply({ ephemeral: true });
     const plan = await readEventPlan(app, roleId, eventId);
     await app.discord.editReply(ix.token, previewView(plan));

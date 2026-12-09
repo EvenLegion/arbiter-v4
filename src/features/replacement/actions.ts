@@ -3,7 +3,9 @@ import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { settleBadge } from "../badges/reconcile.ts";
 import { profile, settleDivisions } from "../members/actions.ts";
-import { GaveUp } from "../../actions/errors.ts";
+import { GaveUp, NOTHING_MORE } from "../../actions/errors.ts";
+import { badgeRemedy } from "../merits/view.ts";
+import { nicknameRemedy } from "../nicknames/view.ts";
 import { isMergedAccount } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import { NicknameTooLong } from "../nicknames/policy.ts";
@@ -18,6 +20,9 @@ import { capabilityRoleIds } from "../divisions/policy.ts";
 import { newReplacedSince, replacedText } from "./view.ts";
 
 const snowflake = z.string().regex(/^\d{17,20}$/);
+
+const ROLE_COPY_REMEDY =
+  "Give that role to the new account by hand. While the old account is still in the server, running `/staff member migrate` again with the same accounts also copies it.";
 
 const counts = z.object({
   nameChanges: z.number(),
@@ -98,12 +103,20 @@ async function settleNewAccount(ctx: ActionContext, userId: string) {
         throw new DiscordError("invalid", error.message, { cause: error });
       }
     },
-    { label: "Nickname", required: false },
+    {
+      label: "Nickname",
+      required: false,
+      remedy: nicknameRemedy(userId, true),
+    },
   );
   await ctx.step(
     "badge",
     () => settleBadge(ctx, userId, totalOf(ctx), divisions.member),
-    { label: "Badge role (new account)", required: false },
+    {
+      label: "Badge role (new account)",
+      required: false,
+      remedy: badgeRemedy(userId),
+    },
   );
 }
 
@@ -131,7 +144,11 @@ export const replaceMember = defineAction({
       await ctx.step(
         `role:${role.id}`,
         () => ctx.discord.addRole(newId, role.id, reason),
-        { label: `Role ${role.name}`, required: false },
+        {
+          label: `Role ${role.name}`,
+          required: false,
+          remedy: ROLE_COPY_REMEDY,
+        },
       );
     }
     if (read.newMember !== null && !replacedSince) {
@@ -141,9 +158,10 @@ export const replaceMember = defineAction({
       await ctx.step("badge:old", () => settleBadge(ctx, oldId, totalOf(ctx)), {
         label: "Badge role (old account)",
         required: false,
+        remedy: badgeRemedy(oldId),
       });
     }
-    if (replacedSince) throw new GaveUp(newReplacedSince(newId));
+    if (replacedSince) throw new GaveUp(...newReplacedSince(newId));
     const text = replacedText(pair, result, read.copy);
     const token = ctx.action.replyToken;
     await ctx.step(
@@ -152,7 +170,11 @@ export const replaceMember = defineAction({
         if (token === null) return Promise.resolve();
         return ctx.discord.editReply(token, { content: text, components: [] });
       },
-      { label: "Result shown on the preview", required: false },
+      {
+        label: "Result shown on the preview",
+        required: false,
+        remedy: NOTHING_MORE,
+      },
     );
     return text;
   },

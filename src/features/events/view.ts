@@ -3,7 +3,7 @@ import {
   ComponentType,
   type APIButtonComponent,
 } from "discord-api-types/v10";
-import { UserError } from "../../actions/errors.ts";
+import { UserError, type Refusal } from "../../actions/errors.ts";
 import { QUIET } from "../../actions/report.ts";
 import type { Config } from "../../config.ts";
 import { customId } from "../../discord/custom-id.ts";
@@ -203,14 +203,20 @@ export function reservedMessage(channelId: string, holder: Holder): string {
 export const setupDone = (eventName: string, threadId: string) =>
   `Event draft **${eventName}** is ready in <#${threadId}>.`;
 
-export const threadFailed = (channelId: string) =>
-  `Not started: I could not set up the event thread, so I cancelled the draft and <#${channelId}> is free again. Run \`/event setup\` again; if it fails the same way, ask staff to check my permissions in the tracking channel.`;
+export const threadFailed = (channelId: string): Refusal => [
+  `Not started: I could not set up the event thread, so I cancelled the draft and <#${channelId}> is free again.`,
+  "Run `/event setup` again; if it fails the same way, ask staff to check my permissions in the tracking channel.",
+];
 
-export const setupFailedKept = (state: EventState) =>
-  `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is. ${nextFor(state)}`;
+export const setupFailedKept = (state: EventState): Refusal => [
+  `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is.`,
+  nextFor(state),
+];
 
-export const STILL_SETTING_UP =
-  "This draft is still being set up. Try again once its thread appears, or cancel the draft.";
+export const STILL_SETTING_UP: Refusal = [
+  "This draft is still being set up.",
+  "Try again once its thread appears, or cancel the draft.",
+];
 
 export const noLongerIn = (expected: EventState, state: EventState) =>
   new UserError(
@@ -317,8 +323,10 @@ export function pingNotSent(
   );
 }
 
-export const pingUnconfirmed = (channelId: string) =>
-  `Ping not confirmed: Discord did not confirm that the Event Ping was sent. Check <#${channelId}>. The button stays disabled so the role is not pinged twice; if the ping is missing, ping the role there by hand.`;
+export const pingUnconfirmed = (channelId: string): Refusal => [
+  "Ping not confirmed: Discord did not confirm that the Event Ping was sent.",
+  `Check <#${channelId}>. The button stays disabled so the role is not pinged twice; if the ping is missing, ping the role there by hand.`,
+];
 
 export const summaryRemedy = (eventId: number) =>
   `Fix the cause above, then ask staff to run \`/staff event resync event:${eventId}\`. While the event is Draft or Active it updates both summaries; after that, only the one in the thread.`;

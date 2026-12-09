@@ -74,6 +74,7 @@ export const replacementRoutes: readonly Route[] = [
       if (oldId === undefined) {
         throw new UserError(
           "`old_id` must be a Discord user ID or a mention of one.",
+          "Copy the old account's ID and run the command again.",
         );
       }
       const newId = String(ix.options["member"]);

@@ -1,5 +1,5 @@
 import { UserError } from "../../actions/errors.ts";
-import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { STALE_CONTROL } from "../../discord/replies.ts";
 import { button, type Route } from "../../discord/routes.ts";
 import { eventNotFound } from "../events/view.ts";
 import { reviewDecide } from "./actions.ts";
@@ -14,7 +14,7 @@ const page = button({
   run: async (ix, app) => {
     const [eventId = NaN, requested = NaN] = ix.args.map(Number);
     if (!Number.isSafeInteger(eventId) || !Number.isSafeInteger(requested)) {
-      throw new UserError(NO_LONGER_ACTIVE);
+      throw new UserError(...STALE_CONTROL);
     }
     await ix.deferUpdate();
     const review = await loadReview(app.db, eventId, requested);

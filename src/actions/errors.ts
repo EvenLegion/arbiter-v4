@@ -4,13 +4,15 @@ import { DiscordError, type DiscordErrorKind } from "../discord/port.ts";
 
 export const NOTHING_MORE = "Nothing more to do.";
 
+export type Refusal = readonly [reason: string, next: string];
+
 export class UserError extends Error {
   override readonly name = "UserError";
   readonly reason: string;
-  readonly next: string | undefined;
+  readonly next: string;
 
-  constructor(reason: string, next?: string) {
-    super(next === undefined ? reason : `${reason} ${next}`);
+  constructor(reason: string, next: string) {
+    super(`${reason} ${next}`);
     this.reason = reason;
     this.next = next;
   }
@@ -45,7 +47,10 @@ function problem(issue: z.core.$ZodIssue | undefined): string {
 export function invalidInput(error: z.ZodError): UserError {
   const issue = error.issues[0];
   const field = issue?.path.join(".") || "input";
-  return new UserError(`\`${field}\` ${problem(issue)}. Nothing was changed.`);
+  return new UserError(
+    `\`${field}\` ${problem(issue)}. Nothing was changed.`,
+    "Try again with a valid value.",
+  );
 }
 
 export function errorText(error: unknown): string {

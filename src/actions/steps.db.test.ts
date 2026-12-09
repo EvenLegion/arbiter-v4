@@ -42,7 +42,8 @@ const rename = defineAction({
             ),
           )
           .returning({ id: user.id });
-        if (row === undefined) throw new UserError("Already renamed.");
+        if (row === undefined)
+          throw new UserError("Already renamed.", "Nothing more to do.");
         await hooks.insideCommit();
         return row.id;
       },
@@ -208,7 +209,7 @@ test("a crash after the commit resumes at the next step; a second action is refu
   });
   expect(await load(second.id)).toMatchObject({
     status: "FAILED",
-    report: { headline: "Already renamed." },
+    report: { headline: "Already renamed. Nothing more to do." },
   });
 });
 

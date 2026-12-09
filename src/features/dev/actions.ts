@@ -15,12 +15,13 @@ import { countSync, needsApply, type SyncRow } from "../nicknames/policy.ts";
 import { syncUsers } from "../nicknames/store.ts";
 import { reconcileBadges } from "../rank/actions.ts";
 import {
+  EMPTY_NICKNAME,
   planTransform,
   TRANSFORMS,
   transformReason,
   type Transform,
 } from "./policy.ts";
-import { NOT_STORED } from "../nicknames/view.ts";
+import { NOT_STORED_REFUSAL } from "../nicknames/view.ts";
 import { membersSynced, transformFinished } from "./view.ts";
 
 const SYNC_REASON = "Development guild member sync";
@@ -52,7 +53,14 @@ async function setNicknames(
     "nicknames",
     items,
     async (item) => {
-      if (item.problem !== null) throw new UserError(item.problem);
+      if (item.problem !== null) {
+        throw new UserError(
+          item.problem,
+          item.problem === EMPTY_NICKNAME
+            ? "Set a base name with `/staff nickname set`."
+            : "Set a shorter base name with `/staff nickname set`.",
+        );
+      }
       await write(item);
     },
     { label: "Nicknames" },
@@ -88,8 +96,9 @@ export const syncMembers = defineAction({
             includeStaff: false,
           }),
         {
-          label: "Nickname confirm (if not done, run the sync again)",
+          label: "Nickname confirm",
           required: false,
+          remedy: "Run the sync again.",
         },
       );
     }
@@ -140,7 +149,7 @@ export const transformNicknames = defineAction({
           ...(input.member === undefined ? {} : { member: input.member }),
         });
         if (input.member !== undefined && rows.length === 0) {
-          throw new UserError(NOT_STORED);
+          throw new UserError(...NOT_STORED_REFUSAL);
         }
         return { items: nicknameItems(rows), counts: countSync(rows) };
       },

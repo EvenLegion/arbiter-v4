@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ItemWarning, UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
-import { discordReason, NO_LONGER_ACTIVE } from "../../discord/replies.ts";
+import { discordReason, STALE_CONTROL } from "../../discord/replies.ts";
 import {
   CONFIRM_BATCH,
   confirmBatches,
@@ -185,7 +185,7 @@ export const eventFinalize = defineAction({
   singletonKey: ({ args }) => `finalize:${args[0] ?? ""}`,
   async run(ctx, input) {
     const parsed = submitArgs.safeParse(input.args);
-    if (!parsed.success) throw new UserError(NO_LONGER_ACTIVE);
+    if (!parsed.success) throw new UserError(...STALE_CONTROL);
     const [eventId, mode] = parsed.data;
     const actorId = actorOf(ctx);
     const actor = await ctx.discord.getMember(actorId);

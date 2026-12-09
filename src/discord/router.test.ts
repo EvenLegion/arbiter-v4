@@ -181,7 +181,10 @@ describe("ingress", () => {
       description: "Rank",
       kind: "read",
       requires: "member",
-      run: () => Promise.reject(new UserError("Event is not active.")),
+      run: () =>
+        Promise.reject(
+          new UserError("Event is not active.", "Start it first."),
+        ),
     });
     const { ingress } = setup([rank]);
     const built = commandInteraction("rank");
@@ -189,7 +192,9 @@ describe("ingress", () => {
     expect(built.responses).toEqual([
       {
         method: "reply",
-        args: [{ content: "Event is not active.", ephemeral: true }],
+        args: [
+          { content: "Event is not active. Start it first.", ephemeral: true },
+        ],
       },
     ]);
   });
@@ -266,7 +271,11 @@ describe("ingress", () => {
     await Promise.resolve();
     expect(expired.posted.calls).toEqual([]);
 
-    const refused = setup([failing(new UserError("No."))], () => true, env);
+    const refused = setup(
+      [failing(new UserError("No.", "Try again."))],
+      () => true,
+      env,
+    );
     await refused.ingress(commandInteraction("rank"));
     await Promise.resolve();
     expect(refused.posted.calls).toEqual([]);

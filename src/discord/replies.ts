@@ -1,9 +1,13 @@
-import { classify, UserError } from "../actions/errors.ts";
+import { classify, UserError, type Refusal } from "../actions/errors.ts";
 import { DiscordError, type DiscordErrorKind } from "./port.ts";
 import type { Requirement } from "./routes.ts";
 
-export const NO_LONGER_ACTIVE =
-  "This button is out of date. Run the command again to get a current one.";
+export const STALE_CONTROL: Refusal = [
+  "This button is out of date.",
+  "Run the command again to get a current one.",
+];
+
+export const NO_LONGER_ACTIVE = STALE_CONTROL.join(" ");
 
 export const UNKNOWN_COMMAND =
   "I do not know this command any more. It may have been removed in an update. Restart Discord to refresh the command list.";

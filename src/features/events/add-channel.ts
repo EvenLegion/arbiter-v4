@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { UserError, type Refusal } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { addChild, stillHolds } from "./channel-store.ts";
 import { syncEventMessages } from "./messages.ts";
@@ -21,8 +21,10 @@ import {
 const NOTICE_REMEDY =
   "Check the event thread and the channels. I will not send it again.";
 
-const NOT_IN_SERVER =
-  "I could not find you in this server, so I cannot record who added the channel. Ask another operator to add it.";
+const NOT_IN_SERVER: Refusal = [
+  "I could not find you in this server, so I cannot record who added the channel.",
+  "Ask another operator to add it.",
+];
 
 async function targetChannel(
   ctx: ActionContext,
@@ -113,7 +115,7 @@ export const eventAddChannel = defineAction({
           );
         }
         if (result.kind === "unknownActor") {
-          throw new UserError(NOT_IN_SERVER);
+          throw new UserError(...NOT_IN_SERVER);
         }
         if (result.kind === "parent") {
           throw new UserError(

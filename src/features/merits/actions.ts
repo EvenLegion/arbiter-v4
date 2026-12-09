@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
+import { NOTHING_MORE, UserError, type Refusal } from "../../actions/errors.ts";
 import { defineAction } from "../../actions/steps.ts";
 import { settleBadge } from "../badges/reconcile.ts";
 import { ensureUsers } from "../members/store.ts";
@@ -24,8 +24,10 @@ const given = z.object({
   total: z.number().int(),
 });
 
-export const REPLACED_TARGET =
-  "That account has been replaced, so no merit was given. Use the account that replaced it.";
+export const REPLACED_TARGET: Refusal = [
+  "That account has been replaced, so no merit was given.",
+  "Use the account that replaced it.",
+];
 
 export const giveMerit = defineAction({
   kind: "merit.give",
@@ -52,9 +54,11 @@ export const giveMerit = defineAction({
           ...found,
           now: ctx.clock.now(),
         });
-        if (check.refusal !== null) throw new UserError(check.refusal);
+        if (check.refusal !== null) throw new UserError(...check.refusal);
         const targetRow = users.find((u) => u.discordUserId === input.member);
-        if (targetRow?.merged === true) throw new UserError(REPLACED_TARGET);
+        if (targetRow?.merged === true) {
+          throw new UserError(...REPLACED_TARGET);
+        }
         const reason = input.reason?.trim() || null;
         const id = (discordUserId: string) => {
           const row = users.find((u) => u.discordUserId === discordUserId);
@@ -101,7 +105,7 @@ export const giveMerit = defineAction({
           awardDm(award, ctx.config.badges.emojiIds),
           { nonce: `${ctx.action.id}:dm` },
         ),
-      { label: "DM", mode: "once", required: false },
+      { label: "DM", mode: "once", required: false, remedy: NOTHING_MORE },
     );
     return givenHeadline(award, input.member);
   },
