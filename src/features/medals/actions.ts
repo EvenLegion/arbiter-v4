@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { settle, SETTLE_ROUNDS } from "../../actions/reconcile.ts";
 import { NOTHING_MORE, UserError } from "../../actions/errors.ts";
 import {
   defineAction,
@@ -130,31 +131,30 @@ export const giveMedal = defineAction({
   },
 });
 
-export const SETTLE_ROUNDS = 3;
-
 async function settleRole(
   ctx: ActionContext,
   userIds: readonly string[],
   roleId: string,
   reason: string,
 ): Promise<void> {
-  let pending = userIds;
-  for (let round = 0; round < SETTLE_ROUNDS; round += 1) {
-    const members = await Promise.all(
-      pending.map((userId) => ctx.discord.fetchMember(userId)),
-    );
-    const missing = members.flatMap((member) =>
-      member === null || member.roleIds.includes(roleId) ? [] : [member.userId],
-    );
-    if (missing.length === 0) return;
-    for (const userId of missing) {
-      await ctx.discord.addRole(userId, roleId, reason);
-    }
-    pending = missing;
-  }
-  throw new DiscordError(
-    "unavailable",
-    `${pending.length} members still lack the medal role after ${SETTLE_ROUNDS} rounds`,
+  await settle(
+    userIds,
+    async (pending) => {
+      const members = await Promise.all(
+        pending.map((userId) => ctx.discord.fetchMember(userId)),
+      );
+      const missing = members.flatMap((member) =>
+        member === null || member.roleIds.includes(roleId)
+          ? []
+          : [member.userId],
+      );
+      for (const userId of missing) {
+        await ctx.discord.addRole(userId, roleId, reason);
+      }
+      return missing;
+    },
+    (left) =>
+      `${left.length} members still lack the medal role after ${SETTLE_ROUNDS} rounds`,
   );
 }
 

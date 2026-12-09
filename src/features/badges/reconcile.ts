@@ -1,4 +1,5 @@
 import { DiscordError, type Discord, type Member } from "../../discord/port.ts";
+import { settle, SETTLE_ROUNDS } from "../../actions/reconcile.ts";
 import { planBadge, type BadgePlan, type BadgeRoles } from "./policy.ts";
 
 export const BADGE_REASON = "Merit badge sync";
@@ -33,8 +34,6 @@ export async function reconcileBadge(
   return plan;
 }
 
-export const BADGE_ROUNDS = 3;
-
 export type TotalOf = (userId: string) => Promise<number>;
 
 export async function settleBadge(
@@ -43,18 +42,19 @@ export async function settleBadge(
   totalOf: TotalOf,
   first?: Member,
 ): Promise<void> {
-  for (let round = 0; round < BADGE_ROUNDS; round += 1) {
-    const member =
-      round === 0 && first !== undefined
-        ? first
-        : await ctx.discord.fetchMember(userId);
-    if (member === null) throw new DiscordError("unknown_member");
-    const outcome = await reconcileBadge(ctx, member, await totalOf(userId));
-    if (outcome.kind !== "change") return;
-  }
-  throw new DiscordError(
-    "unavailable",
-    `Badge roles of ${userId} still changed after ${BADGE_ROUNDS} rounds`,
+  await settle(
+    [userId],
+    async (pending, round) => {
+      const member =
+        round === 0 && first !== undefined
+          ? first
+          : await ctx.discord.fetchMember(userId);
+      if (member === null) throw new DiscordError("unknown_member");
+      const outcome = await reconcileBadge(ctx, member, await totalOf(userId));
+      return outcome.kind === "change" ? pending : [];
+    },
+    () =>
+      `Badge roles of ${userId} still changed after ${SETTLE_ROUNDS} rounds`,
   );
 }
 
@@ -67,26 +67,24 @@ export async function settleBadges(
   userIds: readonly string[],
   totalsOf: TotalsOf,
 ): Promise<void> {
-  let pending = userIds;
-  for (let round = 0; round < BADGE_ROUNDS; round += 1) {
-    if (pending.length === 0) return;
-    const members = await Promise.all(
-      pending.map((userId) => ctx.discord.fetchMember(userId)),
-    );
-    const totals = await totalsOf(pending);
-    const changed: string[] = [];
-    for (const member of members) {
-      if (member === null) continue;
-      const total = totals.get(member.userId) ?? 0;
-      const outcome = await reconcileBadge(ctx, member, total);
-      if (outcome.kind === "change") changed.push(member.userId);
-    }
-    pending = changed;
-  }
-  if (pending.length === 0) return;
-  throw new DiscordError(
-    "unavailable",
-    `Badge roles of ${pending.length} members still changed after ${BADGE_ROUNDS} rounds`,
+  await settle(
+    userIds,
+    async (pending) => {
+      const members = await Promise.all(
+        pending.map((userId) => ctx.discord.fetchMember(userId)),
+      );
+      const totals = await totalsOf(pending);
+      const changed: string[] = [];
+      for (const member of members) {
+        if (member === null) continue;
+        const total = totals.get(member.userId) ?? 0;
+        const outcome = await reconcileBadge(ctx, member, total);
+        if (outcome.kind === "change") changed.push(member.userId);
+      }
+      return changed;
+    },
+    (left) =>
+      `Badge roles of ${left.length} members still changed after ${SETTLE_ROUNDS} rounds`,
   );
 }
 
