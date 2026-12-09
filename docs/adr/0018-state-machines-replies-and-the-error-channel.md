@@ -42,7 +42,7 @@ Each flow has named states, and for every state that is not an end state the doc
 
 `/staff actions retry action:<n>` and the Retry button on an error-channel post move an action from `FAILED` to `QUEUED`. Who may use them is open; the default is any staff member, as for `/staff actions cancel`.
 
-- Allowed when the action is `FAILED`, its stored cause is not a refusal, and it did not stop at a `once` step whose outcome is unknown.
+- Allowed when the action is `FAILED`, its stored cause is one a retry can fix (not a refusal or a give-up), and it did not stop at a `once` step whose outcome is unknown.
 - Kept: every `done` step and its result; every `once` step that is `started` or `unknown`, so nothing is sent twice; every `DONE` and `WARNED` item.
 - Cleared: `failed` steps of either mode (Discord refused them, so nothing happened); `unknown` retry steps; `FAILED` and `SKIPPED` items (back to `PENDING`), together with the record of their fan-out, so the fan-out runs again over what is left.
 - Reset: attempts, the start time, the run time and the cancel request.

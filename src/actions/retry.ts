@@ -1,6 +1,7 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { action, actionItem } from "../db/schema/index.ts";
 import type { ActionStatus } from "./machine.ts";
+import { retryCanFix } from "./outcome.ts";
 import { reportSchema } from "./report.ts";
 import {
   numbered,
@@ -44,9 +45,7 @@ export function retryRefusal(
     return { reason: "not_failed", status: row.status };
   const cause = reportSchema.safeParse(row.report).data?.cause;
   if (cause === undefined) return { reason: "no_cause" };
-  if (cause === "user" || cause === "gave_up" || cause === "setup") {
-    return { reason: "refused" };
-  }
+  if (!retryCanFix({ status: row.status, cause })) return { reason: "refused" };
   if (!stepsReadable(row.steps)) return { reason: "unreadable" };
   const blocking = Object.values(readSteps(row.steps)).find(
     (record) =>
@@ -59,6 +58,11 @@ export function retryRefusal(
   if (!knows(row.kind)) return { reason: "unknown_kind", kind: row.kind };
   return undefined;
 }
+
+export const restartLine = (row: Retryable & { readonly id: number }) =>
+  retryRefusal(row, () => true) === undefined
+    ? `Staff can restart it with \`/staff actions retry action:${row.id}\`, keeping what it finished.`
+    : undefined;
 
 export function keptSteps(steps: unknown): Steps {
   return Object.fromEntries(

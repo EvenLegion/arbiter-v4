@@ -6,6 +6,16 @@ import { type Classified, NOTHING_MORE } from "./errors.ts";
 import type { ItemSummary } from "./item-summary.ts";
 import { actionStatus } from "../db/schema/index.ts";
 import type { ActionStatus } from "./machine.ts";
+import {
+  CAUSES,
+  expectedFailure,
+  expectedKind,
+  needsAttention,
+  partialCause,
+  refused,
+  retryCanFix,
+  type Cause,
+} from "./outcome.ts";
 import type { StepRecord, Steps } from "./steps.ts";
 
 export const itemProblem = z.object({
@@ -16,21 +26,6 @@ export const itemProblem = z.object({
 });
 
 export type ItemProblem = z.infer<typeof itemProblem>;
-
-export const CAUSES = [
-  "user",
-  "gave_up",
-  "permission",
-  "discord",
-  "temporary",
-  "rate_limited",
-  "bug",
-  "interrupted",
-  "setup",
-  "cancelled",
-] as const;
-
-export type Cause = (typeof CAUSES)[number];
 
 export const reportSchema = z.object({
   headline: z.string(),
@@ -75,20 +70,15 @@ export const GRANT_AND_RERUN = "Give me that permission.";
 export const grantAndRetry = (ref: string) =>
   `Staff: give me that permission, then use \`/staff actions retry action:${ref.slice(2)}\`.`;
 
-const expected = (kind: string | undefined) =>
-  EXPECTED_DISCORD.includes(kind ?? "");
-
 function remedyOf(step: StepRecord, retry?: string): string | undefined {
-  if (step.status === "failed" && step.items === undefined) {
-    if (expected(step.kind)) return NOTHING_MORE;
-  }
+  if (expectedFailure(step)) return NOTHING_MORE;
   const problems =
     step.status === "done" && step.items?.skipped === 0
       ? step.items.problems
       : [];
   if (
     problems.length > 0 &&
-    problems.every((problem) => expected(discordKindOf(problem.note)))
+    problems.every((problem) => expectedKind(discordKindOf(problem.note)))
   ) {
     return NOTHING_MORE;
   }
@@ -101,23 +91,6 @@ const withRemedy = (line: string, step: StepRecord, retry?: string) => {
   const remedy = remedyOf(step, retry);
   return remedy === undefined ? line : `${line} ${remedy}`;
 };
-
-export const EXPECTED_DISCORD: readonly string[] = [
-  "cannot_dm",
-  "unknown_member",
-];
-
-export function causeOf(classified: Classified): Cause {
-  if (classified.kind === "user") {
-    if (classified.gaveUp === true) return "gave_up";
-    return classified.setup === true ? "setup" : "user";
-  }
-  if (classified.kind === "permanent") {
-    return classified.discord === "permission" ? "permission" : "discord";
-  }
-  if (classified.kind === "transient") return "temporary";
-  return classified.kind;
-}
 
 export function failureMessage(classified: Classified): string {
   if (classified.kind === "user") return classified.message;
@@ -139,43 +112,6 @@ export function waitingReason(classified: Classified): string {
   return "I hit an unexpected error.";
 }
 
-export function recordCause(step: StepRecord): Cause | undefined {
-  if (step.status !== "failed" || step.kind === undefined) return undefined;
-  if (step.kind === "permission") return "permission";
-  return step.kind === "rate_limited" ? "rate_limited" : "discord";
-}
-
-const unresolved = (step: StepRecord): boolean => {
-  if (step.status === "started" || step.status === "unknown") return true;
-  if (step.status === "done") {
-    return (
-      step.items !== undefined && step.items.failed + step.items.warned > 0
-    );
-  }
-  return (
-    step.items !== undefined || !EXPECTED_DISCORD.includes(step.kind ?? "")
-  );
-};
-
-function partialCause(status: ActionStatus, steps: Steps): Cause | undefined {
-  if (status !== "PARTIAL") return undefined;
-  const causes = new Set(
-    Object.values(steps).filter(unresolved).map(recordCause),
-  );
-  const [only] = causes;
-  return causes.size === 1 ? only : undefined;
-}
-
-function needsAttention(
-  status: ActionStatus,
-  cause: Cause | undefined,
-  steps: Steps,
-): boolean {
-  if (status === "FAILED") return cause !== "user" && cause !== "setup";
-  if (status !== "PARTIAL") return false;
-  return Object.values(steps).some(unresolved);
-}
-
 export function buildReport(options: {
   readonly status: ActionStatus;
   readonly headline: string | undefined;
@@ -185,13 +121,7 @@ export function buildReport(options: {
 }): Report {
   const { status, steps, ref } = options;
   const cause = options.cause ?? partialCause(status, steps);
-  const retry =
-    status === "FAILED" &&
-    cause !== "user" &&
-    cause !== "gave_up" &&
-    cause !== "setup"
-      ? ref
-      : undefined;
+  const retry = retryCanFix({ status, cause }) ? ref : undefined;
   const lines: string[] = [];
   const problems: ItemProblem[] = [];
   for (const step of Object.values(steps)) {
@@ -288,16 +218,12 @@ const OPENING: Partial<Record<ActionStatus, string>> = {
   CANCELLED: "**Cancelled.**",
 };
 
-const refusal = (report: Report) =>
-  report.status === "FAILED" &&
-  (report.cause === "user" || report.cause === "setup");
-
 export const referenceLine = (ref: string) =>
   `Reference ${ref}. Staff can see details with \`/staff actions show action:${ref.slice(2)}\`.`;
 
 function framing(report: Report) {
   const opening =
-    report.status === undefined || refusal(report)
+    report.status === undefined || refused(report)
       ? undefined
       : OPENING[report.status];
   const headline =

@@ -4,7 +4,7 @@ import type { Log } from "../log.ts";
 import { Cancelled, Reschedule, Stopping } from "./interrupts.ts";
 import type { Item, ItemSummary, Progress } from "./item-summary.ts";
 import { fanOut, type FanOutEnd } from "./items.ts";
-import { recordCause, type Cause } from "./report.ts";
+import { recordCause, type Cause } from "./outcome.ts";
 import type { StepRecord, Steps } from "./steps.ts";
 import type { Owner, Tx } from "./store.ts";
 

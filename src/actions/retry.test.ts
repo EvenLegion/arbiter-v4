@@ -49,11 +49,6 @@ test("only a failed action that was not refused and did not stop at an unknown d
       knows,
     ),
   ).toBeUndefined();
-  for (const cause of ["gave_up", "setup"] as const) {
-    expect(
-      retryRefusal({ ...failed, report: { ...report, cause } }, knows),
-    ).toEqual({ reason: "refused" });
-  }
   expect(
     retryRefusal({ ...failed, steps: { a: { status: "done" } } }, knows),
   ).toEqual({ reason: "unreadable" });

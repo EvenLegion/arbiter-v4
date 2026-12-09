@@ -3,7 +3,7 @@ import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
-import { causeOf, recordCause, type Cause } from "./report.ts";
+import { causeOf, recordCause, type Cause } from "./outcome.ts";
 import { classify, RATE_LIMITED_FOR_MS, type Classified } from "./errors.ts";
 import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
