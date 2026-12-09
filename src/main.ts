@@ -10,12 +10,6 @@ import { FakeDiscord } from "./discord/fake.ts";
 import { connectDiscord } from "./discord/live/client.ts";
 import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
 import {
-  PRUNE_EVERY_MS,
-  PRUNE_RETRY_MS,
-  submitDigest,
-  submitPrune,
-} from "./features/admin/actions.ts";
-import {
   crashIncident,
   EXIT_POST_MS,
   packageVersion,
@@ -24,7 +18,7 @@ import {
 } from "./incidents/lifecycle.ts";
 import type { Incident } from "./incidents/render.ts";
 import { pausedIncident } from "./incidents/background.ts";
-import { gatewayWatch, streak } from "./incidents/watch.ts";
+import { gatewayWatch } from "./incidents/watch.ts";
 import { createIncidents } from "./incidents/reporter.ts";
 import { createLog } from "./log.ts";
 
@@ -59,7 +53,6 @@ process.on("unhandledRejection", exitOnError("Unhandled rejection"));
 
 let shutdown: ((signal: NodeJS.Signals) => Promise<void>) | undefined;
 let stopping = false;
-let pruneTimer: NodeJS.Timeout | undefined;
 const onSignal = (signal: NodeJS.Signals) => {
   if (shutdown !== undefined) {
     void shutdown(signal);
@@ -164,37 +157,7 @@ await bot.readyReviews();
 if (!stopping) goLive();
 
 function goLive(): void {
-  const schedulePrune = (delayMs: number) => {
-    pruneTimer = setTimeout(prune, delayMs);
-  };
-  const prunes = streak((incident) => incidents.report(incident), {
-    key: "prune",
-    down: {
-      severity: "warning",
-      title: "The daily cleanup keeps failing",
-      body: "Recording the daily prune of old actions or the daily summary failed 3 times in a row; I try again every 5 minutes.",
-      todo: "Old actions pile up and no daily summary is posted until it works; the log has the error.",
-    },
-  });
-  function prune(): void {
-    submitPrune(bot.app)
-      .then(() => submitDigest(bot.app))
-      .then(
-        () => {
-          prunes.succeeded();
-          schedulePrune(PRUNE_EVERY_MS);
-        },
-        (error: unknown) => {
-          prunes.failed();
-          log.error(
-            { err: error, retryInMs: PRUNE_RETRY_MS },
-            "The daily prune or summary was not recorded; retrying",
-          );
-          schedulePrune(PRUNE_RETRY_MS);
-        },
-      );
-  }
-  prune();
+  bot.housekeeping.start();
   bot.tracker.start();
   writeFileSync(READY_FILE, `${process.pid}\n`);
   incidents.report(readyIncident(version));
@@ -226,7 +189,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   notReady();
   log.info({ signal }, "Stopping: ingress off");
   gateway.stop();
-  clearTimeout(pruneTimer);
+  bot.housekeeping.stop();
   const [unfinished] = await Promise.all([
     live?.settled(INGRESS_SETTLE_MS) ?? 0,
     bot.settleMemberEvents(),
