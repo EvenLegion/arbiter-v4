@@ -39,7 +39,8 @@ One package, no workspace.
 
 ```
 src/
-  main.ts              composition root: config, db, Discord, router, worker, tracker, signals
+  main.ts              composition root: config, db, Discord, router, worker, tracker
+  process-lifecycle.ts start, stop and crash order; signals and the ready file
   register-commands.ts registers the guild's slash commands; run by ./dev and deploy.sh, not at boot
   app.ts               the App object handlers receive: { db, discord, config, clock, log, divisions, actions }
   housekeeping.ts      timers an instance runs once live: daily prune and summary, hourly division reload
