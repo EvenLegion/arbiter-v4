@@ -28,7 +28,7 @@ Following v3's README does not produce a running bot: it needs Redis, Postgres, 
 
 ### Without credentials
 
-`DISCORD_FAKE=1` makes `main.ts` use FakeDiscord in place of the live adapter. The bot boots, migrates, starts the worker and the tracker and reports ready, and nothing reaches Discord. It exists to prove boot, shutdown and the deploy script without a token. It is not a way to try commands: there is no console and no simulated guild. A missing `DISCORD_TOKEN` without `DISCORD_FAKE=1` is a startup error, so production can never come up healthy on the fake.
+`DISCORD_FAKE=1` makes `main.ts` use FakeDiscord in place of the live adapter. The bot boots, migrates, starts the worker and the tracker and reports ready, and nothing reaches Discord. It exists to prove boot, shutdown and the deploy script without a token. It is not a way to try commands: there is no console and no simulated guild. A missing `DISCORD_TOKEN` without `DISCORD_FAKE=1` is a startup error, and the production Compose file sets `DISCORD_FAKE=0` over whatever `.env` holds, so production can never come up healthy on the fake (STE-2041). The rehearsal turns it on in its own `compose.override.yaml`.
 
 ### Seed
 

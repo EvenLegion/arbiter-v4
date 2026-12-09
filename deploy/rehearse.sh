@@ -51,7 +51,7 @@ expect_serving() {
 
 deploy() {
   local status=0 line
-  "$work/deploy.sh" "$@" 2>&1 | tee "$work/deploy.out" || status=$?
+  "${deploy_script:-$work/deploy.sh}" "$@" 2>&1 | tee "$work/deploy.out" || status=$?
   line="$(sed -n 's/.*Registered the commands of \(.*\)$/\1/p' "$work/deploy.out" | tail -n 1)"
   [[ -z "$line" ]] || registered="$line"
   return "$status"
@@ -87,6 +87,8 @@ cat >"$work/compose.override.yaml" <<YAML
 services:
   arbiter:
     networks: [rehearsal]
+    environment:
+      DISCORD_FAKE: "1"
 networks:
   rehearsal:
     name: $name
@@ -94,7 +96,6 @@ networks:
 YAML
 cat >"$work/.env" <<ENV
 DATABASE_URL=postgres://postgres:postgres@$name-postgres:5432/arbiter
-DISCORD_FAKE=1
 LOG_LEVEL=info
 ENV
 
@@ -149,7 +150,8 @@ if [[ "$now" == *"$name-blue $image:1.0.0 "* && "$now" == *"$name-green $image:1
 else
   miss "expected blue on 1.0.0 and green on 1.0.1"
 fi
-stop="$(sed -n '/^```sh$/{n;p;}' "$work/summary.md")"
+stop="$(sed -n '/^```sh$/{n;p;}' "$work/summary.md" | head -n 1)"
+register="$(sed -n '/^```sh$/{n;p;}' "$work/summary.md" | sed -n 2p)"
 if grep -q '^\*\*Both slots are running' "$work/summary.md" && [[ "$stop" == *"docker compose -p $name-blue down" ]]; then
   pass "the job summary leads with the overlap and names the command that stops slot blue"
 else
@@ -162,6 +164,30 @@ if deploy 1.0.0; then miss "deploy.sh 1.0.0 exited 0"; else pass "deploy.sh 1.0.
 printf '+ %s\n' "$stop"
 bash -c "$stop"
 expect_serving 1.0.1
+printf '+ %s\n' "$register"
+if [[ "$register" == *"ARBITER_VERSION=1.0.1 "*"-p $name-green run "*"src/register-commands.ts" ]] && bash -c "$register" >/dev/null 2>&1; then
+  pass "the summary's registration command runs"
+  registered=1.0.1
+else
+  miss "the summary's registration command failed"
+fi
+expect_registered 1.0.1
+
+say "8. A release older than the serving one is skipped by the automatic path"
+if deploy --if-newer 1.0.0; then pass "deploy.sh --if-newer 1.0.0 exited 0"; else miss "deploy.sh --if-newer 1.0.0 failed"; fi
+if grep -q "Skipped: 1.0.1 is serving" "$work/deploy.out"; then pass "it says it skipped"; else miss "it did not skip"; fi
+expect_serving 1.0.1
+
+say "9. The workflow's path: stage compose.yaml.new and deploy.sh.new, then run deploy.sh.new --install 1.0.0"
+cp "$repo/deploy/compose.prod.yaml" "$work/compose.yaml.new"
+cp "$repo/deploy/deploy.sh" "$work/deploy.sh.new"
+if deploy_script="$work/deploy.sh.new" deploy --install 1.0.0; then pass "deploy.sh.new --install 1.0.0 exited 0"; else miss "deploy.sh.new --install 1.0.0 failed"; fi
+if [[ ! -e "$work/compose.yaml.new" && ! -e "$work/deploy.sh.new" && -x "$work/deploy.sh" ]]; then
+  pass "the staged files were moved into place"
+else
+  miss "the staged files were not moved into place"
+fi
+expect_serving 1.0.0
 
 if ((failures > 0)); then
   say "Rehearsal FAILED: $failures check(s)"

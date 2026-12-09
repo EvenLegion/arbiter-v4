@@ -11,6 +11,8 @@ set -euo pipefail
 
 failed="$(sed -n 's/^\[deploy [0-9:]*\] FAILED: //p' "$1" | tail -n 1)"
 stop="${failed#*stop it with: }"
+stop="${stop%% ; then register the new commands with: *}"
+register="${failed#*then register the new commands with: }"
 
 echo "## Deploy failed"
 echo
@@ -22,6 +24,12 @@ if [[ "$failed" == *"did not stop; stop it with: "* ]]; then
   echo
   echo '```sh'
   echo "$stop"
+  echo '```'
+  echo
+  echo "Then register the new version's slash commands, which the deploy did not reach:"
+  echo
+  echo '```sh'
+  echo "$register"
   echo '```'
 elif [[ -n "$failed" ]]; then
   echo "deploy.sh stopped: $failed"
