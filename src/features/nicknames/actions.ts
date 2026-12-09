@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { settle, SETTLE_ROUNDS } from "../../actions/reconcile.ts";
 import { ItemWarning, UserError } from "../../actions/errors.ts";
 import {
   defineAction,
@@ -195,8 +196,6 @@ const planResult = z.object({
   counts: z.record(z.enum(SYNC_ACTIONS), z.number().int()),
 });
 
-export const CONFIRM_ROUNDS = 3;
-
 export async function confirmNicknames(
   ctx: ActionContext,
   items: readonly { readonly key: string; readonly nickname: string }[],
@@ -204,20 +203,20 @@ export async function confirmNicknames(
 ): Promise<void> {
   const { reason, includeStaff } = options;
   let written = new Map(items.map((item) => [item.key, item.nickname]));
-  for (let round = 0; round < CONFIRM_ROUNDS; round += 1) {
-    const users = await syncUsers(ctx.db, [...written.keys()]);
-    const kept = new Map<string, string>();
-    for (const [userId, nickname] of staleNicknames(users, written)) {
-      if (!includeStaff && (await becameStaff(ctx, userId))) continue;
-      await ctx.discord.setNickname(userId, nickname, reason);
-      kept.set(userId, nickname);
-    }
-    if (kept.size === 0) return;
-    written = kept;
-  }
-  throw new DiscordError(
-    "unavailable",
-    `Nicknames still changed after ${CONFIRM_ROUNDS} confirm rounds`,
+  await settle(
+    [...written.keys()],
+    async () => {
+      const users = await syncUsers(ctx.db, [...written.keys()]);
+      const kept = new Map<string, string>();
+      for (const [userId, nickname] of staleNicknames(users, written)) {
+        if (!includeStaff && (await becameStaff(ctx, userId))) continue;
+        await ctx.discord.setNickname(userId, nickname, reason);
+        kept.set(userId, nickname);
+      }
+      written = kept;
+      return [...kept.keys()];
+    },
+    () => `Nicknames still changed after ${SETTLE_ROUNDS} confirm rounds`,
   );
 }
 

@@ -1,6 +1,7 @@
 import type { App } from "../../app.ts";
 import { UserError } from "../../actions/errors.ts";
-import { DiscordError, type Member } from "../../discord/port.ts";
+import { settle, SETTLE_ROUNDS } from "../../actions/reconcile.ts";
+import type { Member } from "../../discord/port.ts";
 import { planNickname, type NicknamePlan } from "./policy.ts";
 import { nicknameInputs } from "./store.ts";
 
@@ -36,8 +37,6 @@ export async function reconcileNickname(
   return plan;
 }
 
-export const NICKNAME_ROUNDS = 3;
-
 export async function settleNickname(
   app: Parameters<typeof reconcileNickname>[0],
   userId: string,
@@ -45,16 +44,21 @@ export async function settleNickname(
   first?: Member,
 ): Promise<NicknameOutcome> {
   let set: NicknameOutcome | undefined;
-  for (let round = 0; round < NICKNAME_ROUNDS; round += 1) {
-    const read = round === 0 ? first : undefined;
-    const outcome = await reconcileNickname(app, userId, options, read);
-    if (outcome.kind !== "set") {
-      return set !== undefined && outcome.kind === "unchanged" ? set : outcome;
-    }
-    set = outcome;
-  }
-  throw new DiscordError(
-    "unavailable",
-    `Nickname of ${userId} still changed after ${NICKNAME_ROUNDS} rounds`,
+  let settled: NicknameOutcome = { kind: "missing" };
+  await settle(
+    [userId],
+    async (pending, round) => {
+      const read = round === 0 ? first : undefined;
+      const outcome = await reconcileNickname(app, userId, options, read);
+      if (outcome.kind === "set") {
+        set = outcome;
+        return pending;
+      }
+      settled =
+        set !== undefined && outcome.kind === "unchanged" ? set : outcome;
+      return [];
+    },
+    () => `Nickname of ${userId} still changed after ${SETTLE_ROUNDS} rounds`,
   );
+  return settled;
 }

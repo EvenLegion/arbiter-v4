@@ -156,6 +156,7 @@ _Avoid_: merge (in member-facing text), purge
 
 **Reconcile**:
 Read the truth, compare with the other side, apply the difference. Used for divisions (Discord → Postgres), badge roles and nicknames (Postgres → Discord).
+Settling repeats it for the members that still changed, at most 3 rounds, then gives up (`settle` in `src/actions/reconcile.ts`).
 _Avoid_: sync (in code names for new work)
 
 **Member-event intake**:
