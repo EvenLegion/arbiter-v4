@@ -182,7 +182,7 @@ _Avoid_: alert, error (for the post)
 The staff channel named by `ERROR_CHANNEL_ID` where incidents are posted. Unset means nothing is posted.
 
 **Process lifecycle**:
-The order an instance starts, stops and crashes in: it goes live only after its worker starts and reviews are readied; on SIGTERM it closes ingress and the ready file, stops its timers, settles what is in flight, hands back its actions, posts that it is stopping, then closes Discord and the database. A crash posts once and exits (`src/process-lifecycle.ts`).
+The order an instance starts, stops and crashes in: it goes live only after its worker starts and reviews are readied; on SIGTERM it closes ingress and the ready file, stops its timers, settles what is in flight, hands back its actions, posts that it is stopping, then closes Discord and the database. A crash before the incident reporter exists exits at once with status 1; a later one closes ingress, tries one crash post for up to 3 s, then exits with status 1 (`src/process-lifecycle.ts`).
 
 **Housekeeping**:
 The timers an instance runs once it is live: the daily prune of old actions and the daily summary, and the hourly reload of the division list. Each posts one warning when it fails 3 times in a row (`src/housekeeping.ts`).

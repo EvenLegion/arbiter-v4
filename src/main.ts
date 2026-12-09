@@ -126,13 +126,12 @@ const bot = await createApp(
     },
   },
 );
-const stopIngress =
-  live?.listen({
-    interaction: (ix) => bot.router.ingress(ix),
-    memberEvent: (event) => bot.memberEvent(event),
-  }) ?? (() => undefined);
-
 await lifecycle.run({
+  openIngress: () =>
+    live?.listen({
+      interaction: (ix) => bot.router.ingress(ix),
+      memberEvent: (event) => bot.memberEvent(event),
+    }) ?? (() => undefined),
   start: async () => {
     bot.app.actions.start();
     await bot.readyReviews();
@@ -163,7 +162,6 @@ await lifecycle.run({
       );
     }
   },
-  stopIngress,
   abandonWork: () => {
     void bot.app.actions.stop();
   },

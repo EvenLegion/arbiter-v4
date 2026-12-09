@@ -19,14 +19,19 @@ test("a signal stops ingress first, then timers, settles, hands work back, posts
   });
   lifecycle.announceWith(async (incident) => {
     calls.push(`post ${incident.title}`);
+    await Promise.resolve();
+    calls.push("posted");
   });
   await lifecycle.run({
+    openIngress: () => {
+      calls.push("ingress on");
+      return () => calls.push("ingress off");
+    },
     start: async () => {
       calls.push("start");
     },
     goLive: () => calls.push("timers on"),
     wentLive: () => calls.push("went live"),
-    stopIngress: () => calls.push("ingress off"),
     abandonWork: () => calls.push("abandon"),
     stopTimers: () => calls.push("timers off"),
     settle: async () => {
@@ -39,12 +44,15 @@ test("a signal stops ingress first, then timers, settles, hands work back, posts
     },
     close: async () => {
       calls.push("close");
+      await Promise.resolve();
+      calls.push("closed");
     },
   });
   lifecycle.signal("SIGTERM");
   lifecycle.signal("SIGTERM");
   expect(await exited.promise).toBe(0);
   expect(calls).toEqual([
+    "ingress on",
     "start",
     "timers on",
     "ready",
@@ -55,7 +63,9 @@ test("a signal stops ingress first, then timers, settles, hands work back, posts
     "settle",
     "hand back",
     "post Arbiter 4.0.0 is stopping. Handed back 2 actions.",
+    "posted",
     "close",
+    "closed",
     "exit 0",
   ]);
 });

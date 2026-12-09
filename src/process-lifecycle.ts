@@ -6,11 +6,13 @@ import {
 import type { Incident } from "./incidents/render.ts";
 import type { Log } from "./log.ts";
 
+const nothing = () => undefined;
+
 export interface Instance {
+  readonly openIngress: () => () => void;
   readonly start: () => Promise<void>;
   readonly goLive: () => void;
   readonly wentLive: () => void;
-  readonly stopIngress: () => void;
   readonly abandonWork: () => void;
   readonly stopTimers: () => void;
   readonly settle: () => Promise<number>;
@@ -36,6 +38,7 @@ export function createProcessLifecycle(deps: {
   const { log, version, exit, ready } = deps;
   let announce: ((incident: Incident) => Promise<void>) | undefined;
   let instance: Instance | undefined;
+  let stopIngress: () => void = nothing;
   let crashed: Promise<void> | undefined;
   let stopping = false;
   const crash = (what: string) => (error: unknown) => {
@@ -46,7 +49,7 @@ export function createProcessLifecycle(deps: {
       exit(1);
       return;
     }
-    instance?.stopIngress();
+    stopIngress();
     instance?.abandonWork();
     setTimeout(() => exit(1), EXIT_POST_MS + 500).unref();
     crashed = announce(crashIncident(version, error)).finally(() => {
@@ -56,7 +59,7 @@ export function createProcessLifecycle(deps: {
   const stop = async (running: Instance, signal: NodeJS.Signals) => {
     if (stopping) return;
     stopping = true;
-    running.stopIngress();
+    stopIngress();
     ready.clear();
     log.info({ signal }, "Stopping: ingress off");
     running.stopTimers();
@@ -89,6 +92,7 @@ export function createProcessLifecycle(deps: {
   };
   const run = async (next: Instance) => {
     instance = next;
+    stopIngress = next.openIngress();
     await next.start();
     if (stopping) return;
     next.goLive();
