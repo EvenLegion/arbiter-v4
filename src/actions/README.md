@@ -32,5 +32,5 @@ Its `confirm.stored` says how the confirm is stored, not how it behaves:
 as one step. Nickname sync and dev sync store their confirm as one step, the
 others as a fan-out, and retry reads the stored record as it was written, so
 the two cannot be merged without breaking the retry of an action recorded by
-the other version. The confirm runs only when at least one member changed
-(D680).
+the other version. The confirm runs only when at least one member remains after
+that filtering (D680).
