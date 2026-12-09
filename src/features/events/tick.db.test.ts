@@ -214,7 +214,7 @@ test("while the gateway is down, no tick credits anyone and the time stays unobs
   const eventId = await activeEvent([alice]);
   discord.data.gatewayReady = false;
   clock.advance(MINUTE);
-  await tickIfDue(eventId);
+  await first.tracker.check();
   discord.data.gatewayReady = true;
   expect(await attendance(eventId)).toEqual({});
   expect(await tracked(eventId)).toMatchObject({ seconds: 0 });
