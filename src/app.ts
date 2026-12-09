@@ -158,7 +158,6 @@ export async function createApp(
   };
   const housekeeping = createHousekeeping(app);
   const stop = () => {
-    housekeeping.stop();
     incidents.stop();
   };
   const selfCheck = createSelfCheck({

@@ -6,6 +6,7 @@ import {
   submitPrune,
 } from "./features/admin/actions.ts";
 import { DIVISION_REFRESH_MS } from "./features/members/divisions.ts";
+import type { Incident } from "./incidents/render.ts";
 import { streak } from "./incidents/watch.ts";
 
 export interface Housekeeping {
@@ -15,7 +16,7 @@ export interface Housekeeping {
 
 export function createHousekeeping(app: App): Housekeeping {
   const { divisions, incidents, log } = app;
-  const report = (incident: Parameters<typeof incidents.report>[0]) => {
+  const report = (incident: Incident) => {
     incidents.report(incident);
   };
   const refreshes = streak(report, {
@@ -74,6 +75,7 @@ export function createHousekeeping(app: App): Housekeeping {
   }
   return {
     start() {
+      if (running) return;
       running = true;
       refresh = setInterval(refreshDivisions, DIVISION_REFRESH_MS);
       prune();

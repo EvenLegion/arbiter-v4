@@ -42,6 +42,8 @@ src/
   main.ts              composition root: config, db, Discord, router, worker, tracker, signals
   register-commands.ts registers the guild's slash commands; run by ./dev and deploy.sh, not at boot
   app.ts               the App object handlers receive: { db, discord, config, clock, log, divisions, actions }
+  housekeeping.ts      timers an instance runs once live: daily prune and summary, hourly division reload
+  member-event-intake.ts  member joins and role changes from Discord into recorded actions
   config.ts            the only reader of process.env
   db/                  schema/, client.ts, migrate.ts, testing/
   discord/             port.ts, interactions.ts, router.ts, custom-id.ts, outbound-queue.ts, fake.ts
