@@ -2,6 +2,7 @@ import type { ActionDefinition } from "../actions/steps.ts";
 import { group, type Route } from "../discord/routes.ts";
 import {
   cancelAction,
+  digestAction,
   pruneAction,
   retryFailedAction,
 } from "./admin/actions.ts";
@@ -62,6 +63,7 @@ export const actions: readonly ActionDefinition[] = [
   cancelAction,
   retryFailedAction,
   pruneAction,
+  digestAction,
   replaceMember,
   ...divisionActions,
   ...rankActions,

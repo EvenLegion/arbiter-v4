@@ -173,6 +173,9 @@ _Avoid_: alert, error (for the post)
 **Error channel**:
 The staff channel named by `ERROR_CHANNEL_ID` where incidents are posted. Unset means nothing is posted.
 
+**Daily summary**:
+One error-channel post a day listing work that waits on a person: drafts never started, events past their planned length, reviews not submitted, name requests and actions left waiting, and the count of failed or partial actions. Nothing is posted when nothing waits.
+
 **Step**:
 A named stage of an action whose completion is recorded. Mode `retry` may run again; mode `once` is never repeated blindly.
 

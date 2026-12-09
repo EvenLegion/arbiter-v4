@@ -5,6 +5,7 @@ import { defineAction } from "../../actions/steps.ts";
 import { retryAction, type RetryRefusal } from "../../actions/retry.ts";
 import { pruneActions, requestCancel } from "../../actions/store.ts";
 import type { App } from "../../app.ts";
+import { digestIncident, digestSections } from "./digest.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -166,5 +167,51 @@ export async function submitPrune(app: App): Promise<void> {
     pruneAction.kind,
     {},
     { source: "system", dedupeKey: `prune:${day}` },
+  );
+}
+
+const sectionsSchema = z.array(
+  z.object({
+    heading: z.string(),
+    lines: z.array(z.string()).readonly(),
+    more: z.boolean(),
+  }),
+);
+
+export const digestAction = defineAction({
+  kind: "admin.digest",
+  input: z.object({ day: z.string() }),
+  async run(ctx, input) {
+    const sections = await ctx.step(
+      "read",
+      () => digestSections(ctx.db, ctx.clock.now()),
+      { label: "Waiting work read", result: sectionsSchema },
+    );
+    const incident = digestIncident(input.day, sections);
+    if (incident === undefined) return "Nothing is waiting on anyone.";
+    if (!ctx.incidents.status().configured) {
+      return `${incident.title}\n\n${incident.body ?? ""}`;
+    }
+    await ctx.step(
+      "post",
+      async () => {
+        ctx.incidents.report(incident);
+      },
+      {
+        label: "Summary handed to the error channel",
+        mode: "once",
+        required: false,
+      },
+    );
+    return `${incident.title}\n\n${incident.body ?? ""}`;
+  },
+});
+
+export async function submitDigest(app: App): Promise<void> {
+  const day = app.clock.now().toISOString().slice(0, 10);
+  await app.actions.submit(
+    digestAction.kind,
+    { day },
+    { source: "system", dedupeKey: `digest:${day}` },
   );
 }
