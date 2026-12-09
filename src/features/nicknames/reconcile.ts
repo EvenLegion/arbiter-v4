@@ -44,21 +44,20 @@ export async function settleNickname(
   first?: Member,
 ): Promise<NicknameOutcome> {
   let set: NicknameOutcome | undefined;
-  let settled: NicknameOutcome = { kind: "missing" };
+  let last: NicknameOutcome | undefined;
   await settle(
     [userId],
     async (pending, round) => {
       const read = round === 0 ? first : undefined;
-      const outcome = await reconcileNickname(app, userId, options, read);
-      if (outcome.kind === "set") {
-        set = outcome;
-        return pending;
-      }
-      settled =
-        set !== undefined && outcome.kind === "unchanged" ? set : outcome;
-      return [];
+      last = await reconcileNickname(app, userId, options, read);
+      if (last.kind !== "set") return [];
+      set = last;
+      return pending;
     },
     () => `Nickname of ${userId} still changed after ${SETTLE_ROUNDS} rounds`,
   );
-  return settled;
+  if (last === undefined) {
+    throw new Error(`Nickname of ${userId} settled without a round`);
+  }
+  return set !== undefined && last.kind === "unchanged" ? set : last;
 }
