@@ -18,7 +18,7 @@ import { row } from "../rank/view.ts";
 import {
   defaultDecision,
   durationSeconds,
-  meritDenominator,
+  attendancePercent,
   REVIEW_PAGE_SIZE,
   type Decision,
   type Durations,
@@ -51,12 +51,6 @@ export function formatDuration(seconds: number): string {
 }
 
 const minutes = (seconds: number) => Math.floor(Math.max(0, seconds) / 60);
-
-function attendancePercent(attended: number, durations: Durations): number {
-  const denominator = meritDenominator(durations);
-  if (denominator <= 0) return 0;
-  return Math.round(Math.min(1, Math.max(0, attended) / denominator) * 100);
-}
 
 const decisionLabel = (decision: Decision) =>
   decision === "MERIT" ? "Merit" : "No Merit";
@@ -108,7 +102,9 @@ function trackedField(
 ): APIEmbedField[] {
   const { trackedSeconds } = review;
   const missed = actual - trackedSeconds;
-  if (trackedSeconds === 0 || missed < 2 * intervalSeconds) return [];
+  if (review.trackingLastTickAt === null || missed < 2 * intervalSeconds) {
+    return [];
+  }
   const value = `${minutes(trackedSeconds)} of ${minutes(actual)} min`;
   return [{ name: "Tracked", value, inline: true }];
 }

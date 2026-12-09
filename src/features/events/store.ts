@@ -20,6 +20,7 @@ import {
   eventChannel,
   eventMessage,
   eventTier,
+  meritType,
 } from "../../db/schema/index.ts";
 import type { Member } from "../../discord/port.ts";
 import { ensureUsers } from "../members/store.ts";
@@ -127,6 +128,7 @@ export interface NewDraft {
   readonly name: string;
   readonly expectedDuration: number;
   readonly host: Host;
+  readonly now: Date;
 }
 
 export type DraftResult =
@@ -153,6 +155,7 @@ export async function createDraft(
   if (holder !== null) return { kind: "reserved", holder };
   const [host] = await ensureUsers(tx, [draft.host]);
   if (host === undefined) throw new Error("The host's user was not saved");
+  const now = sql`(${draft.now.toISOString()}::timestamptz at time zone 'UTC')`;
   const { rows } = await tx.execute<{ id: number; tierName: string }>(sql`
     with tier as (
       select ${eventTier.id} as id, ${eventTier.name} as name
@@ -166,11 +169,11 @@ export async function createDraft(
         event.name,
         event.state,
         event.expectedEventDuration,
+        event.createdAt,
         event.updatedAt,
       )})
       select ${host.id}, tier.id, ${pendingThreadId(draft.actionId)},
-        ${draft.name}, 'DRAFT', ${draft.expectedDuration}::int,
-        current_timestamp
+        ${draft.name}, 'DRAFT', ${draft.expectedDuration}::int, ${now}, ${now}
       from tier
       returning ${sql.identifier(event.id.name)}
     ), parent as (
@@ -179,10 +182,11 @@ export async function createDraft(
         eventChannel.channelId,
         eventChannel.kind,
         eventChannel.addedByUserId,
+        eventChannel.createdAt,
         eventChannel.updatedAt,
       )})
       select created.id, ${draft.channelId}, 'PARENT_VC', ${host.id},
-        current_timestamp
+        ${now}, ${now}
       from created
     )
     select created.id, tier.name as "tierName" from created, tier
@@ -438,3 +442,9 @@ export async function loadEvent(
     messages: row.messages,
   };
 }
+
+export const storedTiers = (db: Db) =>
+  db
+    .select({ code: eventTier.code, meritAmount: meritType.meritAmount })
+    .from(eventTier)
+    .innerJoin(meritType, eq(meritType.id, eventTier.meritTypeId));

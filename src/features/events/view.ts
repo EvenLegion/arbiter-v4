@@ -91,6 +91,20 @@ function controls(view: EventView): APIButtonComponent[] {
 export const summaryFooter = (eventId: number) =>
   `Event session ID: ${eventId}`;
 
+const FIELD_MAX = 1024;
+
+function channelList(mentions: readonly string[]): string {
+  if (mentions.length === 0) return "No channels configured";
+  for (let shown = mentions.length; shown > 0; shown--) {
+    const rest = mentions.length - shown;
+    const lines = mentions.slice(0, shown);
+    if (rest > 0) lines.push(`and ${rest} more`);
+    const text = lines.join("\n");
+    if (text.length <= FIELD_MAX) return text;
+  }
+  return `${mentions.length} channels`;
+}
+
 export function summaryView(view: EventView): Message {
   const tracked = view.channels
     .filter((c) => c.kind === "PARENT_VC" || c.kind === "CHILD_VC")
@@ -118,10 +132,7 @@ export function summaryView(view: EventView): Message {
           },
           {
             name: "Tracked Voice Channels",
-            value:
-              tracked.length > 0
-                ? tracked.join("\n")
-                : "No channels configured",
+            value: channelList(tracked),
             inline: false,
           },
         ],

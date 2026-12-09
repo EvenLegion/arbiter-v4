@@ -189,6 +189,7 @@ export const eventSetup = defineAction({
           name,
           expectedDuration: input.expected_duration,
           host,
+          now: ctx.clock.now(),
         });
         if (saved.kind === "unknownTier") {
           throw new UserError(

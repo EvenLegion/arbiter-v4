@@ -19,7 +19,9 @@ export async function ensureUsers(
   db: Pick<Db, "insert">,
   members: readonly Profile[],
 ): Promise<EnsuredUser[]> {
-  const unique = [...new Map(members.map((m) => [m.userId, m])).values()];
+  const unique = [
+    ...new Map(members.map((m) => [m.userId, m])).values(),
+  ].toSorted((a, b) => a.userId.localeCompare(b.userId));
   if (unique.length === 0) return [];
   return db
     .insert(user)

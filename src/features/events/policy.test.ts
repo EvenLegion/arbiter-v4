@@ -10,6 +10,9 @@ import {
   definiteRefusal,
   holdsChannel,
   isDue,
+  OFFERED_TIERS,
+  tierDrift,
+  runsTooLong,
   isExpectedDuration,
   pendingMessageId,
   pendingThreadId,
@@ -164,4 +167,28 @@ test("the feedback link encodes the event name strictly, so a masked link stays 
   expect(feedbackUrl("https://x/?a={event}", "it's *1*!")).toBe(
     "https://x/?a=it%27s%20%2A1%2A%21",
   );
+});
+
+test("an event runs too long past twice its expected duration plus an hour", () => {
+  const start = new Date("2026-01-01T00:00:00Z");
+  const at = (minutes: number) => new Date(start.getTime() + minutes * 60_000);
+  expect(runsTooLong(start, 60, at(180))).toBe(false);
+  expect(runsTooLong(start, 60, at(181))).toBe(true);
+  expect(runsTooLong(start, null, at(61))).toBe(true);
+  expect(runsTooLong(null, 60, at(1000))).toBe(false);
+});
+
+test("tier drift names each tier whose stored amount differs, and each tier only one side has", () => {
+  expect(tierDrift(OFFERED_TIERS, OFFERED_TIERS)).toEqual([]);
+  const stored = [
+    ...OFFERED_TIERS.filter((t) => t.code !== "TIER_0").map((t) =>
+      t.code === "TIER_1" ? { ...t, meritAmount: 2 } : t,
+    ),
+    { code: "TIER_4", meritAmount: 5 },
+  ];
+  expect(tierDrift(OFFERED_TIERS, stored)).toEqual([
+    "TIER_0",
+    "TIER_1",
+    "TIER_4",
+  ]);
 });

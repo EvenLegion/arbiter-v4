@@ -18,7 +18,12 @@ import { buildMember, snowflake } from "../../testing/fixtures.ts";
 import { saveMessageId, takeOverMessage } from "./message-refs.ts";
 import { syncEventMessages } from "./messages.ts";
 import { pendingMessageId } from "./policy.ts";
-import { eventState, lockChannel, transitionEvent } from "./store.ts";
+import {
+  createDraft,
+  eventState,
+  lockChannel,
+  transitionEvent,
+} from "./store.ts";
 
 const host = buildMember();
 const other = buildMember();
@@ -446,4 +451,32 @@ test("a stale summary claim is taken over once; a second taker with the same old
       ),
     );
   expect(ref!.messageId).toBe(taken[0] ? first : second);
+});
+
+test("a draft's creation time is the bot's clock, whatever the session's time zone", async () => {
+  const now = new Date("2026-03-04T05:06:07.890Z");
+  const created = await database.db.transaction(async (tx) => {
+    await tx.execute(sql`set local time zone 'America/Chicago'`);
+    const saved = await createDraft(tx, {
+      actionId: 999_999,
+      channelId: channel(900),
+      tierCode: "TIER_1",
+      name: "Time zone",
+      expectedDuration: 60,
+      host,
+      now,
+    });
+    if (saved.kind !== "created") throw new Error(saved.kind);
+    return saved.eventId;
+  });
+  const [row] = await database.db
+    .select({ createdAt: event.createdAt, updatedAt: event.updatedAt })
+    .from(event)
+    .where(eq(event.id, created));
+  const [parent] = await database.db
+    .select({ createdAt: eventChannel.createdAt })
+    .from(eventChannel)
+    .where(eq(eventChannel.eventSessionId, created));
+  expect(row).toEqual({ createdAt: now, updatedAt: now });
+  expect(parent).toEqual({ createdAt: now });
 });

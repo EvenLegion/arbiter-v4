@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { buildMember } from "../../testing/fixtures.ts";
 import { TIERS } from "../rank/policy.ts";
-import { defaultDecision, planAwarded } from "./policy.ts";
+import { attendancePercent, defaultDecision, planAwarded } from "./policy.ts";
 
 const hour = { actualSeconds: 3600, expectedMinutes: 60 };
 
@@ -81,4 +81,16 @@ test("planAwarded names the badge this award crossed, from the total saved with 
   expect(plan.dms).toEqual([
     { key: member.userId, label: `<@${member.userId}>`, total: crossed },
   ]);
+});
+
+const lasting = (minutes: number) => ({
+  actualSeconds: minutes * 60,
+  expectedMinutes: null,
+});
+
+test("the attendance percentage rounds down, so 50% appears only at the threshold", () => {
+  expect(attendancePercent(3600, lasting(121))).toBe(49);
+  expect(defaultDecision(3600, lasting(121))).toBe("NO_MERIT");
+  expect(attendancePercent(87 * 60, lasting(150))).toBe(58);
+  expect(attendancePercent(7200, lasting(60))).toBe(100);
 });

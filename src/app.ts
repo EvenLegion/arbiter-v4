@@ -11,6 +11,8 @@ import type { Discord } from "./discord/port.ts";
 import { failureReason } from "./discord/replies.ts";
 import { causeKind, createRouter, type Router } from "./discord/router.ts";
 import { divisionCollisions } from "./features/badges/policy.ts";
+import { OFFERED_TIERS, tierDrift } from "./features/events/policy.ts";
+import { storedTiers } from "./features/events/store.ts";
 import { createTracker, type Tracker } from "./features/events/tracker.ts";
 import { actions as definitions, routes } from "./features/index.ts";
 import { memberEventAction } from "./features/members/actions.ts";
@@ -30,6 +32,8 @@ import { streak } from "./incidents/watch.ts";
 import type { Log } from "./log.ts";
 
 const SYSTEM = { source: "system" } as const;
+const TIER_DRIFT =
+  "Event tiers in the database differ from the ones /event setup offers; a tier change needs a code change";
 
 export const MEMBER_EVENT_RETRY_MS = [1_000, 5_000, 30_000] as const;
 const SETTLE_MS = 10_000;
@@ -96,6 +100,10 @@ export async function createApp(
     throw new Error(
       `Badge role IDs that are also division roles: ${named.join(", ")}`,
     );
+  }
+  const drift = tierDrift(OFFERED_TIERS, await storedTiers(parts.db));
+  if (drift.length > 0) {
+    parts.log.error({ tiers: drift }, TIER_DRIFT);
   }
   const echoes = createEchoFilter(parts.clock);
   const discord = echoes.watch(parts.discord);

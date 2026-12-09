@@ -134,7 +134,7 @@ test("setting the same decision twice gives the same result, in at most 5 statem
   const shown = lastEdit(messageId, sent);
   const lines = [
     `11. <@${review.discordIds[10]}> - 50 min (83%) - **Merit**`,
-    `12. <@${review.discordIds[11]}> - 49 min (82%) - **No Merit**`,
+    `12. <@${review.discordIds[11]}> - 49 min (81%) - **No Merit**`,
   ];
   expect(shown).toMatchObject({
     embeds: [

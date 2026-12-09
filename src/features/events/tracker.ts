@@ -9,7 +9,7 @@ import type { Incidents } from "../../incidents/reporter.ts";
 import type { Log } from "../../log.ts";
 import { FALLBACK_POLL_MS, STARTUP_WINDOW_MS } from "../../actions/worker.ts";
 import { ensureUsers } from "../members/store.ts";
-import { isDue, TRACKED_KINDS, voiceSnapshot } from "./policy.ts";
+import { isDue, runsTooLong, TRACKED_KINDS, voiceSnapshot } from "./policy.ts";
 import { tickEvent } from "./tick.sql.ts";
 
 export const CHECK_MS = 5_000;
@@ -22,6 +22,8 @@ const tickCause = (error: unknown) =>
       : "unexpected error";
 export const STARTUP_RELOAD_MS = 60_000;
 const RETRIES = 2;
+const OVERDUE =
+  "Event still active after twice its expected duration plus an hour; end or cancel it";
 
 export interface Tracker {
   start(): void;
@@ -58,6 +60,7 @@ export function createTracker(deps: {
   let events = new Map<number, Tracked>();
   const seen = new Set<string>();
   const missing = new Set<string>();
+  const overdue = new Set<number>();
   const timers = new Set<NodeJS.Timeout>();
   const pending = new Set<Promise<void>>();
   let started = false;
@@ -87,6 +90,7 @@ export function createTracker(deps: {
         name: true,
         trackingLastTickAt: true,
         startedAt: true,
+        expectedEventDuration: true,
       },
       with: {
         channels: {
@@ -96,7 +100,15 @@ export function createTracker(deps: {
       },
     });
     const next = new Map<number, Tracked>();
+    const now = clock.now();
     for (const row of rows) {
+      if (
+        !overdue.has(row.id) &&
+        runsTooLong(row.startedAt, row.expectedEventDuration, now)
+      ) {
+        overdue.add(row.id);
+        log.warn({ eventId: row.id }, OVERDUE);
+      }
       const lastTickAt = row.trackingLastTickAt ?? row.startedAt;
       if (lastTickAt === null) continue;
       const tracked = events.get(row.id) ?? {
@@ -192,8 +204,8 @@ export function createTracker(deps: {
   }
 
   async function check(): Promise<void> {
-    const now = clock.now();
     for (const tracked of events.values()) {
+      const now = clock.now();
       if (isDue(tracked.lastTickAt, now, seconds)) await tick(tracked, now);
     }
   }

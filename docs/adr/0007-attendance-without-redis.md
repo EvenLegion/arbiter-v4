@@ -19,6 +19,7 @@ Drop Redis. Postgres is the only registry of active events and the only store of
 - This statement is handwritten SQL (a data-modifying CTE) in `src/features/events/tick.sql.ts`. It is the hottest write in the bot, and one statement is both the cheapest and the only way to make the guard and the credit atomic without a transaction.
 - Voice members with no `User` row are upserted first (one multi-row statement, only when an unseen ID appears; seen IDs are remembered in memory).
 - Cost: 1 statement per active event per minute. A three-hour event is about 180 statements.
+- End Event applies an interval that has come due but not yet been ticked through the same statement, inside its end commit (D385), so End never loses the race with the tracker.
 
 The checkpoint interval equals the sample interval (60 s, `EVENT_TRACKING_INTERVAL_SECONDS`, at least 10: each 5 s check credits one interval, so a shorter one undercounts). Nothing is held in memory between ticks, so there is nothing to lose.
 

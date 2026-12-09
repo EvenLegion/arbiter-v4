@@ -56,9 +56,9 @@ async function settleAttendance(
         and s."attendedSeconds" > ${seconds}::int
     )
     insert into "EventReviewDecision"
-      ("eventSessionId", "targetUserId", "decision", "updatedAt")
+      ("eventSessionId", "targetUserId", "decision", "createdAt", "updatedAt")
     select s."eventSessionId", s."userId",
-      (${decision})::"EventReviewDecisionKind", ${at}
+      (${decision})::"EventReviewDecisionKind", ${at}, ${at}
     from "EventParticipantStat" s
     where s."eventSessionId" = ${eventId}
     on conflict ("eventSessionId", "targetUserId") do nothing
