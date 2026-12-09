@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import type { ActionStatus } from "../../actions/machine.ts";
-import { defineAction } from "../../actions/steps.ts";
+import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { retryAction, type RetryRefusal } from "../../actions/retry.ts";
 import { pruneActions, requestCancel } from "../../actions/store.ts";
 import type { App } from "../../app.ts";
 import { digestIncident, digestSections } from "./digest.ts";
+import { retriedPost } from "./view.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -15,30 +16,53 @@ export const PRUNE_EVERY_MS = DAY_MS;
 
 export const PRUNE_RETRY_MS = 5 * 60_000;
 
+async function cancel(ctx: ActionContext, id: number): Promise<string> {
+  const ref = `A-${id}`;
+  const status = await ctx.commit(
+    "cancel",
+    async (tx) => {
+      const found = await requestCancel(tx, id, ctx.clock.now());
+      if (found === undefined) {
+        throw new UserError(
+          `${ref} is not queued or running, so there is nothing to cancel. Check it with \`/staff actions show\`.`,
+        );
+      }
+      return found;
+    },
+    { label: "Cancel requested", result: z.enum(["QUEUED", "RUNNING"]) },
+  );
+  const next =
+    status === "QUEUED"
+      ? "It ends without running further"
+      : "It stops at its next checkpoint";
+  return `${ref}: cancel requested. ${next}; anything already done stays done. Staff can see details with \`/staff actions show action:${id}\`.`;
+}
+
+const commandInput = z.object({ action: z.number().int().positive() });
+
+const actionNumber = z.coerce.number().int().positive();
+
+const pressInput = z.object({
+  args: z.tuple([actionNumber]),
+  messageId: z.string(),
+});
+
+const retryPressInput = z.object({
+  args: z.tuple([actionNumber, z.coerce.number().int().nonnegative()]),
+  messageId: z.string(),
+});
+
 export const cancelAction = defineAction({
   kind: "admin.cancel",
-  input: z.object({ action: z.number().int().positive() }),
-  async run(ctx, input) {
-    const ref = `A-${input.action}`;
-    const status = await ctx.commit(
-      "cancel",
-      async (tx) => {
-        const found = await requestCancel(tx, input.action, ctx.clock.now());
-        if (found === undefined) {
-          throw new UserError(
-            `${ref} is not queued or running, so there is nothing to cancel. Check it with \`/staff actions show\`.`,
-          );
-        }
-        return found;
-      },
-      { label: "Cancel requested", result: z.enum(["QUEUED", "RUNNING"]) },
-    );
-    const next =
-      status === "QUEUED"
-        ? "It ends without running further"
-        : "It stops at its next checkpoint";
-    return `${ref}: cancel requested. ${next}; anything already done stays done. Staff can see details with \`/staff actions show action:${input.action}\`.`;
-  },
+  input: commandInput,
+  run: (ctx, input) => cancel(ctx, input.action),
+});
+
+export const cancelPressAction = defineAction({
+  kind: "admin.cancel-press",
+  input: pressInput,
+  reportsSuccess: true,
+  run: (ctx, { args: [id] }) => cancel(ctx, id),
 });
 
 const SHOW = (id: number) =>
@@ -83,6 +107,16 @@ function refusalParts(id: number, refusal: RetryRefusal): [string, string?] {
         `${ref} is a ${refusal.kind} action, which this version of the bot no longer runs.`,
         "Run the current command for it instead.",
       ];
+    case "retried":
+      return refusal.status === "QUEUED" || refusal.status === "RUNNING"
+        ? [
+            `${ref} was already retried since this post and is queued or running.`,
+            SHOW(id),
+          ]
+        : [
+            `${ref} was already retried since this post.`,
+            `A newer post reports how that retry went. ${SHOW(id)}`,
+          ];
     case "held":
       return [
         `${ref} cannot restart while A-${refusal.holder} does the same work.`,
@@ -96,54 +130,83 @@ function refusalParts(id: number, refusal: RetryRefusal): [string, string?] {
 export const refusalText = (id: number, refusal: RetryRefusal): UserError =>
   new UserError(...refusalParts(id, refusal));
 
+async function retry(
+  ctx: ActionContext,
+  id: number,
+  retries?: number,
+): Promise<string> {
+  const ref = `A-${id}`;
+  const outcome = await ctx.commit(
+    "retry",
+    async (tx) => {
+      const result = await retryAction(tx, {
+        id,
+        by: ctx.action.actorDiscordUserId ?? "",
+        now: ctx.clock.now(),
+        knows: ctx.knows,
+        ...(retries === undefined ? {} : { retries }),
+      });
+      if ("reason" in result) throw refusalText(id, result);
+      const records = Object.values(result.kept);
+      return {
+        kept: records
+          .filter((record) => record.status === "done")
+          .map((record) => record.label),
+        skipped: records
+          .filter((record) => record.status !== "done")
+          .map((record) => record.label),
+        actor: result.actor,
+      };
+    },
+    {
+      label: "Queued again",
+      result: z.object({
+        kept: z.array(z.string()),
+        skipped: z.array(z.string()),
+        actor: z.string().nullable(),
+      }),
+    },
+  );
+  const kept =
+    outcome.kept.length === 0
+      ? "It starts from the beginning."
+      : `Already done and kept: ${outcome.kept.join(", ")}.`;
+  const skipped =
+    outcome.skipped.length === 0
+      ? ""
+      : ` May already have been sent, so not sent again: ${outcome.skipped.join(", ")}.`;
+  const result =
+    outcome.actor === null
+      ? `Follow it with \`/staff actions show action:${id}\`.`
+      : `<@${outcome.actor}> gets the result by DM; staff can follow it with \`/staff actions show action:${id}\`.`;
+  return `${ref} is queued again. ${kept}${skipped} ${result}`;
+}
+
 export const retryFailedAction = defineAction({
   kind: "admin.retry",
-  input: z.object({ action: z.number().int().positive() }),
-  async run(ctx, input) {
-    const ref = `A-${input.action}`;
-    const outcome = await ctx.commit(
-      "retry",
-      async (tx) => {
-        const result = await retryAction(tx, {
-          id: input.action,
-          by: ctx.action.actorDiscordUserId ?? "",
-          now: ctx.clock.now(),
-          knows: ctx.knows,
-        });
-        if ("reason" in result) throw refusalText(input.action, result);
-        const records = Object.values(result.kept);
-        return {
-          kept: records
-            .filter((record) => record.status === "done")
-            .map((record) => record.label),
-          skipped: records
-            .filter((record) => record.status !== "done")
-            .map((record) => record.label),
-          actor: result.actor,
-        };
-      },
-      {
-        label: "Queued again",
-        result: z.object({
-          kept: z.array(z.string()),
-          skipped: z.array(z.string()),
-          actor: z.string().nullable(),
-        }),
-      },
+  input: commandInput,
+  run: (ctx, input) => retry(ctx, input.action),
+});
+
+export const retryPressAction = defineAction({
+  kind: "admin.retry-press",
+  input: retryPressInput,
+  reportsSuccess: true,
+  async run(ctx, { args: [id, retries], messageId }) {
+    const reply = await retry(ctx, id, retries);
+    const channelId = ctx.config.channels.error;
+    if (channelId === undefined) return reply;
+    await ctx.step(
+      "post",
+      () =>
+        ctx.discord.editMessage(
+          channelId,
+          messageId,
+          retriedPost(id, retries, ctx.action.actorDiscordUserId),
+        ),
+      { label: "Error channel post marked as retried", required: false },
     );
-    const kept =
-      outcome.kept.length === 0
-        ? "It starts from the beginning."
-        : `Already done and kept: ${outcome.kept.join(", ")}.`;
-    const skipped =
-      outcome.skipped.length === 0
-        ? ""
-        : ` May already have been sent, so not sent again: ${outcome.skipped.join(", ")}.`;
-    const result =
-      outcome.actor === null
-        ? `Follow it with \`/staff actions show action:${input.action}\`.`
-        : `<@${outcome.actor}> gets the result by DM; staff can follow it with \`/staff actions show action:${input.action}\`.`;
-    return `${ref} is queued again. ${kept}${skipped} ${result}`;
+    return reply;
   },
 });
 
@@ -175,6 +238,7 @@ const sectionsSchema = z.array(
     heading: z.string(),
     lines: z.array(z.string()).readonly(),
     more: z.boolean(),
+    actions: z.array(z.number()).readonly().default([]),
   }),
 );
 

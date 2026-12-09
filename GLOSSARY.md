@@ -174,7 +174,10 @@ _Avoid_: alert, error (for the post)
 The staff channel named by `ERROR_CHANNEL_ID` where incidents are posted. Unset means nothing is posted.
 
 **Daily summary**:
-One error-channel post a day listing work that waits on a person: drafts never started, events past their planned length, reviews not submitted, name requests and actions left waiting, and the count of failed or partial actions. Nothing is posted when nothing waits.
+One error-channel post a day listing work that waits on a person: drafts never started, events past their planned length, reviews not submitted, name requests and actions left waiting, and the count of failed or partial actions. Nothing is posted when nothing waits. Each action left waiting gets a **Cancel** button.
+
+**Incident buttons**:
+The buttons under an incident about an action: **Retry** when it failed and a retry can fix it, **Show** always, and **Cancel** on the daily summary. Each does what its `/staff actions` command does, for staff only. After a Retry press the post says who retried it and the button is greyed out.
 
 **Step**:
 A named stage of an action whose completion is recorded. Mode `retry` may run again; mode `once` is never repeated blindly.

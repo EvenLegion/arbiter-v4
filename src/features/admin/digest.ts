@@ -11,6 +11,11 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { ComponentType } from "discord-api-types/v10";
+import {
+  ACTION_BUTTONS,
+  actionButton,
+} from "../../incidents/action-buttons.ts";
 import type { Db } from "../../db/client.ts";
 import {
   action,
@@ -40,6 +45,7 @@ export interface Section {
   readonly heading: string;
   readonly lines: readonly string[];
   readonly more: boolean;
+  readonly actions: readonly number[];
 }
 
 const ago = (now: Date, ms: number): Date => new Date(now.getTime() - ms);
@@ -57,11 +63,16 @@ function thread(threadId: string): string {
 const when = (at: Date | null): string =>
   at === null ? "" : ` since <t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-function section(heading: string, lines: readonly string[]): Section {
+function section(
+  heading: string,
+  lines: readonly string[],
+  actions: readonly number[] = [],
+): Section {
   return {
     heading,
     lines: lines.slice(0, DIGEST.listed),
     more: lines.length > DIGEST.listed,
+    actions: actions.slice(0, DIGEST.listed),
   };
 }
 
@@ -177,6 +188,7 @@ export async function digestSections(db: Db, now: Date): Promise<Section[]> {
         (row) =>
           `A-${row.id} ${row.kind}, ${row.status.toLowerCase()}${when(row.status === "RUNNING" ? row.since : row.runAt)}`,
       ),
+      stuck.map((row) => row.id),
     ),
     section(
       "Actions that failed or were partly done in the last day",
@@ -200,10 +212,25 @@ export function digestIncident(
         `**${s.heading}**\n${s.lines.map((line) => `- ${line}`).join("\n")}${s.more ? "\n- and more" : ""}`,
     )
     .join("\n\n");
+  const stuck = sections.flatMap((s) => s.actions);
   return {
     key: `digest:${day}`,
     severity: "info",
     title: `Daily summary for ${day}: things waiting on someone`,
     body,
+    ...(stuck.length === 0
+      ? {}
+      : {
+          components: [
+            {
+              type: ComponentType.ActionRow,
+              components: stuck.map((id) =>
+                actionButton(ACTION_BUTTONS.cancel, [id], `Cancel A-${id}`, {
+                  danger: true,
+                }),
+              ),
+            },
+          ],
+        }),
   };
 }

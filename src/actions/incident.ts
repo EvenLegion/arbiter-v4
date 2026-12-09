@@ -1,3 +1,4 @@
+import { actionButtons } from "../incidents/action-buttons.ts";
 import type { Incident } from "../incidents/render.ts";
 import type { Via } from "./delivery.ts";
 import type { ActionStatus } from "./machine.ts";
@@ -126,6 +127,7 @@ export function incidentFor(options: {
     undefined
       ? `Staff can restart it with \`/staff actions retry action:${row.id}\`, keeping what it finished.`
       : "";
+  const retryable = restart !== "";
   const todo = [untold, restart].filter((line) => line !== "").join(" ");
   const problems = report.problems ?? [];
   return {
@@ -145,5 +147,8 @@ export function incidentFor(options: {
     nonce:
       row.retries === 0 ? `${ref}:incident` : `${ref}:incident:${row.retries}`,
     ...(options.attached && problems.length > 0 ? { problems } : {}),
+    components: [
+      actionButtons(row.id, retryable ? { offered: row.retries } : undefined),
+    ],
   };
 }

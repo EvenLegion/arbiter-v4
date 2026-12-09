@@ -19,7 +19,8 @@ export type RetryRefusal =
   | { readonly reason: "unreadable" }
   | { readonly reason: "unknown_delivery"; readonly label: string }
   | { readonly reason: "unknown_kind"; readonly kind: string }
-  | { readonly reason: "held"; readonly holder: number };
+  | { readonly reason: "held"; readonly holder: number }
+  | { readonly reason: "retried"; readonly status: ActionStatus };
 
 const uncertainOnce = (record: StepRecord): boolean =>
   record.status === "started" ||
@@ -78,6 +79,7 @@ export async function retryAction(
     readonly by: string;
     readonly now: Date;
     readonly knows: (kind: string) => boolean;
+    readonly retries?: number;
   },
 ): Promise<Retried | RetryRefusal> {
   const [row] = await tx
@@ -86,6 +88,9 @@ export async function retryAction(
     .where(eq(action.id, request.id))
     .for("update");
   if (row === undefined) return { reason: "missing" };
+  if (request.retries !== undefined && request.retries !== row.retries) {
+    return { reason: "retried", status: row.status };
+  }
   const refusal = retryRefusal(row, request.knows);
   if (refusal !== undefined) return refusal;
   if (row.singletonKey !== null) {
