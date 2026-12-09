@@ -158,6 +158,9 @@ _Avoid_: merge (in member-facing text), purge
 Read the truth, compare with the other side, apply the difference. Used for divisions (Discord → Postgres), badge roles and nicknames (Postgres → Discord).
 _Avoid_: sync (in code names for new work)
 
+**Member-event intake**:
+Turns a member join or role change from Discord into a recorded action: it decides whether the event is relevant, retries a database that did not answer, and posts an incident when it cannot record it. At shutdown it waits up to 10 s for events still being recorded (`src/member-event-intake.ts`).
+
 **Echo**:
 A role change event caused by the bot's own role edit in the last minute. It records no action.
 
@@ -177,6 +180,9 @@ _Avoid_: alert, error (for the post)
 
 **Error channel**:
 The staff channel named by `ERROR_CHANNEL_ID` where incidents are posted. Unset means nothing is posted.
+
+**Housekeeping**:
+The timers an instance runs once it is live: the daily prune of old actions and the daily summary, and the hourly reload of the division list. Each posts one warning when it fails 3 times in a row (`src/housekeeping.ts`).
 
 **Daily summary**:
 One error-channel post a day listing work that waits on a person: drafts never started, events past their planned length, reviews not submitted, name requests and actions left waiting, and the count of failed or partial actions. Nothing is posted when nothing waits. Each action left waiting gets a **Cancel** button.

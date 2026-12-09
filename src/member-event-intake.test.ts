@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { MaybeRecorded } from "./actions/errors.ts";
-import { memberEventIncident } from "./app.ts";
 import { buildMember } from "./testing/fixtures.ts";
+import { memberEventIncident } from "./member-event-intake.ts";
 
 test("a member event that could not be recorded names the member and the repair", () => {
   const member = buildMember({ userId: "77" });
