@@ -16,7 +16,6 @@ import { DiscordError } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
 import { buildMember, snowflake } from "../../testing/fixtures.ts";
 import { saveMessageId, takeOverMessage } from "./message-refs.ts";
-import { syncEventMessages } from "./messages.ts";
 import { pendingMessageId } from "./policy.ts";
 import {
   createDraft,
@@ -24,6 +23,7 @@ import {
   lockChannel,
   transitionEvent,
 } from "./store.ts";
+import { syncSummary } from "./messages.ts";
 
 const host = buildMember();
 const other = buildMember();
@@ -311,7 +311,7 @@ test("two actions posting the same missing summary at once post it once", async 
 
   const results = await Promise.allSettled(
     running.map(({ id }) =>
-      syncEventMessages(
+      syncSummary(
         {
           db: database.db,
           discord,
@@ -379,7 +379,7 @@ test("a summary claimed by a running action is retried later; once that action e
   const edits = writes("editMessage").length;
   const id = later!.id;
   const sync = () =>
-    syncEventMessages(
+    syncSummary(
       {
         db: database.db,
         discord,

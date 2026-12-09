@@ -2,9 +2,9 @@ import { z } from "zod";
 import { UserError, type Refusal } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { addChild, stillHolds } from "./channel-store.ts";
-import { syncEventMessages } from "./messages.ts";
 import { childName } from "./policy.ts";
-import { loadEvent, type EventView } from "./store.ts";
+import type { EventView } from "./store.ts";
+import { trackingThread } from "./thread.ts";
 import {
   alreadyParent,
   alreadyTracked,
@@ -15,11 +15,7 @@ import {
   RESERVED_NEXT,
   reservedMessage,
   stateLabel,
-  summaryRemedy,
 } from "./view.ts";
-
-const NOTICE_REMEDY =
-  "Check the event thread and the channels. I will not send it again.";
 
 const NOT_IN_SERVER: Refusal = [
   "I could not find you in this server, so I cannot record who added the channel.",
@@ -127,41 +123,17 @@ export const eventAddChannel = defineAction({
       },
       { label: "Sub channel saved", result: saved },
     );
+    const thread = trackingThread(ctx, eventId);
     let view: EventView | undefined;
     if (added) {
-      await ctx.step(
-        "summary",
-        async () => {
-          view = await syncEventMessages(ctx, eventId);
-        },
-        {
-          label: "Summary updated",
-          required: false,
-          remedy: summaryRemedy(eventId),
-        },
-      );
-      view ??= await loadEvent(ctx.db, eventId);
+      await thread.summary();
+      view = await thread.view();
     }
     const parentId =
       view?.channels.find((c) => c.kind === "PARENT_VC")?.channelId ?? null;
     if (added) {
       const notice = childNotice(actorId, channelId, parentId, name);
-      const targets = [
-        ["thread", view?.threadId ?? null, "Notice posted in the thread"],
-        ["child", channelId, "Notice posted in the sub channel"],
-        ["parent", parentId, "Notice posted in the Main channel"],
-      ] as const;
-      for (const [key, target, label] of targets) {
-        if (target === null) continue;
-        await ctx.step(
-          `notice-${key}`,
-          () =>
-            ctx.discord.sendMessage(target, notice, {
-              nonce: `${ctx.action.id}:n${key}`,
-            }),
-          { label, mode: "once", required: false, remedy: NOTICE_REMEDY },
-        );
-      }
+      await thread.notice(channelId, notice);
     }
     const rename = childName(input.rename);
     if (rename !== null) {

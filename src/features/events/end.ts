@@ -9,9 +9,9 @@ import { syncReview } from "../review/actions.ts";
 import { endEvent } from "../review/store.ts";
 import { actorOf, button, eventIdOf } from "./actions.ts";
 import { reservedChannels } from "./channel-store.ts";
-import { load, postTimeline, syncEventMessages } from "./messages.ts";
 import { isDue, TRACKED_KINDS, voiceSnapshot } from "./policy.ts";
-import { eventState, type EventView } from "./store.ts";
+import { eventState } from "./store.ts";
+import { trackingThread, type TrackingThread } from "./thread.ts";
 import { tickEvent } from "./tick.sql.ts";
 import {
   ENDED_CHANNEL_NAME,
@@ -21,18 +21,14 @@ import {
   noLongerIn,
   RENAME_REMEDY,
   resyncRemedy,
-  summaryRemedy,
-  FEEDBACK_REMEDY,
-  TIMELINE_REMEDY,
 } from "./view.ts";
 
 async function renameParent(
   ctx: ActionContext,
-  eventId: number,
-  view: EventView | undefined,
+  thread: TrackingThread,
   actorId: string,
 ): Promise<void> {
-  const { channels } = view ?? (await load(ctx, eventId));
+  const { channels } = await thread.view();
   const parent = channels.find((c) => c.kind === "PARENT_VC");
   if (parent === undefined) return;
   if ((await reservedChannels(ctx.db)).has(parent.channelId)) return;
@@ -114,47 +110,17 @@ export const eventEnd = defineAction({
       },
       { label: "Event ended and review ready", result: z.string() },
     );
-    let view: EventView | undefined;
-    await ctx.step(
-      "summary",
-      async () => {
-        view = await syncEventMessages(ctx, eventId);
-      },
-      {
-        label: "Summary updated",
-        required: false,
-        remedy: summaryRemedy(eventId),
-      },
-    );
-    await ctx.step(
-      "timeline",
-      () => postTimeline(ctx, eventId, endLine(name, actorId), view),
-      {
-        label: "Timeline line posted",
-        mode: "once",
-        required: false,
-        remedy: TIMELINE_REMEDY,
-      },
-    );
+    const thread = trackingThread(ctx, eventId);
+    await thread.summary();
+    await thread.post("timeline", endLine(name, actorId));
     const feedback = feedbackMessage(ctx.config.events, name);
-    if (feedback !== null) {
-      await ctx.step(
-        "feedback",
-        () => postTimeline(ctx, eventId, feedback, view, "fb"),
-        {
-          label: "Feedback form posted",
-          mode: "once",
-          required: false,
-          remedy: FEEDBACK_REMEDY,
-        },
-      );
-    }
+    if (feedback !== null) await thread.post("feedback", feedback);
     await ctx.step("review", () => syncReview(ctx, eventId), {
       label: "Review message posted",
       required: false,
       remedy: resyncRemedy(eventId),
     });
-    await ctx.step("rename", () => renameParent(ctx, eventId, view, actorId), {
+    await ctx.step("rename", () => renameParent(ctx, thread, actorId), {
       label: "Voice channel renamed",
       required: false,
       remedy: RENAME_REMEDY,
