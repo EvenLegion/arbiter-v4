@@ -44,7 +44,9 @@ export function retryRefusal(
     return { reason: "not_failed", status: row.status };
   const cause = reportSchema.safeParse(row.report).data?.cause;
   if (cause === undefined) return { reason: "no_cause" };
-  if (cause === "user" || cause === "gave_up") return { reason: "refused" };
+  if (cause === "user" || cause === "gave_up" || cause === "setup") {
+    return { reason: "refused" };
+  }
   if (!stepsReadable(row.steps)) return { reason: "unreadable" };
   const blocking = Object.values(readSteps(row.steps)).find(
     (record) =>

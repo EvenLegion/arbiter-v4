@@ -18,6 +18,8 @@ export class UserError extends Error {
 
 export class GaveUp extends UserError {}
 
+export class SetupError extends UserError {}
+
 export class MaybeRecorded extends UserError {}
 
 export class RetryLater extends Error {
@@ -61,6 +63,7 @@ export type Classified =
       readonly kind: "user";
       readonly message: string;
       readonly gaveUp?: true;
+      readonly setup?: true;
     }
   | { readonly kind: "permanent"; readonly discord: DiscordErrorKind }
   | { readonly kind: "rate_limited"; readonly retryAfterMs: number }
@@ -120,6 +123,9 @@ export function mayHaveCommitted(error: unknown): boolean {
 export function classify(error: unknown): Classified {
   if (error instanceof GaveUp) {
     return { kind: "user", message: error.message, gaveUp: true };
+  }
+  if (error instanceof SetupError) {
+    return { kind: "user", message: error.message, setup: true };
   }
   if (error instanceof UserError) {
     return { kind: "user", message: error.message };

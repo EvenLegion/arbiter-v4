@@ -1,3 +1,4 @@
+import type { SetupProblem } from "../../actions/setup.ts";
 import {
   ButtonStyle,
   ComponentType,
@@ -276,8 +277,11 @@ export function finalizeRefused(found: Found): UserError {
   return decisionRefused(found);
 }
 
-export const NO_HOST_MERIT =
-  "The Centurion Host Merit type is missing, so the review was not finalized and no merits were saved.";
+export const NO_HOST_MERIT: SetupProblem = {
+  what: "the merit type for hosts is missing",
+  where:
+    "Add a row with code `CENTURION_HOST_MERIT` to the `MeritType` table, then the operator presses Submit With Merits again.",
+};
 
 export const noFinalizer = () =>
   new UserError(

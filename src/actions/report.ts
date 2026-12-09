@@ -109,7 +109,8 @@ export const EXPECTED_DISCORD: readonly string[] = [
 
 export function causeOf(classified: Classified): Cause {
   if (classified.kind === "user") {
-    return classified.gaveUp === true ? "gave_up" : "user";
+    if (classified.gaveUp === true) return "gave_up";
+    return classified.setup === true ? "setup" : "user";
   }
   if (classified.kind === "permanent") {
     return classified.discord === "permission" ? "permission" : "discord";
@@ -170,7 +171,7 @@ function needsAttention(
   cause: Cause | undefined,
   steps: Steps,
 ): boolean {
-  if (status === "FAILED") return cause !== "user";
+  if (status === "FAILED") return cause !== "user" && cause !== "setup";
   if (status !== "PARTIAL") return false;
   return Object.values(steps).some(unresolved);
 }
@@ -185,7 +186,10 @@ export function buildReport(options: {
   const { status, steps, ref } = options;
   const cause = options.cause ?? partialCause(status, steps);
   const retry =
-    status === "FAILED" && cause !== "user" && cause !== "gave_up"
+    status === "FAILED" &&
+    cause !== "user" &&
+    cause !== "gave_up" &&
+    cause !== "setup"
       ? ref
       : undefined;
   const lines: string[] = [];
@@ -285,7 +289,8 @@ const OPENING: Partial<Record<ActionStatus, string>> = {
 };
 
 const refusal = (report: Report) =>
-  report.status === "FAILED" && report.cause === "user";
+  report.status === "FAILED" &&
+  (report.cause === "user" || report.cause === "setup");
 
 export const referenceLine = (ref: string) =>
   `Reference ${ref}. Staff can see details with \`/staff actions show action:${ref.slice(2)}\`.`;

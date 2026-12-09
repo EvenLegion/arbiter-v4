@@ -1,3 +1,4 @@
+import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
 import { ItemWarning, UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
@@ -204,10 +205,7 @@ export const eventFinalize = defineAction({
           throw finalizeRefused(await reviewState(tx, eventId));
         }
         if (mode === "with" && !done.hosted) {
-          throw new UserError(
-            NO_HOST_MERIT,
-            "Ask the bot's owner to add it, then press the button again.",
-          );
+          throw setupProblem(ctx.incidents, NO_HOST_MERIT);
         }
         return done;
       },

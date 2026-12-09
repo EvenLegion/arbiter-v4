@@ -70,6 +70,12 @@ test("a failure posts unless it is a refusal the caller was told", () => {
   expect(post({ status: "FAILED", cause: "gave_up" })).toBe(true);
   expect(post({ status: "FAILED", cause: "user" })).toBe(false);
   expect(post({ status: "FAILED", cause: "user", via: null })).toBe(true);
+  for (const via of ["reply", null] as const) {
+    expect(post({ status: "FAILED", cause: "setup", via })).toBe(false);
+  }
+  expect(
+    post({ status: "FAILED", cause: "setup", row: row({ retries: 1 }) }),
+  ).toBe(false);
   expect(
     post({
       status: "FAILED",

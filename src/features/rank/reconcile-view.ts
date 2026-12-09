@@ -1,4 +1,6 @@
+import type { SetupProblem } from "../../actions/setup.ts";
 import { toCsv } from "../../actions/report.ts";
+import { badgeRoleEnvName } from "../../config.ts";
 import type { Message } from "../../discord/port.ts";
 import {
   PLANNED_ACTIONS,
@@ -15,8 +17,25 @@ const FIELD_LIMIT = 1024;
 
 const SHOWN_LABELS = 10;
 
-export const NOT_CONFIGURED =
-  "No merit badge role IDs are configured, so the sync cannot start. Run it without `apply` to preview.";
+export const NOT_CONFIGURED: SetupProblem = {
+  what: "no merit badge role is set",
+  where:
+    "Set the `MERIT_BADGE_<LEVEL>_<SECTION>_ROLE_ID` variables in the bot's environment file and restart it, then staff run the same command again.",
+};
+
+export const missingBadgeRoles = (
+  issues: readonly BadgeRoleIssue[],
+): SetupProblem => ({
+  what: "a badge role in my setup no longer exists in Discord",
+  where: `Set ${issues
+    .map((issue) => {
+      const tier = TIERS.find((t) => t.label === issue.label);
+      return `\`${tier === undefined ? "MERIT_BADGE_DIVIDER_ROLE_ID" : badgeRoleEnvName(tier)}\``;
+    })
+    .join(
+      ", ",
+    )} to an existing role in the bot's environment file and restart it, then staff run the same command again.`,
+});
 
 export const NOT_IN_SERVER =
   "Selected user is not in this server, or is a bot.";

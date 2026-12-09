@@ -1,3 +1,4 @@
+import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import {
@@ -26,11 +27,15 @@ import {
   NOT_IN_SERVER,
   NOTHING_TO_DO,
   RERUN_AFTER_STOP,
+  missingBadgeRoles,
   notManageable,
   reconciled,
 } from "./reconcile-view.ts";
 
-type Reader = Pick<Services, "db" | "discord" | "config" | "divisions">;
+type Reader = Pick<
+  Services,
+  "db" | "discord" | "config" | "divisions" | "incidents"
+>;
 
 export async function readRoleIssues(app: Reader): Promise<BadgeRoleIssue[]> {
   const divisionRoleIds = app.divisions.list().map((d) => d.discordRoleId);
@@ -40,9 +45,13 @@ export async function readRoleIssues(app: Reader): Promise<BadgeRoleIssue[]> {
 
 async function checkReady(app: Reader): Promise<void> {
   if (app.config.badges.roleIds.size === 0) {
-    throw new UserError(NOT_CONFIGURED);
+    throw setupProblem(app.incidents, NOT_CONFIGURED);
   }
   const issues = await readRoleIssues(app);
+  const missing = issues.filter((issue) => issue.problem === "missing");
+  if (missing.length > 0) {
+    throw setupProblem(app.incidents, missingBadgeRoles(missing));
+  }
   if (issues.length > 0) throw new UserError(notManageable(issues));
 }
 

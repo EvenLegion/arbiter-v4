@@ -1,3 +1,4 @@
+import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { nicknameRemedy } from "../nicknames/view.ts";
@@ -22,15 +23,16 @@ export const acceptMember = defineAction({
   input: acceptInput,
   async run(ctx, { member: userId, name }) {
     const initiate = await ctx.divisions.find((list) =>
-      list.find((d) => d.code === INITIATE),
+      list.find((d) => d.code === INITIATE && d.discordRoleId !== null),
     );
     const divisions = ctx.divisions.list();
     const roleId = initiate?.discordRoleId ?? null;
     if (roleId === null) {
-      throw new UserError(
-        "The Initiate division has no Discord role in my setup, so I cannot accept anyone. Nothing was changed.",
-        "Tell the bot's owner.",
-      );
+      throw setupProblem(ctx.incidents, {
+        what: "the Initiate division has no Discord role",
+        where:
+          "Set `discordRoleId` on the row with code `INT` in the `Division` table; a minute later, staff run `/staff member accept` again.",
+      });
     }
     const member = await ctx.discord.fetchMember(userId);
     if (member?.isBot === true) {

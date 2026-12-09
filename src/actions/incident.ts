@@ -62,6 +62,7 @@ export function shouldPost(options: {
   readonly via: Via | null;
 }): boolean {
   const { row, status, report, steps, bulk, via } = options;
+  if (report.cause === "setup") return false;
   const told = hasCaller(row) && via !== null;
   if (row.retries > 0) return true;
   if (bulk && bulkProblems(steps)) return true;
