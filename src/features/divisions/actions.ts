@@ -1,3 +1,4 @@
+import { setupProblem } from "../../actions/setup.ts";
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
@@ -29,12 +30,17 @@ export const postSelector = defineAction({
   kind: "division.post-selector",
   input: z.object({ channel: snowflake }),
   async run(ctx, { channel }) {
-    const divisions = selectableDivisions(ctx.divisions.list());
+    const divisions =
+      (await ctx.divisions.find((list) => {
+        const selectable = selectableDivisions(list);
+        return selectable.length === 0 ? undefined : selectable;
+      })) ?? [];
     if (divisions.length === 0) {
-      throw new UserError(
-        "No Navy, Marines or Support division has a Discord role in my setup, so there is nothing to select. Nothing was posted.",
-        "Tell the bot's owner.",
-      );
+      throw setupProblem(ctx.incidents, {
+        what: "no Navy, Marines or Support division has a Discord role",
+        where:
+          "Set `discordRoleId` on those rows of the `Division` table; a minute later, staff post the division selector again.",
+      });
     }
     const message = selectorView({
       divisions,

@@ -52,8 +52,12 @@ async function botWith(members: readonly Member[]): Promise<TestApp> {
   });
 }
 
-async function review(host: Member, attendees: Member[], tier = "TIER_1") {
-  const { db } = database;
+async function review(
+  host: Member,
+  attendees: Member[],
+  tier = "TIER_1",
+  db = database.db,
+) {
   const [owner, ...users] = await ensureUsers(db, [host, ...attendees]);
   const [found] = await db
     .select({ id: eventTier.id })
@@ -415,4 +419,51 @@ test("the finalize commit returns each member's total before this award, countin
       expect.objectContaining({ discordUserId: fresh.userId, before: 0 }),
     ]),
   );
+});
+
+test("a missing host merit type refuses as a setup problem and is posted once for two presses", async () => {
+  const own = await createTestDatabase();
+  const errorChannel = snowflake(8_100);
+  const host = buildMember();
+  const attendee = buildMember();
+  const bot = await createTestApp({
+    db: own.db,
+    discord: new FakeDiscord({ members: [host, attendee] }),
+    env: { ERROR_CHANNEL_ID: errorChannel },
+  });
+  try {
+    await own.db
+      .delete(meritType)
+      .where(eq(meritType.code, "CENTURION_HOST_MERIT"));
+    const { eventId } = await review(host, [attendee], "TIER_1", own.db);
+    const first = await finalize(bot, eventId, "with", host);
+    await finalize(bot, eventId, "with", host);
+    await bot.app.actions.stop();
+
+    const [row] = await own.db
+      .select({ status: action.status, report: action.report })
+      .from(action)
+      .where(eq(action.id, first));
+    expect(row?.status).toBe("FAILED");
+    expect(row?.report).toMatchObject({
+      cause: "setup",
+      headline:
+        "This needs a change to my setup: the merit type for hosts is missing. I told the bot's owner.",
+    });
+    const awards = await own.db
+      .select({ id: merit.id })
+      .from(merit)
+      .where(eq(merit.eventSessionId, eventId));
+    expect(awards).toEqual([]);
+    const posts = bot.discord.calls.filter(
+      (call) => call.method === "sendMessage" && call.args[0] === errorChannel,
+    );
+    expect(posts).toHaveLength(1);
+    expect(JSON.stringify(posts[0]?.args[1])).toContain(
+      "Setup problem: the merit type for hosts is missing",
+    );
+  } finally {
+    bot.stop();
+    await own.drop();
+  }
 });

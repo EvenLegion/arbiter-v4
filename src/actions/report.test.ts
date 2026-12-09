@@ -138,10 +138,12 @@ const REFERENCE =
 
 test("a reply opens with its outcome and closes with the reference unless it plainly succeeded or was refused", () => {
   expect(outcome("SUCCEEDED")).toEqual(["Headline."]);
-  expect(outcome("FAILED", "user")).toEqual([
-    "Headline.",
-    "Nothing was changed.",
-  ]);
+  for (const cause of ["user", "setup"] as const) {
+    expect(outcome("FAILED", cause)).toEqual([
+      "Headline.",
+      "Nothing was changed.",
+    ]);
+  }
   expect(outcome("PARTIAL")).toEqual(["**Partly done.** Headline.", REFERENCE]);
   const bare = buildReport({
     status: "PARTIAL",
@@ -153,7 +155,7 @@ test("a reply opens with its outcome and closes with the reference unless it pla
     "**Cancelled.** Headline.",
     REFERENCE,
   ]);
-  for (const cause of CAUSES.filter((c) => c !== "user")) {
+  for (const cause of CAUSES.filter((c) => c !== "user" && c !== "setup")) {
     expect(outcome("FAILED", cause)).toEqual([
       "**Failed.** Headline.",
       "Nothing was changed.",
@@ -175,6 +177,7 @@ test("only a failure, or a partly done action with an unexpected problem, needs 
   expect(attention("SUCCEEDED")).toBe(false);
   expect(attention("CANCELLED", {}, "cancelled")).toBe(false);
   expect(attention("FAILED", {}, "user")).toBe(false);
+  expect(attention("FAILED", {}, "setup")).toBe(false);
   expect(attention("FAILED", {}, "gave_up")).toBe(true);
   expect(attention("FAILED", {}, "bug")).toBe(true);
   expect(attention("PARTIAL", refused("cannot_dm"))).toBe(false);

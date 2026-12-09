@@ -103,7 +103,7 @@ Arbiter posts problems to one staff channel, named by `ERROR_CHANNEL_ID`. A post
 - one line when an instance is ready and one when it stops; a crash; what the startup self-check finds;
 - a daily digest of things that have waited too long for a person.
 
-Refusals are answers, not problems, and are not posted.
+Refusals are answers, not problems, and are not posted, except a setup problem: a refusal only the bot's owner can fix, such as a missing merit type or division role. It is posted once per problem under the key `setup:<what>`, in red, naming where it is set, and the reply says whether the owner was told.
 
 **What a post holds:** what failed; who or what triggered it; the action's reference and the command that shows it; the step; the cause in plain words; attempts; what to do; and Retry, Show and Cancel buttons where pressing is safe. It is built from the stored report, never from the raw error. It never holds a reply token, a secret, SQL, statement values or an action's payload. Member mentions and Discord IDs are allowed (open: the owner confirms).
 

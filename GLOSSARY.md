@@ -166,6 +166,10 @@ A role change event caused by the bot's own role edit in the last minute. It rec
 The durable record of one thing the bot was asked to do, and the unit the worker runs. States: `QUEUED`, `RUNNING`, `SUCCEEDED`, `PARTIAL`, `FAILED`, `CANCELLED`.
 _Avoid_: job, task, command (for the record)
 
+**Setup problem**:
+A refusal caused by the bot's setup, not by what the person did: a missing merit type, division role or badge role variable. The reply says so and that the owner was told; the error channel gets one red post naming where to fix it. Its cause is `setup`, and `/staff actions retry` refuses it; after the fix, the person runs the command again.
+_Avoid_: config error
+
 **Incident**:
 A problem the bot posts to the error channel: a failure nobody else is told about, or one staff should see. Best-effort and kept in memory; the log still has everything.
 _Avoid_: alert, error (for the post)
