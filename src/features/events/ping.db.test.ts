@@ -110,7 +110,9 @@ test("the ping is claimed once; a second claim, from the same or another action,
 
   expect(await ping(eventId)).toMatchObject({
     status: "FAILED",
-    report: { headline: "This event has already sent its Event Ping." },
+    report: {
+      headline: expect.stringContaining("already sent or is being sent"),
+    },
   });
   expect(pings()).toHaveLength(1);
   const later = new Date(claimedAt!.getTime() + 1_000);
@@ -182,7 +184,7 @@ test("a rate-limited send is retried under the same claim and nonce, and release
     .limit(1);
   expect(row).toMatchObject({
     status: "FAILED",
-    report: { headline: expect.stringContaining("no longer active") },
+    report: { headline: expect.stringContaining("now, not Active") },
   });
   expect(pings()).toHaveLength(sentNow);
   expect(await sentAt(ended)).toBeNull();

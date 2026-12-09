@@ -1,6 +1,7 @@
 import { UserError } from "../../actions/errors.ts";
 import { NO_LONGER_ACTIVE } from "../../discord/replies.ts";
 import { button, type Route } from "../../discord/routes.ts";
+import { eventNotFound } from "../events/view.ts";
 import { reviewDecide } from "./actions.ts";
 import { eventFinalize } from "./finalize.ts";
 import { loadReview } from "./store.ts";
@@ -17,7 +18,7 @@ const page = button({
     }
     await ix.deferUpdate();
     const review = await loadReview(app.db, eventId, requested);
-    if (review === undefined) throw new UserError("Event session not found.");
+    if (review === undefined) throw eventNotFound();
     const interval = app.config.events.trackingIntervalSeconds;
     await app.discord.editReply(ix.token, reviewView(review, interval));
   },

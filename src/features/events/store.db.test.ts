@@ -158,7 +158,7 @@ test("cancel frees the channel, and a second cancel of the same draft is refused
   await bot.app.actions.drain();
   expect(await load(stale!.id)).toMatchObject({
     status: "FAILED",
-    report: { headline: expect.stringContaining("no longer in Draft state") },
+    report: { headline: expect.stringContaining("now, not Draft") },
   });
   expect(writes("sendMessage")).toHaveLength(timelines);
   const again = { eventId: draft!.id, from: "DRAFT", to: "CANCELLED" } as const;

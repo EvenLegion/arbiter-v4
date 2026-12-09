@@ -3,6 +3,7 @@ import {
   ComponentType,
   type APIButtonComponent,
 } from "discord-api-types/v10";
+import { UserError } from "../../actions/errors.ts";
 import { QUIET } from "../../actions/report.ts";
 import type { Config } from "../../config.ts";
 import { customId } from "../../discord/custom-id.ts";
@@ -21,6 +22,40 @@ const STATE_LABELS: Readonly<Record<EventState, string>> = {
 };
 
 export const stateLabel = (state: EventState) => STATE_LABELS[state];
+
+const CURRENT_BUTTONS =
+  "Use the buttons on the newest summary in the event thread.";
+
+const STATE_NEXT: Readonly<Record<EventState, string>> = {
+  DRAFT: CURRENT_BUTTONS,
+  ACTIVE: CURRENT_BUTTONS,
+  ENDED_PENDING_REVIEW: "Use the review message in the event thread.",
+  CANCELLED: "Nothing more to do.",
+  FINALIZED_WITH_MERITS: "Nothing more to do.",
+  FINALIZED_NO_MERITS: "Nothing more to do.",
+};
+
+export const nextFor = (state: EventState) => STATE_NEXT[state];
+
+export const eventNotFound = () =>
+  new UserError(
+    "I could not find that event.",
+    "Check the event ID. Nothing was changed.",
+  );
+
+export const THREAD_REMEDY =
+  "Check the event thread. I will not send it again.";
+
+export const TIMELINE_REMEDY =
+  "Check the event thread and the voice channels' chats. I will not send it again.";
+
+export const FEEDBACK_REMEDY =
+  "Check the voice channels' chats. I will not send it again.";
+
+export const RESERVED_NEXT =
+  "Nothing was changed. Use another voice channel, or end or cancel that event first.";
+
+export const RENAME_REMEDY = "Rename the voice channel by hand.";
 
 const control = (
   route: `events:${string}`,
@@ -161,13 +196,16 @@ export const threadFailed = (channelId: string) =>
   `Not started: I could not set up the event thread, so I cancelled the draft and <#${channelId}> is free again. Run \`/event setup\` again; if it fails the same way, ask staff to check my permissions in the tracking channel.`;
 
 export const setupFailedKept = (state: EventState) =>
-  `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is.`;
+  `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is. ${nextFor(state)}`;
 
 export const STILL_SETTING_UP =
   "This draft is still being set up. Try again once its thread appears, or cancel the draft.";
 
 export const noLongerIn = (expected: EventState, state: EventState) =>
-  `This event is no longer in ${stateLabel(expected)} state (current state: ${stateLabel(state)}).`;
+  new UserError(
+    `This event is ${stateLabel(state)} now, not ${stateLabel(expected)}, so nothing was changed.`,
+    nextFor(state),
+  );
 
 const mainChannel = (parentId: string | null) =>
   parentId === null ? "unknown Main channel" : `<#${parentId}>`;
@@ -221,24 +259,58 @@ export const PING_REFUSED =
 export function pingRefusal(
   found:
     { readonly state: EventState; readonly sentAt: Date | null } | undefined,
-): string {
-  if (found === undefined) return "Event session not found.";
+  channelId: string,
+): UserError {
+  if (found === undefined) return eventNotFound();
   if (found.state !== "ACTIVE") {
-    return `This event is no longer active (current state: ${stateLabel(found.state)}).`;
+    return new UserError(
+      `This event is ${stateLabel(found.state)} now, not Active, so no Event Ping was sent.`,
+      nextFor(found.state),
+    );
   }
-  if (found.sentAt !== null)
-    return "This event has already sent its Event Ping.";
-  return "This event no longer has a tracked parent voice channel.";
+  if (found.sentAt !== null) {
+    return new UserError(
+      "This event's Event Ping was already sent or is being sent, so another one is blocked.",
+      `Check <#${channelId}> and the reply to the first press.`,
+    );
+  }
+  return new UserError(
+    "This event no longer has a Main voice channel to invite people to, so no Event Ping was sent.",
+    "Ping the role by hand if you still need to.",
+  );
 }
 
-export const pingNotSent = (reason: string) =>
-  `Event Ping failed before Discord accepted it: ${reason} Nothing was sent; please try again.`;
+const PING_NEXT: Readonly<Record<string, string>> = {
+  permission: "Once staff give me permission there, press Event Ping again.",
+  unknown_channel:
+    "Ask staff to set a ping channel that exists, then press Event Ping again.",
+  rate_limited: "Try again in a minute.",
+  unavailable: "Try again in a minute.",
+};
+
+export function pingNotSent(
+  kind: string | undefined,
+  reason: string,
+  channelId: string,
+): UserError {
+  const why =
+    kind === "permission"
+      ? `I cannot post in <#${channelId}>.`
+      : kind === "unknown_channel"
+        ? `the ping channel <#${channelId}> no longer exists.`
+        : reason;
+  return new UserError(
+    `Event Ping was not sent: ${why} Nothing was sent.`,
+    (kind === undefined ? undefined : PING_NEXT[kind]) ??
+      "Press Event Ping again; if it fails the same way, ask staff to check `/staff actions list`.",
+  );
+}
 
 export const pingUnconfirmed = (channelId: string) =>
   `Ping not confirmed: Discord did not confirm that the Event Ping was sent. Check <#${channelId}>. The button stays disabled so the role is not pinged twice; if the ping is missing, ping the role there by hand.`;
 
 export const summaryRemedy = (eventId: number) =>
-  `Fix the cause above, then run \`/staff event resync event:${eventId}\` to update the summary in the tracking thread; the one in the voice channel stays as it is.`;
+  `Fix the cause above, then ask staff to run \`/staff event resync event:${eventId}\`. While the event is Draft or Active it updates both summaries; after that, only the one in the thread.`;
 
 export const resyncRemedy = (eventId: number) =>
-  `Fix the cause above, then run \`/staff event resync event:${eventId}\` to post it again.`;
+  `Fix the cause above, then ask staff to run \`/staff event resync event:${eventId}\` to post it again.`;

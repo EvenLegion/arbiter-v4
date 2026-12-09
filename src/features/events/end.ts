@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { syncReview } from "../review/actions.ts";
 import { endEvent } from "../review/store.ts";
@@ -10,10 +9,14 @@ import { eventState, type EventView } from "./store.ts";
 import {
   ENDED_CHANNEL_NAME,
   endLine,
+  eventNotFound,
   feedbackMessage,
   noLongerIn,
+  RENAME_REMEDY,
   resyncRemedy,
   summaryRemedy,
+  FEEDBACK_REMEDY,
+  TIMELINE_REMEDY,
 } from "./view.ts";
 
 async function renameParent(
@@ -46,11 +49,9 @@ export const eventEnd = defineAction({
         const ended = await endEvent(tx, eventId, ctx.clock.now());
         if (ended !== undefined) return ended;
         const state = await eventState(tx, eventId);
-        throw new UserError(
-          state === undefined
-            ? "Event session not found."
-            : noLongerIn("ACTIVE", state),
-        );
+        throw state === undefined
+          ? eventNotFound()
+          : noLongerIn("ACTIVE", state);
       },
       { label: "Event ended and review ready", result: z.string() },
     );
@@ -69,14 +70,24 @@ export const eventEnd = defineAction({
     await ctx.step(
       "timeline",
       () => postTimeline(ctx, eventId, endLine(name, actorId), view),
-      { label: "Timeline line posted", mode: "once", required: false },
+      {
+        label: "Timeline line posted",
+        mode: "once",
+        required: false,
+        remedy: TIMELINE_REMEDY,
+      },
     );
     const feedback = feedbackMessage(ctx.config.events, name);
     if (feedback !== null) {
       await ctx.step(
         "feedback",
         () => postTimeline(ctx, eventId, feedback, view, "fb"),
-        { label: "Feedback form posted", mode: "once", required: false },
+        {
+          label: "Feedback form posted",
+          mode: "once",
+          required: false,
+          remedy: FEEDBACK_REMEDY,
+        },
       );
     }
     await ctx.step("review", () => syncReview(ctx, eventId), {
@@ -87,6 +98,7 @@ export const eventEnd = defineAction({
     await ctx.step("rename", () => renameParent(ctx, eventId, view, actorId), {
       label: "Voice channel renamed",
       required: false,
+      remedy: RENAME_REMEDY,
     });
   },
 });

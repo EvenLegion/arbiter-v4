@@ -5,6 +5,7 @@ import {
   type APIEmbedField,
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
+import { UserError } from "../../actions/errors.ts";
 import { QUIET } from "../../actions/report.ts";
 import type { Message } from "../../discord/port.ts";
 import {
@@ -12,7 +13,7 @@ import {
   stripPrefixSegments,
 } from "../nicknames/policy.ts";
 import type { EventState } from "../events/policy.ts";
-import { stateLabel } from "../events/view.ts";
+import { eventNotFound, nextFor, stateLabel } from "../events/view.ts";
 import { row } from "../rank/view.ts";
 import {
   defaultDecision,
@@ -233,33 +234,48 @@ export function reviewView(
   };
 }
 
-export function decisionRefused(
-  found:
-    { readonly state: EventState; readonly readyAt: Date | null } | undefined,
-): string {
-  if (found === undefined) return "Event session not found.";
+type Found =
+  { readonly state: EventState; readonly readyAt: Date | null } | undefined;
+
+export function decisionRefused(found: Found): UserError {
+  if (found === undefined) return eventNotFound();
   if (found.state.startsWith("FINALIZED_")) {
-    return "Review decisions are locked because this event is already finalized.";
+    return new UserError(
+      `This review was already submitted (${stateLabel(found.state)}), so its decisions can no longer change.`,
+      "Nothing more to do.",
+    );
   }
   if (found.state !== "ENDED_PENDING_REVIEW") {
-    return `Event review is not available in state ${stateLabel(found.state)}.`;
+    return new UserError(
+      `This event is ${stateLabel(found.state)}, so it has no review to change.`,
+      nextFor(found.state),
+    );
   }
   if (found.readyAt === null) {
-    return "This event's review is still being prepared. Try again in a minute.";
+    return new UserError(
+      "This event's review is still being prepared.",
+      "Try again in a minute.",
+    );
   }
-  return "Could not resolve the current attendee review state. Please refresh the review page and try again.";
+  return new UserError(
+    "The review changed while you pressed, so nothing was changed.",
+    "Press the button again on the updated message.",
+  );
 }
 
-export function finalizeRefused(
-  found:
-    { readonly state: EventState; readonly readyAt: Date | null } | undefined,
-): string {
-  if (found === undefined) return "Event session not found.";
+export function finalizeRefused(found: Found): UserError {
+  if (found === undefined) return eventNotFound();
   if (found.state.startsWith("FINALIZED_")) {
-    return "This event review has already been finalized.";
+    return new UserError(
+      `This review was already submitted (${stateLabel(found.state)}).`,
+      "Nothing more to do.",
+    );
   }
   if (found.state === "ENDED_PENDING_REVIEW" && found.readyAt !== null) {
-    return "Unable to finalize event review. It may have already been finalized by another reviewer.";
+    return new UserError(
+      "The review changed while you pressed, so it was not submitted.",
+      "Press the button again on the updated message.",
+    );
   }
   return decisionRefused(found);
 }
@@ -267,8 +283,17 @@ export function finalizeRefused(
 export const NO_HOST_MERIT =
   "The Centurion Host Merit type is missing, so the review was not finalized and no merits were saved.";
 
-export const NO_FINALIZER =
-  "Could not resolve your database user for review finalization.";
+export const noFinalizer = () =>
+  new UserError(
+    "I could not find you in this server, so I cannot record who submitted the review. Nothing was changed.",
+    "Ask another operator to submit it.",
+  );
+
+export const FINALIZED_REVIEW_REMEDY =
+  "The review is saved. Its message may still look open, but its decision and submit buttons now refuse, and Prev or Next refreshes it when the review has more than one page. Nothing more to do.";
+
+export const REVIEW_REMEDY = (eventId: number) =>
+  `Run \`/staff event resync event:${eventId}\` to update the review message.`;
 
 export const submittedLine = (
   eventName: string,
@@ -285,7 +310,7 @@ export const hostMeritLine = (hostId: string): Message => ({
 });
 
 export const BADGES_NOT_SENT =
-  "Badge roles were not set and promotion DMs were not sent. `/staff rank sync` sets the badge roles.";
+  "Badge roles were not set and promotion DMs were not sent. `/staff rank sync apply:True` sets the badge roles.";
 
 export function finalizedHeadline(
   eventName: string,

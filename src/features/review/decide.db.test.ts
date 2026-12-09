@@ -171,7 +171,7 @@ test("after finalization a decision changes nothing and is reported as closed", 
   const result = await decide(eventId, userIds[0]!, "NO_MERIT");
   expect(result).toMatchObject({
     status: "FAILED",
-    report: { headline: expect.stringContaining("already finalized") },
+    report: { headline: expect.stringContaining("already submitted") },
   });
   expect(await stored(eventId, userIds[0]!)).toBe("MERIT");
   expect(lastEdit(messageId, sent)).toBeUndefined();

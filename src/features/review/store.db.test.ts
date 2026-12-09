@@ -166,7 +166,7 @@ test("the end transaction caps stats at the duration, gives every stat a decisio
   expect(again).toBeUndefined();
   expect(await end(eventId)).toMatchObject({
     status: "FAILED",
-    report: { headline: expect.stringContaining("no longer in Active state") },
+    report: { headline: expect.stringContaining("now, not Active") },
   });
   expect(await review(eventId)).toEqual(ended);
 });
