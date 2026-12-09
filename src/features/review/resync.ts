@@ -1,12 +1,11 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
 import { defineAction } from "../../actions/steps.ts";
-import { syncReview } from "../review/actions.ts";
-import { markReviewReady } from "../review/store.ts";
-import { pendingActionId } from "./policy.ts";
-import { loadEvent } from "./store.ts";
-import { trackingThread } from "./thread.ts";
-import { eventNotFound } from "./view.ts";
+import { pendingActionId } from "../events/policy.ts";
+import { loadEvent } from "../events/store.ts";
+import { eventNotFound } from "../events/view.ts";
+import { markReviewReady } from "./store.ts";
+import { reviewThread } from "./thread.ts";
 
 export const eventResync = defineAction({
   kind: "event.resync",
@@ -20,15 +19,14 @@ export const eventResync = defineAction({
         "If its setup is still running, wait for the thread to appear; if setup failed, run `/event setup` again.",
       );
     }
-    await trackingThread(ctx, eventId, { view }).summary("resync");
+    const thread = reviewThread(ctx, eventId, { view });
+    await thread.summary("resync");
     if (view.state !== "ENDED_PENDING_REVIEW") return;
     await ctx.commit(
       "ready",
       (tx) => markReviewReady(tx, eventId, ctx.clock.now()),
       { label: "Review ready" },
     );
-    await ctx.step("review", () => syncReview(ctx, eventId), {
-      label: "Review message posted",
-    });
+    await thread.review("posted");
   },
 });

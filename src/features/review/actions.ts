@@ -1,55 +1,16 @@
 import { z } from "zod";
 import { UserError } from "../../actions/errors.ts";
-import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { defineAction } from "../../actions/steps.ts";
 import { STALE_CONTROL } from "../../discord/replies.ts";
 import { button } from "../events/actions.ts";
-import { settleMessages, type Placement } from "../events/messages.ts";
-import { pendingActionId } from "../events/policy.ts";
 import {
-  loadReview,
   markReviewReady,
   reviewState,
   setDecision,
   type ReviewView,
 } from "./store.ts";
-import {
-  decisionRefused,
-  REVIEW_REMEDY,
-  NOT_IMPORTED,
-  notImported,
-  reviewFooter,
-  reviewView,
-} from "./view.ts";
-
-function placeReview(review: ReviewView, intervalSeconds: number): Placement[] {
-  if (pendingActionId(review.threadId) !== null) return [];
-  const stored = review.stored ?? undefined;
-  const target = {
-    eventId: review.id,
-    kind: "REVIEW" as const,
-    channelId: review.threadId,
-    footer: reviewFooter(review.id),
-  };
-  const message = reviewView(review, intervalSeconds);
-  return [{ target, stored, message }];
-}
-
-export async function syncReview(
-  ctx: Pick<ActionContext, "db" | "discord" | "action" | "config">,
-  eventId: number,
-  page = 1,
-  first?: ReviewView,
-): Promise<void> {
-  const read = async () => {
-    const review = await loadReview(ctx.db, eventId, page);
-    if (review === undefined)
-      throw new Error(`Event ${eventId} does not exist`);
-    return review;
-  };
-  const interval = ctx.config.events.trackingIntervalSeconds;
-  const place = (review: ReviewView) => placeReview(review, interval);
-  await settleMessages(ctx, eventId, read, place, first);
-}
+import { reviewThread } from "./thread.ts";
+import { decisionRefused } from "./view.ts";
 
 export const reviewReady = defineAction({
   kind: "review.ready",
@@ -63,17 +24,7 @@ export const reviewReady = defineAction({
       (tx) => markReviewReady(tx, eventId, ctx.clock.now()),
       { label: "Default decisions saved and review ready" },
     );
-    await ctx.step(
-      "review",
-      async () => {
-        const review = await loadReview(ctx.db, eventId);
-        if (review !== undefined && notImported(review)) {
-          ctx.log.error({ eventId }, NOT_IMPORTED);
-        }
-        await syncReview(ctx, eventId, 1, review);
-      },
-      { label: "Review message posted" },
-    );
+    await reviewThread(ctx, eventId).review("ready");
   },
 });
 
@@ -104,10 +55,6 @@ export const reviewDecide = defineAction({
       },
       { label: "Decision saved" },
     );
-    await ctx.step("review", () => syncReview(ctx, eventId, page, first), {
-      label: "Review message updated",
-      required: false,
-      remedy: REVIEW_REMEDY(eventId),
-    });
+    await reviewThread(ctx, eventId).review("decided", { page, first });
   },
 });
