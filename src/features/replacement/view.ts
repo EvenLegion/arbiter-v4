@@ -1,8 +1,13 @@
 import { NOTHING_MORE, type Refusal } from "../../actions/errors.ts";
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
+import {
+  clip as clipTo,
+  MESSAGE_LIMIT,
+  plural,
+  row,
+} from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
-import { row } from "../rank/view.ts";
 import type { RoleCopy } from "./policy.ts";
 import type {
   Blocker,
@@ -62,13 +67,7 @@ export function blockersRefusal(blockers: readonly Blocker[]): Refusal {
   ];
 }
 
-const CONTENT_MAX = 2000;
-
-const clip = (text: string) =>
-  text.length <= CONTENT_MAX ? text : `${text.slice(0, CONTENT_MAX - 3)}...`;
-
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
+const clip = (text: string) => clipTo(text, MESSAGE_LIMIT, "...");
 
 export function countsText(counts: ReplacementCounts): string {
   return [

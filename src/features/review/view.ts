@@ -15,7 +15,7 @@ import {
 } from "../nicknames/policy.ts";
 import type { EventState } from "../events/policy.ts";
 import { eventNotFound, nextFor, stateLabel } from "../events/view.ts";
-import { row } from "../rank/view.ts";
+import { pageButton, row } from "../../discord/message-parts.ts";
 import {
   defaultDecision,
   durationSeconds,
@@ -110,18 +110,12 @@ function trackedField(
   return [{ name: "Tracked", value, inline: true }];
 }
 
-const pageButton = (
+const pageTo = (
   eventId: number,
   label: string,
   target: number,
   pages: number,
-): APIButtonComponent => ({
-  type: ComponentType.Button,
-  style: ButtonStyle.Secondary,
-  label,
-  custom_id: customId("review:page", eventId, target),
-  disabled: target < 1 || target > pages,
-});
+) => pageButton(label, customId("review:page", eventId, target), target, pages);
 
 const submitButton = (
   eventId: number,
@@ -136,7 +130,7 @@ const submitButton = (
 function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
   const { id, page } = review;
   return [
-    pageButton(id, "Prev", page - 1, pages),
+    pageTo(id, "Prev", page - 1, pages),
     {
       type: ComponentType.Button,
       style: ButtonStyle.Secondary,
@@ -144,7 +138,7 @@ function navigation(review: ReviewView, pages: number): APIButtonComponent[] {
       custom_id: customId("review:at", id),
       disabled: true,
     },
-    pageButton(id, "Next", page + 1, pages),
+    pageTo(id, "Next", page + 1, pages),
     ...(isOpen(review)
       ? [submitButton(id, "without"), submitButton(id, "with")]
       : []),

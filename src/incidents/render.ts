@@ -5,6 +5,7 @@ import {
   PROBLEMS_FILE,
   type ItemProblem,
 } from "../actions/report.ts";
+import { clip } from "../discord/message-parts.ts";
 import type { Message } from "../discord/port.ts";
 
 export type Severity = "error" | "warning" | "info";
@@ -37,9 +38,6 @@ const DESCRIPTION_LIMIT = 2000;
 const FIELD_LIMIT = 512;
 
 const CAUSE_LIMIT = 200;
-
-const clip = (text: string, limit: number) =>
-  text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
 const ADDRESSES = [
   /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi,

@@ -5,9 +5,15 @@ import {
 } from "discord-api-types/v10";
 import { QUIET } from "../../actions/report.ts";
 import { customId } from "../../discord/custom-id.ts";
+import {
+  COLOR,
+  field,
+  pageButton,
+  PREVIEW_NOTE,
+  row,
+} from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import { LADDER_PAGES, TIERS, TIERS_PER_PAGE } from "../rank/policy.ts";
-import { COLOR, row } from "../rank/view.ts";
 import type { Division } from "../members/divisions.ts";
 import type { NicknameOutcome } from "../nicknames/reconcile.ts";
 import type { ProjectedMember } from "../dev/policy.ts";
@@ -43,13 +49,13 @@ function table(
   ].join("\n");
 }
 
-const pageButton = (label: string, target: number): APIButtonComponent => ({
-  type: ComponentType.Button,
-  style: ButtonStyle.Secondary,
-  label,
-  custom_id: customId("divisions:breakdown", target),
-  disabled: target < 1 || target > LADDER_PAGES,
-});
+const pageTo = (label: string, target: number) =>
+  pageButton(
+    label,
+    customId("divisions:breakdown", target),
+    target,
+    LADDER_PAGES,
+  );
 
 export function breakdownView(options: {
   readonly page: number;
@@ -94,7 +100,7 @@ export function breakdownView(options: {
     ],
     components: [
       row(
-        pageButton("Prev", page - 1),
+        pageTo("Prev", page - 1),
         {
           type: ComponentType.Button,
           style: ButtonStyle.Secondary,
@@ -102,7 +108,7 @@ export function breakdownView(options: {
           custom_id: customId("divisions:position", page),
           disabled: true,
         },
-        pageButton("Next", page + 1),
+        pageTo("Next", page + 1),
       ),
     ],
   };
@@ -223,18 +229,11 @@ export function nicknameLine(
   return "Nickname left alone: the server owner's nickname cannot be changed.";
 }
 
-const field = (name: string, value: number) => ({
-  name,
-  value: String(value),
-  inline: true,
-});
-
 export function divisionSyncPreview(
   members: readonly ProjectedMember[],
 ): Message {
   return {
-    content:
-      "Preview only: nothing was changed. Run it again with `apply` set to True to apply it.",
+    content: PREVIEW_NOTE,
     embeds: [
       {
         title: "Division Sync Preview",

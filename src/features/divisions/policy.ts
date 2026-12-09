@@ -1,3 +1,4 @@
+import { choiceName } from "../../discord/message-parts.ts";
 import {
   capabilities,
   CENTURION,
@@ -271,7 +272,7 @@ export function divisionChoices(
     })
     .slice(0, 25)
     .map((d) => ({
-      name: `${d.name} (${d.code})`.slice(0, 100),
+      name: choiceName(`${d.name} (${d.code})`),
       value: d.code,
     }));
 }

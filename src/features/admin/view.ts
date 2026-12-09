@@ -1,13 +1,12 @@
 import { progressSchema } from "../../actions/item-summary.ts";
 import {
   buildReport,
-  clip,
-  MESSAGE_LIMIT,
   QUIET as quiet,
   renderReport,
   reportSchema,
 } from "../../actions/report.ts";
 import { endedBy } from "../../actions/outcome.ts";
+import { clip, MESSAGE_LIMIT } from "../../discord/message-parts.ts";
 import { actionButtons } from "../../incidents/action-buttons.ts";
 import { restartLine } from "../../actions/retry.ts";
 import { readSteps, type Steps } from "../../actions/steps.ts";

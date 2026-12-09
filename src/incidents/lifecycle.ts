@@ -1,3 +1,4 @@
+import { clip } from "../discord/message-parts.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -36,9 +37,7 @@ export function crashCause(error: unknown): string {
     error instanceof Error ? error.constructor.name || error.name : "Error";
   const [line = ""] = errorText(error).split(/\r\n|\r|\n/);
   const cause = `${name}: ${line}`;
-  return cause.length <= CAUSE_LIMIT
-    ? cause
-    : `${cause.slice(0, CAUSE_LIMIT - 1)}…`;
+  return clip(cause, CAUSE_LIMIT);
 }
 
 export const crashIncident = (version: string, error: unknown): Incident => ({

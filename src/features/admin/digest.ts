@@ -1,3 +1,4 @@
+import { clip, row as buttonRow } from "../../discord/message-parts.ts";
 import {
   and,
   asc,
@@ -11,7 +12,6 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
-import { ComponentType } from "discord-api-types/v10";
 import {
   ACTION_BUTTONS,
   actionButton,
@@ -50,10 +50,7 @@ export interface Section {
 
 const ago = (now: Date, ms: number): Date => new Date(now.getTime() - ms);
 
-const short = (text: string): string =>
-  text.length <= DIGEST.nameLength
-    ? text
-    : `${text.slice(0, DIGEST.nameLength - 1)}…`;
+const short = (text: string): string => clip(text, DIGEST.nameLength);
 
 function thread(threadId: string): string {
   const setup = pendingActionId(threadId);
@@ -222,14 +219,13 @@ export function digestIncident(
       ? {}
       : {
           components: [
-            {
-              type: ComponentType.ActionRow,
-              components: stuck.map((id) =>
+            buttonRow(
+              ...stuck.map((id) =>
                 actionButton(ACTION_BUTTONS.cancel, [id], `Cancel A-${id}`, {
                   danger: true,
                 }),
               ),
-            },
+            ),
           ],
         }),
   };

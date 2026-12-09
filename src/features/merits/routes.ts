@@ -2,6 +2,7 @@ import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError, type Refusal } from "../../actions/errors.ts";
 import type { App } from "../../app.ts";
 import type { Actor } from "../../discord/interactions.ts";
+import { choiceName } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import { STALE_CONTROL } from "../../discord/replies.ts";
 import {
@@ -166,15 +167,13 @@ const give = command({
   reply: "ephemeral",
 });
 
-const clip = (name: string) => name.slice(0, 100);
-
 const giveType = autocomplete({
   command: GIVE,
   option: "type",
   requires: "staff",
   run: async (ix, app) =>
     (await manualTypes(app.db, ix.focused.value)).map((type) => ({
-      name: clip(`${type.name} (${signed(type.meritAmount)} merits)`),
+      name: choiceName(`${type.name} (${signed(type.meritAmount)} merits)`),
       value: type.code,
     })),
 });
@@ -191,7 +190,7 @@ const giveEvent = autocomplete({
       ix.focused.value,
     );
     return events.map((event) => ({
-      name: clip(
+      name: choiceName(
         `${daysAgoLabel(event.createdAt, now)} | ${event.tierName} | ${event.name}`,
       ),
       value: event.id,

@@ -1,6 +1,7 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
 import { UserError } from "../../actions/errors.ts";
-import { clip, QUIET } from "../../actions/report.ts";
+import { QUIET } from "../../actions/report.ts";
+import { clip } from "../../discord/message-parts.ts";
 import { STALE_CONTROL } from "../../discord/replies.ts";
 import { actionStatus } from "../../db/schema/index.ts";
 import { ACTION_BUTTONS } from "../../incidents/action-buttons.ts";

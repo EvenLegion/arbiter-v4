@@ -1,5 +1,6 @@
 import { discordKindOf } from "../discord/replies.ts";
 import { z } from "zod";
+import { clip, MESSAGE_LIMIT } from "../discord/message-parts.ts";
 import type { Message } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
 import { type Classified, NOTHING_MORE } from "./errors.ts";
@@ -52,8 +53,6 @@ export const QUIET: Pick<Message, "allowed_mentions"> = {
 };
 
 export const INLINE_PROBLEMS = 20;
-
-export const MESSAGE_LIMIT = 2000;
 
 export const PROBLEMS_FILE = "problems.csv";
 
@@ -206,9 +205,6 @@ export function problemsCsv(problems: readonly ItemProblem[]): string {
   const rows = problems.map((p) => [p.key, p.label, p.status, p.note]);
   return toCsv([["key", "label", "status", "note"], ...rows]);
 }
-
-export const clip = (text: string, limit = MESSAGE_LIMIT) =>
-  text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
 
 const moreLine = (more: number) => `…and ${more} more in ${PROBLEMS_FILE}.`;
 

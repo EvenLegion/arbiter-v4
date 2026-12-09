@@ -1,11 +1,16 @@
 import {
   ButtonStyle,
   ComponentType,
-  type APIActionRowComponent,
-  type APIButtonComponent,
   type APIEmbedField,
 } from "discord-api-types/v10";
 import { customId } from "../../discord/custom-id.ts";
+import {
+  COLOR,
+  field,
+  pageButton,
+  plural,
+  row,
+} from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import {
   LADDER_PAGES,
@@ -16,8 +21,6 @@ import {
   type RankCounts,
   type Tier,
 } from "./policy.ts";
-
-export const COLOR = 0x2563eb;
 
 const BAR_WIDTH = 12;
 
@@ -43,14 +46,7 @@ export function badgeName(tier: Tier, emojis: BadgeEmojis): string {
     .join(" ");
 }
 
-export const merits = (count: number) =>
-  `${count} merit${count === 1 ? "" : "s"}`;
-
-export function row(
-  ...buttons: APIButtonComponent[]
-): APIActionRowComponent<APIButtonComponent> {
-  return { type: ComponentType.ActionRow, components: buttons };
-}
+export const merits = (count: number) => plural(count, "merit");
 
 export function badgeFields(
   progress: Progress,
@@ -72,7 +68,7 @@ export function badgeFields(
           `${merits(progress.remaining)} to ${progress.next.label}`,
         ].join("\n");
   return [
-    { name: "Current Badge", value: badge, inline: true },
+    field("Current Badge", badge),
     { name: "Badge Progress", value: toNext, inline: false },
   ];
 }
@@ -90,7 +86,7 @@ export function rankView(options: {
         title: `Rank for ${name}`,
         color: COLOR,
         fields: [
-          { name: "Total Merits", value: String(total), inline: true },
+          field("Total Merits", total),
           ...badgeFields(progress, emojis),
         ],
       },
@@ -106,13 +102,8 @@ export function rankView(options: {
   };
 }
 
-const arrow = (label: string, target: number): APIButtonComponent => ({
-  type: ComponentType.Button,
-  style: ButtonStyle.Secondary,
-  label,
-  custom_id: customId("rank:browse", target),
-  disabled: target < 1 || target > LADDER_PAGES,
-});
+const arrow = (label: string, target: number) =>
+  pageButton(label, customId("rank:browse", target), target, LADDER_PAGES);
 
 export function ladderView(options: {
   readonly page: number;

@@ -13,7 +13,7 @@ Feature code never imports `discord.js`. It talks to Discord through two small s
 - **Inbound**: plain interaction and event objects that the router hands to handlers.
 - **Outbound**: the `Discord` port, bound to the one configured guild.
 
-Only `src/discord/live/` imports `discord.js`; lint enforces it. Message payloads are plain objects typed with `discord-api-types/v10` (type-only imports are allowed anywhere). There are no builders.
+Only `src/discord/live/` imports `discord.js`; lint enforces it. Message payloads are plain objects typed with `discord-api-types/v10` (type-only imports are allowed anywhere). There are no builders: the few pieces every feature needs (a button row, an inline field, a page button, clipping text to a Discord limit, an autocomplete choice name, the message length limit, a plural count) are small functions in `src/discord/message-parts.ts` that return plain objects or strings.
 
 ```ts
 // src/discord/port.ts (abridged; port.ts is authoritative)

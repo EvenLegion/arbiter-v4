@@ -1,20 +1,11 @@
 import { QUIET } from "../../actions/report.ts";
+import { COLOR, field, PREVIEW_NOTE } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import type { BadgesPlan } from "../badges/policy.ts";
 import { countSync, type SyncRow } from "../nicknames/policy.ts";
 import { NOT_STORED, previewCsv } from "../nicknames/view.ts";
 import { unsettledNote } from "../divisions/view.ts";
-import { COLOR } from "../rank/view.ts";
 import type { ProjectedMember, Transform } from "./policy.ts";
-
-const APPLY_HINT =
-  "Preview only: nothing was changed. Run it again with `apply` set to True to apply it.";
-
-const field = (name: string, value: number | string) => ({
-  name,
-  value: String(value),
-  inline: true,
-});
 
 export function membersSynced(result: {
   readonly settled: boolean;
@@ -50,7 +41,7 @@ export function membersPreview(options: {
   const counts = countSync(nicknames);
   const badgeChanges = (badges?.members ?? []).filter((m) => m.change).length;
   return {
-    content: APPLY_HINT,
+    content: PREVIEW_NOTE,
     embeds: [
       {
         title: "Member Sync Preview",
@@ -89,7 +80,7 @@ export function transformPreview(options: {
   if (single && rows.length === 0) return { content: NOT_STORED, ...QUIET };
   const counts = countSync(rows);
   return {
-    content: `${APPLY_HINT} The CSV lists every stored user's plan.`,
+    content: `${PREVIEW_NOTE} The CSV lists every stored user's plan.`,
     embeds: [
       {
         title: "Nickname Transform Preview",

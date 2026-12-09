@@ -2,6 +2,7 @@ import type { SetupProblem } from "../../actions/setup.ts";
 import type { Refusal } from "../../actions/errors.ts";
 import { toCsv } from "../../actions/report.ts";
 import { badgeRoleEnvName } from "../../config.ts";
+import { COLOR, plural, PREVIEW_NOTE } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import {
   PLANNED_ACTIONS,
@@ -10,7 +11,6 @@ import {
   type BadgesPlan,
 } from "../badges/policy.ts";
 import { TIERS } from "./policy.ts";
-import { COLOR } from "./view.ts";
 
 export const PREVIEW_FILE = "rank-sync-preview.csv";
 
@@ -45,9 +45,6 @@ export const NOT_IN_SERVER: Refusal = [
 
 export const NOTHING_TO_DO =
   "Every member already has the right badge role. Nothing was changed.";
-
-const plural = (count: number, noun: string) =>
-  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 export const reconciled = (count: number) =>
   `Rank sync finished. ${plural(count, "member")} needed a badge role change.`;
@@ -149,8 +146,7 @@ export function previewView(options: {
           },
         ];
   return {
-    content:
-      "Preview only: nothing was changed. Run it again with `apply` set to True to apply it. The CSV lists every member's plan.",
+    content: `${PREVIEW_NOTE} The CSV lists every member's plan.`,
     embeds: [
       {
         title: "Rank Sync Preview",

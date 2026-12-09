@@ -1,3 +1,4 @@
+import { choiceName } from "../../discord/message-parts.ts";
 import type {
   actionStatus,
   eventSessionChannelKind,
@@ -164,7 +165,7 @@ export function channelChoices(
     .filter((c) => c.name.toLowerCase().includes(query))
     .toSorted((a, b) => newestFirst(a.id, b.id))
     .slice(0, CHOICE_LIMIT)
-    .map((c) => ({ name: c.name.slice(0, 100), value: c.id }));
+    .map((c) => ({ name: choiceName(c.name), value: c.id }));
 }
 
 export function childName(rename: string | undefined): string | null {

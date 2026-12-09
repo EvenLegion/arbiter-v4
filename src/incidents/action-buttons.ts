@@ -5,6 +5,7 @@ import {
   type APIButtonComponentWithCustomId,
 } from "discord-api-types/v10";
 import { customId, type RouteId } from "../discord/custom-id.ts";
+import { row } from "../discord/message-parts.ts";
 
 export const ACTION_BUTTONS = {
   retry: "admin:retry",
@@ -48,11 +49,5 @@ export function actionButtons(
             disabled: retry !== undefined && "pressed" in retry,
           }),
         ];
-  return {
-    type: ComponentType.ActionRow,
-    components: [
-      ...retryButton,
-      actionButton(ACTION_BUTTONS.show, [id], "Show"),
-    ],
-  };
+  return row(...retryButton, actionButton(ACTION_BUTTONS.show, [id], "Show"));
 }

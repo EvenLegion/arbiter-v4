@@ -1,12 +1,6 @@
-import type { APIEmbedField } from "discord-api-types/v10";
 import type { Config } from "../../config.ts";
+import { field } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
-
-const field = (name: string, value: string): APIEmbedField => ({
-  name,
-  value,
-  inline: true,
-});
 
 export function welcomeMessage(options: {
   readonly guildName: string;

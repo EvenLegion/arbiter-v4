@@ -7,6 +7,7 @@ import {
   group,
   type Route,
 } from "../../discord/routes.ts";
+import { choiceName } from "../../discord/message-parts.ts";
 import { daysAgoLabel } from "../merits/policy.ts";
 import { giveEventMedal, giveMedal, readEventPlan } from "./actions.ts";
 import { MEDAL_PREFIX, MEDAL_REFUSALS, medalEventSince } from "./policy.ts";
@@ -16,8 +17,6 @@ import { previewView } from "./view.ts";
 const GIVE = "staff medals give";
 
 const CHOICES = 25;
-
-const clip = (name: string) => name.slice(0, 100);
 
 const give = command({
   name: GIVE,
@@ -74,7 +73,7 @@ const giveRole = autocomplete({
       .filter((role) => role.name.toLowerCase().includes(query))
       .toSorted((a, b) => a.name.localeCompare(b.name))
       .slice(0, CHOICES)
-      .map((role) => ({ name: clip(role.name), value: role.id }));
+      .map((role) => ({ name: choiceName(role.name), value: role.id }));
   },
 });
 
@@ -90,7 +89,7 @@ const giveEvent = autocomplete({
       ix.focused.value,
     );
     return events.map((event) => ({
-      name: clip(
+      name: choiceName(
         `${daysAgoLabel(event.createdAt, now)} | ${event.tierName} | ${event.name}`,
       ),
       value: event.id,
