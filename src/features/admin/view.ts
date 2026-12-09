@@ -6,10 +6,10 @@ import {
   QUIET as quiet,
   renderReport,
   reportSchema,
-  type Cause,
 } from "../../actions/report.ts";
+import { endedBy } from "../../actions/outcome.ts";
 import { actionButtons } from "../../incidents/action-buttons.ts";
-import { retryRefusal } from "../../actions/retry.ts";
+import { restartLine } from "../../actions/retry.ts";
 import { readSteps, type Steps } from "../../actions/steps.ts";
 import type { Message } from "../../discord/port.ts";
 import type { ItemCounts, Listed, Shown } from "./store.ts";
@@ -41,19 +41,6 @@ const DELIVERY: Record<string, string> = {
   reply: "Report: an edit of the caller's reply was attempted.",
   followUp: "Report: a follow-up to the caller was attempted.",
   dm: "Report: a DM to the caller was attempted.",
-};
-
-const ENDED_BY: Record<Cause, string> = {
-  user: "it was refused.",
-  gave_up: "it stopped part-way; the report below says what to check.",
-  permission: "I was missing a Discord permission.",
-  discord: "Discord refused a step.",
-  temporary: "Discord or the database did not respond, and I stopped retrying.",
-  rate_limited: "Discord limited how fast I could work for too long.",
-  bug: "it hit a bug.",
-  interrupted: "it was interrupted too many times.",
-  setup: "a setting it needs is missing or wrong.",
-  cancelled: "it was cancelled.",
 };
 
 const LAST_TRY_LIMIT = 200;
@@ -110,6 +97,7 @@ export function showView(row: Shown, items: ItemCounts): Message {
   const steps = readSteps(row.steps);
   const report = reportSchema.safeParse(row.report).data;
   const cause = report?.cause;
+  const restart = restartLine(row);
   const lines = [
     `**A-${row.id}** ${row.kind} · **${row.status}**`,
     `Started by ${who(row.actorDiscordUserId)} ${when(row.createdAt)} from a ${row.source}.`,
@@ -127,13 +115,9 @@ export function showView(row: Shown, items: ItemCounts): Message {
       : []),
     ...stateLines(row),
     ...(ended && cause !== undefined && row.status !== "SUCCEEDED"
-      ? [`How it ended: ${ENDED_BY[cause]}`]
+      ? [`How it ended: ${endedBy(cause)}`]
       : []),
-    ...(retryRefusal(row, () => true) === undefined
-      ? [
-          `Staff can restart it with \`/staff actions retry action:${row.id}\`, keeping what it finished.`,
-        ]
-      : []),
+    ...(restart === undefined ? [] : [restart]),
     ...(ended
       ? [
           DELIVERY[row.reportDeliveredVia ?? ""] ??

@@ -3,7 +3,6 @@ import { discordReason } from "../discord/replies.ts";
 import { NOTHING_MORE } from "./errors.ts";
 import {
   buildReport,
-  CAUSES,
   failureMessage,
   GRANT_AND_RERUN,
   grantAndRetry,
@@ -12,9 +11,9 @@ import {
   PROBLEMS_FILE,
   renderReport,
   toCsv,
-  type Cause,
   type ItemProblem,
 } from "./report.ts";
+import { CAUSES, type Cause } from "./outcome.ts";
 
 const problems = (count: number): ItemProblem[] =>
   Array.from({ length: count }, (_, n) => ({
@@ -162,42 +161,6 @@ test("a reply opens with its outcome and closes with the reference unless it pla
       REFERENCE,
     ]);
   }
-});
-
-const attention = (
-  status: "SUCCEEDED" | "PARTIAL" | "FAILED" | "CANCELLED",
-  steps: Parameters<typeof buildReport>[0]["steps"] = {},
-  cause?: Cause,
-) => buildReport({ status, headline: "H.", steps, cause }).needsAttention;
-const refused = (kind?: string) => ({
-  dm: { status: "failed" as const, label: "DM", reason: "No.", kind },
-});
-
-test("only a failure, or a partly done action with an unexpected problem, needs attention", () => {
-  expect(attention("SUCCEEDED")).toBe(false);
-  expect(attention("CANCELLED", {}, "cancelled")).toBe(false);
-  expect(attention("FAILED", {}, "user")).toBe(false);
-  expect(attention("FAILED", {}, "setup")).toBe(false);
-  expect(attention("FAILED", {}, "gave_up")).toBe(true);
-  expect(attention("FAILED", {}, "bug")).toBe(true);
-  expect(attention("PARTIAL", refused("cannot_dm"))).toBe(false);
-  expect(attention("PARTIAL", refused("unknown_member"))).toBe(false);
-  expect(attention("PARTIAL", refused("permission"))).toBe(true);
-  expect(attention("PARTIAL", refused())).toBe(true);
-  expect(attention("PARTIAL", { x: { status: "unknown", label: "X" } })).toBe(
-    true,
-  );
-  const items = {
-    total: 2,
-    done: 1,
-    failed: 1,
-    warned: 0,
-    skipped: 0,
-    problems: [],
-  };
-  expect(
-    attention("PARTIAL", { x: { status: "done", label: "X", items } }),
-  ).toBe(true);
 });
 
 test("a report stored before outcomes were recorded renders as it did", () => {

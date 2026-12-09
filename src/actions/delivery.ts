@@ -3,6 +3,7 @@ import type { Discord, Message } from "../discord/port.ts";
 import type { Log } from "../log.ts";
 import type { Progress } from "./item-summary.ts";
 import type { ActionStatus } from "./machine.ts";
+import { hasCaller } from "./outcome.ts";
 import type { Steps } from "./steps.ts";
 import type { ActionRow } from "./store.ts";
 
@@ -47,8 +48,7 @@ export function reportTargets(
   now: Date,
   reportsSuccess = false,
 ): Via[] {
-  if (row.actorDiscordUserId === null) return [];
-  if (row.source === "event" || row.source === "system") return [];
+  if (!hasCaller(row)) return [];
   if (row.retries > 0) return ["dm"];
   if (row.source === "button" && status === "SUCCEEDED" && !reportsSuccess) {
     return [];

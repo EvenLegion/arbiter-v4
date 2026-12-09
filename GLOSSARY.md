@@ -195,6 +195,9 @@ One action that plans changes for many members and applies them item by item.
 **Report**:
 The specific, final account of what an action did, delivered to the caller and stored on the action. When a button's presser was sent a private queued or waiting note, the report edits that note.
 
+**Outcome**:
+What an ended action means, decided from its status, its cause and its steps: whether it was a refusal, whether a retry can fix it, whether it needs attention, whether the error channel hears of it, and the words for its cause. One table per cause in `src/actions/outcome.ts`; every reply, report, incident and `/staff actions show` asks it.
+
 **Remedy**:
 The way to repair one "not done" line of a report, given by the step: what to fix and what to run after. Stored with a failed or unknown step and printed after its reason; a step that gives none gets a default by the Discord error, such as "Nothing more to do." for closed DMs (ADR 0018).
 

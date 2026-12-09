@@ -1,4 +1,4 @@
-import type { Cause } from "./report.ts";
+import type { Cause } from "./outcome.ts";
 
 export class StepFailed extends Error {
   override readonly name = "StepFailed";
