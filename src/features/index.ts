@@ -30,7 +30,7 @@ import { rankRoutes } from "./rank/routes.ts";
 import { replaceMember } from "./replacement/actions.ts";
 import { reviewDecide, reviewReady } from "./review/actions.ts";
 import { eventFinalize } from "./review/finalize.ts";
-import { reviewRoutes } from "./review/routes.ts";
+import { reviewEventActions, reviewRoutes } from "./review/routes.ts";
 import { replacementRoutes } from "./replacement/routes.ts";
 
 const staff = group({ name: "staff", description: "Staff commands" });
@@ -59,6 +59,7 @@ export const actions: readonly ActionDefinition[] = [
   acceptMember,
   ...nicknameActions,
   ...eventActions,
+  ...reviewEventActions,
   reviewReady,
   reviewDecide,
   eventFinalize,

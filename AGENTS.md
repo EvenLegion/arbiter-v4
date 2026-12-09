@@ -67,6 +67,8 @@ docs/
 
 Features: `rank`, `merits`, `badges`, `events`, `review`, `medals`, `members`, `divisions`, `nicknames`, `names`, `replacement`, `dev`, `admin` (`/staff actions`).
 
+The **End Event** button (`event.end`) and `/staff event resync` (`event.resync`) live in `review/`, not `events/`, because they open and repair the review. `review/` imports `events/`; `events/` never imports `review/`.
+
 ## Rules
 
 Lint and CI enforce these; do not work around them:

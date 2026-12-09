@@ -10,10 +10,8 @@ import {
 import { merits } from "../rank/view.ts";
 import { eventCancel, eventSetup, eventStart } from "./actions.ts";
 import { eventAddChannel } from "./add-channel.ts";
-import { eventEnd } from "./end.ts";
 import { liveEventChoices, reservedChannels } from "./channel-store.ts";
 import { eventPing } from "./ping.ts";
-import { eventResync } from "./resync.ts";
 import { channelChoices, EXPECTED_DURATIONS } from "./policy.ts";
 import { stateLabel } from "./view.ts";
 
@@ -148,32 +146,7 @@ const ping = button({
   action: eventPing,
 });
 
-const end = button({
-  id: "events:end",
-  requires: "eventOperator",
-  kind: "action",
-  action: eventEnd,
-});
-
 const staffEvent = group({ name: "staff event", description: "Event tools" });
-
-const resync = command({
-  name: "staff event resync",
-  description: "Post or update an event's summary and review messages again",
-  options: [
-    {
-      type: ApplicationCommandOptionType.Integer,
-      name: "event",
-      description: "Event session ID, shown in the footer of its messages",
-      required: true,
-      min_value: 1,
-    },
-  ],
-  requires: "staff",
-  kind: "action",
-  action: eventResync,
-  reply: "ephemeral",
-});
 
 export const eventRoutes: readonly Route[] = [
   eventGroup,
@@ -181,12 +154,10 @@ export const eventRoutes: readonly Route[] = [
   cancel,
   start,
   ping,
-  end,
   addChannel,
   addChannelEvent,
   addChannelChannel,
   staffEvent,
-  resync,
 ];
 
 export const eventActions = [
@@ -194,7 +165,5 @@ export const eventActions = [
   eventCancel,
   eventStart,
   eventPing,
-  eventEnd,
   eventAddChannel,
-  eventResync,
 ];

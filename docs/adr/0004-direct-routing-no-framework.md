@@ -33,7 +33,7 @@ export const browseRanks = button({ id: "rank:browse", kind: "read", requires: "
 - Authorisation happens once, in the router, from `requires`. `staff` means the member holds the role of any `STAFF` division; `eventOperator` means staff, Centurion (`CENT`) or Optio (`OPT`). Action handlers that act on a target re-check only target-specific rules. No command grants these rights: `/staff division add` refuses a `STAFF`, Centurion or Optio division and any division sharing such a role, and those roles are granted by hand in Discord by whoever may manage them there.
 - Handlers receive `(ix, app)`. `app` is a plain object: `{ db, discord, config, clock, log, divisions, actions }`. There is no container and no decorators.
 
-A feature is one folder built around these files: `routes.ts` (definitions and read handlers), `actions.ts` (action handlers), `policy.ts` (pure rules), `store.ts` (Drizzle queries), `view.ts` (message payloads), plus tests. A large feature splits one of them into more files of the same kind (`events/end.ts`, `review/finalize-store.ts`). No gateway, presenter, runtime or deps-factory layers.
+A feature is one folder built around these files: `routes.ts` (definitions and read handlers), `actions.ts` (action handlers), `policy.ts` (pure rules), `store.ts` (Drizzle queries), `view.ts` (message payloads), plus tests. A large feature splits one of them into more files of the same kind (`review/end.ts`, `review/finalize-store.ts`). No gateway, presenter, runtime or deps-factory layers.
 
 ## Consequences
 

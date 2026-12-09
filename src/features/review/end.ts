@@ -5,14 +5,12 @@ import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { Member } from "../../discord/port.ts";
 import { event, eventChannel } from "../../db/schema/index.ts";
 import { ensureUsers } from "../members/store.ts";
-import { syncReview } from "../review/actions.ts";
-import { endEvent } from "../review/store.ts";
-import { actorOf, button, eventIdOf } from "./actions.ts";
-import { reservedChannels } from "./channel-store.ts";
-import { isDue, TRACKED_KINDS, voiceSnapshot } from "./policy.ts";
-import { eventState } from "./store.ts";
-import { trackingThread, type TrackingThread } from "./thread.ts";
-import { tickEvent } from "./tick.sql.ts";
+import { actorOf, button, eventIdOf } from "../events/actions.ts";
+import { reservedChannels } from "../events/channel-store.ts";
+import { isDue, TRACKED_KINDS, voiceSnapshot } from "../events/policy.ts";
+import { eventState } from "../events/store.ts";
+import type { TrackingThread } from "../events/thread.ts";
+import { tickEvent } from "../events/tick.sql.ts";
 import {
   ENDED_CHANNEL_NAME,
   endLine,
@@ -20,8 +18,9 @@ import {
   feedbackMessage,
   noLongerIn,
   RENAME_REMEDY,
-  resyncRemedy,
-} from "./view.ts";
+} from "../events/view.ts";
+import { endEvent } from "./store.ts";
+import { reviewThread } from "./thread.ts";
 
 async function renameParent(
   ctx: ActionContext,
@@ -110,16 +109,12 @@ export const eventEnd = defineAction({
       },
       { label: "Event ended and review ready", result: z.string() },
     );
-    const thread = trackingThread(ctx, eventId);
+    const thread = reviewThread(ctx, eventId);
     await thread.summary();
     await thread.post("timeline", endLine(name, actorId));
     const feedback = feedbackMessage(ctx.config.events, name);
     if (feedback !== null) await thread.post("feedback", feedback);
-    await ctx.step("review", () => syncReview(ctx, eventId), {
-      label: "Review message posted",
-      required: false,
-      remedy: resyncRemedy(eventId),
-    });
+    await thread.review("ended");
     await ctx.step("rename", () => renameParent(ctx, thread, actorId), {
       label: "Voice channel renamed",
       required: false,

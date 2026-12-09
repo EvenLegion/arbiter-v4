@@ -12,17 +12,15 @@ import {
 } from "../badges/reconcile.ts";
 import { badgeEarnedText } from "../badges/view.ts";
 import { actorOf, button } from "../events/actions.ts";
-import { trackingThread } from "../events/thread.ts";
 import { ensureUsers } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import { tierFor } from "../rank/policy.ts";
-import { syncReview } from "./actions.ts";
 import { finalizeReview } from "./finalize-store.ts";
 import { planAwarded, type AwardedMember } from "./policy.ts";
 import { reviewState } from "./store.ts";
+import { reviewThread } from "./thread.ts";
 import {
   BADGES_NOT_SENT,
-  FINALIZED_REVIEW_REMEDY,
   finalizedHeadline,
   finalizeRefused,
   hostMeritLine,
@@ -197,7 +195,7 @@ export const eventFinalize = defineAction({
         result: finalized,
       },
     );
-    const thread = trackingThread(ctx, eventId);
+    const thread = reviewThread(ctx, eventId);
     await thread.summary();
     await thread.post("timeline", submittedLine(result.name, actorId, mode));
     if (mode === "with") {
@@ -205,11 +203,7 @@ export const eventFinalize = defineAction({
         hostMeritLine(view.hostDiscordUserId),
       );
     }
-    await ctx.step("review", () => syncReview(ctx, eventId), {
-      label: "Review message updated",
-      required: false,
-      remedy: FINALIZED_REVIEW_REMEDY,
-    });
+    await thread.review("finalized");
     const settled =
       result.awarded.length === 0 || (await settleAwarded(ctx, result.awarded));
     const headline = finalizedHeadline(
