@@ -9,11 +9,7 @@ import { migrate } from "./db/migrate.ts";
 import { FakeDiscord } from "./discord/fake.ts";
 import { connectDiscord } from "./discord/live/client.ts";
 import { OutboundQueue, queuedDiscord } from "./discord/outbound-queue.ts";
-import {
-  EXIT_POST_MS,
-  packageVersion,
-  readyIncident,
-} from "./incidents/lifecycle.ts";
+import { packageVersion, readyIncident } from "./incidents/lifecycle.ts";
 import type { Incident } from "./incidents/render.ts";
 import { pausedIncident } from "./incidents/background.ts";
 import { gatewayWatch } from "./incidents/watch.ts";
@@ -99,8 +95,8 @@ const incidents = createIncidents({
 reportIncident = (incident) => {
   incidents.report(incident);
 };
-lifecycle.announceWith((incident) =>
-  incidents.flushNow(incident, EXIT_POST_MS),
+lifecycle.announceWith((incident, withinMs) =>
+  incidents.flushNow(incident, withinMs),
 );
 const bot = await createApp(
   {

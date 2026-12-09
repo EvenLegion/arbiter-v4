@@ -22,7 +22,7 @@ export interface Instance {
 
 export interface ProcessLifecycle {
   readonly announceWith: (
-    announce: (incident: Incident) => Promise<void>,
+    announce: (incident: Incident, withinMs: number) => Promise<void>,
   ) => void;
   readonly crash: (what: string) => (error: unknown) => void;
   readonly signal: (signal: NodeJS.Signals) => void;
@@ -36,7 +36,8 @@ export function createProcessLifecycle(deps: {
   readonly ready: { readonly mark: () => void; readonly clear: () => void };
 }): ProcessLifecycle {
   const { log, version, exit, ready } = deps;
-  let announce: ((incident: Incident) => Promise<void>) | undefined;
+  let announce:
+    ((incident: Incident, withinMs: number) => Promise<void>) | undefined;
   let instance: Instance | undefined;
   let stopIngress: () => void = nothing;
   let crashed: Promise<void> | undefined;
@@ -52,9 +53,11 @@ export function createProcessLifecycle(deps: {
     stopIngress();
     instance?.abandonWork();
     setTimeout(() => exit(1), EXIT_POST_MS + 500).unref();
-    crashed = announce(crashIncident(version, error)).finally(() => {
-      exit(1);
-    });
+    crashed = announce(crashIncident(version, error), EXIT_POST_MS).finally(
+      () => {
+        exit(1);
+      },
+    );
   };
   const stop = async (running: Instance, signal: NodeJS.Signals) => {
     if (stopping) return;
@@ -71,7 +74,7 @@ export function createProcessLifecycle(deps: {
       );
     }
     const handedBack = await running.stopWork();
-    await announce?.(stoppingIncident(version, handedBack));
+    await announce?.(stoppingIncident(version, handedBack), EXIT_POST_MS);
     if (crashed !== undefined) await crashed;
     await running.close();
     if (crashed !== undefined) await crashed;
