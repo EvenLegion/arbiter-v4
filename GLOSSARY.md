@@ -117,6 +117,9 @@ One attendance sample, once per tracking interval (`EVENT_TRACKING_INTERVAL_SECO
 **Tracker**:
 The in-process timer that ticks each active event when its interval is due. It is not an action; Postgres decides which tick counts.
 
+**Attendance sample**:
+Who is in an event's tracked channels at one moment, and how many channels were read. `createAttendance` in `src/features/events/attendance.ts` takes a sample and credits it as one tick; the tracker and **End Event** both use it, so they cannot disagree on what a tick credits.
+
 **Tracked seconds**:
 How much of an event the bot actually observed. Less than the event's duration when the bot was offline.
 

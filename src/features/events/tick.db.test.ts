@@ -26,6 +26,7 @@ import { defineAction } from "../../actions/steps.ts";
 import { actions as definitions } from "../index.ts";
 import { ensureUsers } from "../members/store.ts";
 import { replaceAccount } from "../replacement/store.ts";
+import { createAttendance, type Attendance } from "./attendance.ts";
 import { transitionEvent } from "./store.ts";
 import { tickEvent } from "./tick.sql.ts";
 
@@ -33,6 +34,7 @@ const MINUTE = 60_000;
 
 let database: TestDatabase;
 let discord: FakeDiscord;
+let attendanceOf: Attendance;
 let first: TestApp;
 let second: TestApp;
 const clock = settableClock(TEST_START);
@@ -41,6 +43,7 @@ let channels = 0;
 beforeAll(async () => {
   database = await createTestDatabase();
   discord = new FakeDiscord();
+  attendanceOf = createAttendance({ discord, intervalSeconds: 60 });
   first = await createTestApp({ db: database.db, discord, clock });
   second = await createTestApp({ db: database.db, discord, clock });
 });
@@ -120,6 +123,12 @@ async function tickStatements() {
 
 const known = (...members: Member[]) => ensureUsers(database.db, members);
 
+async function tickIfDue(eventId: number): Promise<void> {
+  const { db } = database;
+  const sample = await attendanceOf.sampleIfDue(db, eventId, clock.now());
+  if (sample !== null) await attendanceOf.credit(db, sample);
+}
+
 const tickNow = (eventId: number, discordUserIds: string[]) =>
   tickEvent(database.db, {
     eventId,
@@ -156,7 +165,11 @@ test("an event that is no longer ACTIVE credits nothing", async () => {
     .set({ state: "ENDED_PENDING_REVIEW" })
     .where(eq(event.id, eventId));
   clock.advance(MINUTE);
-  await first.tracker.check();
+  const sample = { eventId, at: clock.now(), channels: 2, present: [alice] };
+  expect(await attendanceOf.credit(database.db, sample)).toMatchObject({
+    applied: false,
+    active: false,
+  });
   expect(await attendance(eventId)).toEqual({});
   expect(await tracked(eventId)).toMatchObject({ seconds: 0 });
 });
@@ -181,16 +194,16 @@ test("after three minutes with no ticks, the next tick credits one interval and 
   const start = clock.now().getTime();
   const eventId = await activeEvent([alice]);
   clock.set(new Date(start + 3 * MINUTE + 5_000));
-  await first.tracker.check();
+  await tickIfDue(eventId);
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 60 });
   expect(await tracked(eventId)).toEqual({
     seconds: 60,
     last: new Date(start + 3 * MINUTE),
   });
   clock.set(new Date(start + 4 * MINUTE - 1));
-  await first.tracker.check();
+  await tickIfDue(eventId);
   clock.set(new Date(start + 4 * MINUTE));
-  await first.tracker.check();
+  await tickIfDue(eventId);
   expect(await attendance(eventId)).toEqual({ [alice.userId]: 120 });
   expect(await tracked(eventId)).toMatchObject({ seconds: 120 });
 });
