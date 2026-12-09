@@ -20,27 +20,34 @@ test("a control builds the custom ID it reads, and refuses one it cannot read as
   );
 });
 
-const SHIPPED: readonly [
-  string,
-  Pick<Control<readonly (string | number)[]>, "route" | "read">,
-][] = [
-  ["events:start:42", EVENT_CONTROLS.start],
-  ["events:cancel:42", EVENT_CONTROLS.cancel],
-  ["events:ping:42", EVENT_CONTROLS.ping],
-  ["events:end:42", EVENT_CONTROLS.end],
-  ["review:page:42:3", REVIEW_CONTROLS.page],
-  ["review:submit:42:with", REVIEW_CONTROLS.submit],
-  ["review:decide:42:123456789012345678:MERIT:2", REVIEW_CONTROLS.decide],
-  ["admin:retry:7:1", ACTION_BUTTONS.retry],
-  ["admin:show:7", ACTION_BUTTONS.show],
-  ["admin:cancel:7", ACTION_BUTTONS.cancel],
-];
+const rebuilds = <Args extends readonly (string | number)[]>(
+  of: Control<Args>,
+) => ({
+  route: of.route,
+  rebuild: (args: readonly string[]) => of.id(...of.read(args)),
+});
+
+const SHIPPED = [
+  ["events:start:42", rebuilds(EVENT_CONTROLS.start)],
+  ["events:cancel:42", rebuilds(EVENT_CONTROLS.cancel)],
+  ["events:ping:42", rebuilds(EVENT_CONTROLS.ping)],
+  ["events:end:42", rebuilds(EVENT_CONTROLS.end)],
+  ["review:page:42:3", rebuilds(REVIEW_CONTROLS.page)],
+  ["review:submit:42:with", rebuilds(REVIEW_CONTROLS.submit)],
+  [
+    "review:decide:42:123456789012345678:MERIT:2",
+    rebuilds(REVIEW_CONTROLS.decide),
+  ],
+  ["admin:retry:7:1", rebuilds(ACTION_BUTTONS.retry)],
+  ["admin:show:7", rebuilds(ACTION_BUTTONS.show)],
+  ["admin:cancel:7", rebuilds(ACTION_BUTTONS.cancel)],
+] as const;
 
 test.each(SHIPPED)(
-  "%s, as messages already in Discord carry it, still reads",
+  "%s, as messages already in Discord carry it, reads and builds back the same",
   (raw, of) => {
     const parsed = parseCustomId(raw);
     expect(parsed?.route).toBe(of.route);
-    expect(() => of.read(parsed!.args)).not.toThrow();
+    expect(of.rebuild(parsed!.args)).toBe(raw);
   },
 );

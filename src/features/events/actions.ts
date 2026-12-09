@@ -26,7 +26,7 @@ import {
   type Host,
 } from "./store.ts";
 import { trackingThread } from "./thread.ts";
-import { EVENT_CONTROLS } from "./controls.ts";
+import { EVENT_CONTROLS, type EventControl } from "./controls.ts";
 import {
   cancelLine,
   eventNotFound,
@@ -293,7 +293,7 @@ export const button = z.object({
 });
 
 const fromDraft = (change: {
-  readonly control: (typeof EVENT_CONTROLS)["start"];
+  readonly control: EventControl;
   readonly name: string;
   readonly to: "ACTIVE" | "CANCELLED";
   readonly label: string;

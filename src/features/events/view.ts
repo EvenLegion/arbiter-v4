@@ -9,7 +9,7 @@ import type { Config } from "../../config.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR, row } from "../../discord/message-parts.ts";
 import { feedbackUrl, pendingActionId, type EventState } from "./policy.ts";
-import { EVENT_CONTROLS } from "./controls.ts";
+import { EVENT_CONTROLS, type EventControl } from "./controls.ts";
 import type { EventView, Holder } from "./store.ts";
 
 const STATE_LABELS: Readonly<Record<EventState, string>> = {
@@ -60,8 +60,8 @@ export const RESERVED_NEXT =
 
 export const RENAME_REMEDY = "Rename the voice channel by hand.";
 
-const control = (
-  of: (typeof EVENT_CONTROLS)["start"],
+const eventButton = (
+  of: EventControl,
   eventId: number,
   label: string,
   style: ButtonStyle.Primary | ButtonStyle.Success | ButtonStyle.Danger,
@@ -77,13 +77,13 @@ const control = (
 function controls(view: EventView): APIButtonComponent[] {
   if (view.state === "DRAFT") {
     return [
-      control(
+      eventButton(
         EVENT_CONTROLS.start,
         view.id,
         "Start Event",
         ButtonStyle.Success,
       ),
-      control(
+      eventButton(
         EVENT_CONTROLS.cancel,
         view.id,
         "Cancel Event",
@@ -94,8 +94,8 @@ function controls(view: EventView): APIButtonComponent[] {
   if (view.state === "ACTIVE") {
     const sent = view.eventPingSentAt !== null;
     return [
-      control(EVENT_CONTROLS.end, view.id, "End Event", ButtonStyle.Danger),
-      control(
+      eventButton(EVENT_CONTROLS.end, view.id, "End Event", ButtonStyle.Danger),
+      eventButton(
         EVENT_CONTROLS.ping,
         view.id,
         "Event Ping",

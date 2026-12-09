@@ -234,7 +234,7 @@ The interface the bot uses to talk to Discord. The live adapter and FakeDiscord 
 The generic pieces of a message payload, shared by every feature in `src/discord/message-parts.ts`: the embed colour, a button row, an inline field, a page button, clipping text to a limit with a marker, an autocomplete choice name, the message length limit, a plural count and the "Preview only" note. A feature's own wording stays in its `view.ts`.
 
 **Control**:
-One family of button or menu custom IDs, defined once in a feature's `controls.ts` with `control(route, args)`: the view builds the ID with `id`, and the handler reads it back with `read`, which refuses an ID it cannot parse as out of date.
+One family of button custom IDs, defined once with `control(route, args)`, usually in a feature's `controls.ts`: the view builds the ID with `id`, and the handler reads it back with `read`, which refuses an ID it cannot parse as out of date, or validates it with `args` in an action's input.
 
 **FakeDiscord**:
 The small in-memory implementation of the port used by tests. It returns data the test supplied and records every call. It does not simulate Discord.
