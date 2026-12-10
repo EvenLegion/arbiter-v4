@@ -10,7 +10,7 @@ import {
 import { DiscordError } from "../discord/port.ts";
 import { createTestApp, TEST_START, type TestApp } from "../testing/app.ts";
 import { buildUser } from "../testing/fixtures.ts";
-import { MAX_ATTEMPTS, UserError } from "./errors.ts";
+import { MAX_ATTEMPTS, RATE_LIMITED_FOR_MS, UserError } from "./errors.ts";
 import { MAY_NOT_HAVE_BEEN_DELIVERED } from "./report.ts";
 import { defineAction, enteredFirstTime } from "./steps.ts";
 import { LEASE_MS } from "./store.ts";
@@ -159,6 +159,9 @@ const nickname = async (userId: string) => {
 
 const submit = (bot: TestApp, kind: string, input: unknown) =>
   bot.app.actions.submit(kind, input, { source: "system" }).then((row) => row!);
+
+const limit = () =>
+  new DiscordError("rate_limited", "paused", { retryAfterMs: 60_000 });
 
 const onLastAttempt = async (bot: TestApp, input: unknown) => {
   const [row] = await database.db
@@ -343,36 +346,39 @@ test("on the last attempt an optional retry step that fails transiently is skipp
   });
 });
 
-test("on the last attempt a 429 still waits, and a bug or a required step still fails the action", async () => {
+test("an optional retry step is skipped for a bug on the last attempt and for a 429 after an hour, and a required step still fails", async () => {
   const bot = await instance();
-  bot.discord.failNext(
-    "addRole",
-    new DiscordError("rate_limited", "paused", { retryAfterMs: 1_000 }),
-  );
-  const limited = await onLastAttempt(bot, { userId: "1" });
-  await bot.app.actions.drain();
-  const waiting = await load(limited);
-  expect(waiting).toMatchObject({ status: "QUEUED", attempts: 4 });
-  expect(waiting.steps).not.toHaveProperty("role");
-
   hooks.beforeRole = () => Promise.reject(new TypeError("boom"));
   const bug = await onLastAttempt(bot, { userId: "1" });
   await bot.app.actions.drain();
   expect(await load(bug)).toMatchObject({
-    status: "FAILED",
-    report: { headline: "I hit a bug, so I stopped." },
+    status: "PARTIAL",
+    steps: { role: { status: "unknown", bug: "boom" } },
+    report: {
+      lines: expect.arrayContaining([
+        "Badge role: may or may not have been done; it hit a bug (boom), so I skipped it.",
+        "DM: done.",
+      ]),
+    },
   });
 
   hooks.beforeRole = () => Promise.resolve();
+  bot.discord.failNext("addRole", limit());
+  const limited = await onLastAttempt(bot, { userId: "1" });
+  await bot.app.actions.drain();
+  expect(await load(limited)).toMatchObject({ status: "QUEUED", attempts: 4 });
+  bot.clock.advance(RATE_LIMITED_FOR_MS + 1);
+  bot.discord.failNext("addRole", limit());
+  await bot.app.actions.drain();
+  expect(await load(limited)).toMatchObject({
+    status: "PARTIAL",
+    steps: { role: { status: "unknown", effect: "retry" } },
+  });
+
   bot.discord.failNext("addRole", new DiscordError("unavailable"));
   const required = await onLastAttempt(bot, { userId: "1", required: true });
   await bot.app.actions.drain();
   expect(await load(required)).toMatchObject({ status: "FAILED" });
-  expect(bot.discord.calls.map((call) => call.method)).toEqual([]);
-
-  bot.clock.advance(1_000);
-  await bot.app.actions.drain();
-  expect(await load(limited)).toMatchObject({ status: "SUCCEEDED" });
 });
 
 test("a report lists its steps in the order they ran after a requeue", async () => {
