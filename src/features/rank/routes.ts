@@ -8,7 +8,8 @@ import {
   reconcileAllBadges,
   reconcileMemberBadge,
 } from "./actions.ts";
-import { ladderPage, progressFor, rankCounts } from "./policy.ts";
+import { RANK_CONTROLS } from "./controls.ts";
+import { progressFor, rankCounts } from "./policy.ts";
 import { previewView } from "./reconcile-view.ts";
 import { ladderView, rankView } from "./view.ts";
 
@@ -35,7 +36,7 @@ const rank = command({
 });
 
 const browseRanks = button({
-  id: "rank:browse",
+  id: RANK_CONTROLS.browse.route,
   requires: "member",
   kind: "read",
   run: async (ix, app) => {
@@ -48,7 +49,7 @@ const browseRanks = button({
     await app.discord.editReply(
       ix.token,
       ladderView({
-        page: ladderPage(Number(ix.args[0] ?? 1)),
+        page: RANK_CONTROLS.browse.read(ix.args)[0],
         counts: rankCounts(humans, totals),
         emojis: app.config.badges.emojiIds,
       }),

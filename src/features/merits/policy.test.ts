@@ -5,8 +5,8 @@ import {
   historyPage,
   mayReadHistory,
   pageCount,
-  pageRequest,
 } from "./policy.ts";
+import { MERIT_CONTROLS } from "./controls.ts";
 
 const MEMBER = "100000000000000001";
 const OTHER = "100000000000000002";
@@ -27,9 +27,8 @@ describe("who may read whose history", () => {
   });
 
   test("the same rule on paging", () => {
-    const request = pageRequest([OTHER, "2"]);
-    expect(request).toEqual({ targetUserId: OTHER, page: 2 });
-    const target = request?.targetUserId ?? "";
+    const [target, page] = MERIT_CONTROLS.page.read([OTHER, "2"]);
+    expect(page).toBe(2);
     expect(mayReadHistory({ userId: MEMBER, staff: false }, target)).toBe(
       false,
     );
@@ -38,9 +37,11 @@ describe("who may read whose history", () => {
   });
 
   test("a page button without a member or page is not a request", () => {
-    expect(pageRequest([])).toBeNull();
-    expect(pageRequest(["someone", "2"])).toBeNull();
-    expect(pageRequest([MEMBER, "two"])).toBeNull();
+    for (const args of [[], ["someone", "2"], [MEMBER, "two"]]) {
+      expect(() => MERIT_CONTROLS.page.read(args)).toThrow(
+        expect.objectContaining({ name: "UserError" }),
+      );
+    }
   });
 });
 

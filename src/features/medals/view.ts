@@ -1,6 +1,6 @@
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import { QUIET } from "../../actions/report.ts";
-import { customId } from "../../discord/custom-id.ts";
+import { MEDAL_CONTROLS } from "./controls.ts";
 import { plural, row } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
 import type { Recipients } from "./policy.ts";
@@ -46,7 +46,7 @@ export function previewView(plan: {
         type: ComponentType.Button,
         style: ButtonStyle.Primary,
         label: "Confirm",
-        custom_id: customId("medals:confirm", role.id, event.id),
+        custom_id: MEDAL_CONTROLS.confirm.id(role.id, String(event.id)),
       }),
     ],
   };

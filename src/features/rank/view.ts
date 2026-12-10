@@ -3,7 +3,7 @@ import {
   ComponentType,
   type APIEmbedField,
 } from "discord-api-types/v10";
-import { customId } from "../../discord/custom-id.ts";
+import { RANK_CONTROLS } from "./controls.ts";
 import {
   COLOR,
   field,
@@ -96,14 +96,14 @@ export function rankView(options: {
         type: ComponentType.Button,
         style: ButtonStyle.Secondary,
         label: "Browse ranks",
-        custom_id: customId("rank:browse", 1),
+        custom_id: RANK_CONTROLS.browse.id(1),
       }),
     ],
   };
 }
 
 const arrow = (label: string, target: number) =>
-  pageButton(label, customId("rank:browse", target), target, LADDER_PAGES);
+  pageButton(label, RANK_CONTROLS.browse.id(target), target, LADDER_PAGES);
 
 export function ladderView(options: {
   readonly page: number;

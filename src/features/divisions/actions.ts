@@ -13,6 +13,7 @@ import {
   selectableDivisions,
   type RoleEdit,
 } from "./policy.ts";
+import { DIVISION_CONTROLS } from "./controls.ts";
 import { setMembership } from "./store.ts";
 import { syncMemberships } from "./sync.ts";
 import { divisionsSynced, nicknameLine, selectorView } from "./view.ts";
@@ -104,7 +105,7 @@ const plannedSelection = z.discriminatedUnion("kind", [
 
 export const selectDivision = defineAction({
   kind: "division.select",
-  input: z.object({ args: z.tuple([z.string().max(32)]) }),
+  input: z.object({ args: DIVISION_CONTROLS.select.args }),
   reportsSuccess: true,
   async run(ctx, { args: [target] }) {
     const userId = ctx.action.actorDiscordUserId;

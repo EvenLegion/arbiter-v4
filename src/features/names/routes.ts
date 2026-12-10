@@ -1,7 +1,4 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
-import { STALE_CONTROL } from "../../discord/replies.ts";
 import {
   button,
   command,
@@ -9,11 +6,10 @@ import {
   modal,
   type Route,
 } from "../../discord/routes.ts";
+import { NAME_CONTROLS } from "./controls.ts";
 import { REASON_MAX_LENGTH, REQUESTED_NAME_MAX_LENGTH } from "./policy.ts";
 import { alreadyReviewed, findNameRequest, requestNotFound } from "./store.ts";
 import { editModal, REQUESTED_NAME_FIELD } from "./view.ts";
-
-const requestId = z.coerce.number().int().positive();
 
 export const nameRoutes: readonly Route[] = [
   group({ name: "ticket", description: "Ticket commands." }),
@@ -46,20 +42,19 @@ export const nameRoutes: readonly Route[] = [
     reply: "ephemeral",
   }),
   button({
-    id: "names:review",
+    id: NAME_CONTROLS.review.route,
     requires: "staff",
     kind: "action",
     action: { kind: "name.review" },
   }),
   button({
-    id: "names:edit",
+    id: NAME_CONTROLS.edit.route,
     requires: "staff",
     kind: "ui",
     async run(ix, app) {
-      const id = requestId.safeParse(ix.args[0]);
-      if (!id.success) throw new UserError(...STALE_CONTROL);
-      const request = await findNameRequest(app.db, id.data);
-      if (request === undefined) throw requestNotFound(id.data);
+      const [id] = NAME_CONTROLS.edit.read(ix.args);
+      const request = await findNameRequest(app.db, id);
+      if (request === undefined) throw requestNotFound(id);
       if (request.status !== "PENDING") {
         throw alreadyReviewed(request.status, request.reviewerDiscordUserId);
       }
@@ -67,7 +62,7 @@ export const nameRoutes: readonly Route[] = [
     },
   }),
   modal({
-    id: "names:rename",
+    id: NAME_CONTROLS.rename.route,
     requires: "staff",
     kind: "action",
     action: { kind: "name.edit" },

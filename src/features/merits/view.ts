@@ -1,5 +1,4 @@
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
-import { customId } from "../../discord/custom-id.ts";
 import {
   clip,
   COLOR,
@@ -11,6 +10,7 @@ import type { Message } from "../../discord/port.ts";
 import { badgeEarnedText, nextBadgeLine } from "../badges/view.ts";
 import { tierFor, type Progress } from "../rank/policy.ts";
 import { badgeFields, badgeName, type BadgeEmojis } from "../rank/view.ts";
+import { MERIT_CONTROLS } from "./controls.ts";
 import { signed } from "./policy.ts";
 import type { HistoryEntry, MeritSummary } from "./store.ts";
 
@@ -59,7 +59,7 @@ export function historyView(options: {
       row(
         pageButton(
           "Prev",
-          customId("merits:page", targetUserId, page - 1),
+          MERIT_CONTROLS.page.id(targetUserId, page - 1),
           page - 1,
           pages,
         ),
@@ -67,12 +67,12 @@ export function historyView(options: {
           type: ComponentType.Button,
           style: ButtonStyle.Secondary,
           label: `Page ${page}/${pages}`,
-          custom_id: customId("merits:position", targetUserId, page),
+          custom_id: MERIT_CONTROLS.position.id(targetUserId, page),
           disabled: true,
         },
         pageButton(
           "Next",
-          customId("merits:page", targetUserId, page + 1),
+          MERIT_CONTROLS.page.id(targetUserId, page + 1),
           page + 1,
           pages,
         ),

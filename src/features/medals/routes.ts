@@ -9,6 +9,7 @@ import {
 } from "../../discord/routes.ts";
 import { choiceName } from "../../discord/message-parts.ts";
 import { daysAgoLabel } from "../merits/policy.ts";
+import { MEDAL_CONTROLS } from "./controls.ts";
 import { giveEventMedal, giveMedal, readEventPlan } from "./actions.ts";
 import { MEDAL_PREFIX, MEDAL_REFUSALS, medalEventSince } from "./policy.ts";
 import { medalEvents } from "./store.ts";
@@ -103,7 +104,7 @@ export const medalRoutes: readonly Route[] = [
   giveRole,
   giveEvent,
   button({
-    id: "medals:confirm",
+    id: MEDAL_CONTROLS.confirm.route,
     requires: "staff",
     kind: "action",
     action: giveEventMedal,

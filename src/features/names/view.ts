@@ -5,7 +5,7 @@ import {
   type APIEmbed,
   type APIEmbedField,
 } from "discord-api-types/v10";
-import { customId } from "../../discord/custom-id.ts";
+import { NAME_CONTROLS } from "./controls.ts";
 import type { Modal } from "../../discord/interactions.ts";
 import type { Message } from "../../discord/port.ts";
 import { clip, row } from "../../discord/message-parts.ts";
@@ -81,21 +81,21 @@ function buttons(requestId: number, disabled: boolean) {
       type: ComponentType.Button,
       style: ButtonStyle.Success,
       label: "Approve",
-      custom_id: customId("names:review", requestId, "approve"),
+      custom_id: NAME_CONTROLS.review.id(requestId, "approve"),
       disabled,
     },
     {
       type: ComponentType.Button,
       style: ButtonStyle.Danger,
       label: "Deny",
-      custom_id: customId("names:review", requestId, "deny"),
+      custom_id: NAME_CONTROLS.review.id(requestId, "deny"),
       disabled,
     },
     {
       type: ComponentType.Button,
       style: ButtonStyle.Secondary,
       label: "Edit Name",
-      custom_id: customId("names:edit", requestId),
+      custom_id: NAME_CONTROLS.edit.id(requestId),
       disabled,
     },
   );
@@ -141,7 +141,7 @@ export function editModal(
   messageId: string,
 ): Modal {
   return {
-    custom_id: customId("names:rename", request.id, messageId),
+    custom_id: NAME_CONTROLS.rename.id(request.id, messageId),
     title: "Edit Name Request",
     components: [
       {
