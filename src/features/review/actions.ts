@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { UserError } from "../../actions/errors.ts";
 import { defineAction } from "../../actions/steps.ts";
-import { STALE_CONTROL } from "../../discord/replies.ts";
 import { button } from "../events/actions.ts";
 import {
   markReviewReady,
@@ -9,6 +7,7 @@ import {
   setDecision,
   type ReviewView,
 } from "./store.ts";
+import { REVIEW_CONTROLS } from "./controls.ts";
 import { reviewThread } from "./thread.ts";
 import { decisionRefused } from "./view.ts";
 
@@ -28,20 +27,13 @@ export const reviewReady = defineAction({
   },
 });
 
-const decisionArgs = z.tuple([
-  z.coerce.number().int(),
-  z.string().min(1),
-  z.enum(["MERIT", "NO_MERIT"]),
-  z.coerce.number().int(),
-]);
-
 export const reviewDecide = defineAction({
   kind: "review.decide",
   input: button,
   async run(ctx, input) {
-    const parsed = decisionArgs.safeParse(input.args);
-    if (!parsed.success) throw new UserError(...STALE_CONTROL);
-    const [eventId, targetUserId, decision, page] = parsed.data;
+    const [eventId, targetUserId, decision, page] = REVIEW_CONTROLS.decide.read(
+      input.args,
+    );
     let first: ReviewView | undefined;
     await ctx.commit(
       "decide",

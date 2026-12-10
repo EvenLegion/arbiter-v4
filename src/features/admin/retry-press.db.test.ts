@@ -8,7 +8,6 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from "../../db/testing/test-database.ts";
-import { customId } from "../../discord/custom-id.ts";
 import { createTestApp, TEST_START, type TestApp } from "../../testing/app.ts";
 import { buttonInteraction } from "../../testing/interaction.ts";
 import { retryPressAction } from "./actions.ts";
@@ -76,7 +75,7 @@ test("two Retry presses queue a failed action once and mark its post once", asyn
     .returning();
   const id = failed!.id;
   const presses = [1, 2].map(() =>
-    buttonInteraction(customId(ACTION_BUTTONS.retry, id, 0)),
+    buttonInteraction(ACTION_BUTTONS.retry.id(id, 0)),
   );
   for (const press of presses) {
     await bot.app.actions.record(

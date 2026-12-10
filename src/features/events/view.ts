@@ -6,10 +6,10 @@ import {
 import { UserError, type Refusal } from "../../actions/errors.ts";
 import { QUIET } from "../../actions/report.ts";
 import type { Config } from "../../config.ts";
-import { customId } from "../../discord/custom-id.ts";
 import type { Message } from "../../discord/port.ts";
 import { COLOR, row } from "../../discord/message-parts.ts";
 import { feedbackUrl, pendingActionId, type EventState } from "./policy.ts";
+import { EVENT_CONTROLS, type EventControl } from "./controls.ts";
 import type { EventView, Holder } from "./store.ts";
 
 const STATE_LABELS: Readonly<Record<EventState, string>> = {
@@ -60,15 +60,15 @@ export const RESERVED_NEXT =
 
 export const RENAME_REMEDY = "Rename the voice channel by hand.";
 
-const control = (
-  route: `events:${string}`,
+const eventButton = (
+  of: EventControl,
   eventId: number,
   label: string,
   style: ButtonStyle.Primary | ButtonStyle.Success | ButtonStyle.Danger,
   disabled = false,
 ): APIButtonComponent => ({
   type: ComponentType.Button,
-  custom_id: customId(route, eventId),
+  custom_id: of.id(eventId),
   label,
   style,
   disabled,
@@ -77,15 +77,31 @@ const control = (
 function controls(view: EventView): APIButtonComponent[] {
   if (view.state === "DRAFT") {
     return [
-      control("events:start", view.id, "Start Event", ButtonStyle.Success),
-      control("events:cancel", view.id, "Cancel Event", ButtonStyle.Danger),
+      eventButton(
+        EVENT_CONTROLS.start,
+        view.id,
+        "Start Event",
+        ButtonStyle.Success,
+      ),
+      eventButton(
+        EVENT_CONTROLS.cancel,
+        view.id,
+        "Cancel Event",
+        ButtonStyle.Danger,
+      ),
     ];
   }
   if (view.state === "ACTIVE") {
     const sent = view.eventPingSentAt !== null;
     return [
-      control("events:end", view.id, "End Event", ButtonStyle.Danger),
-      control("events:ping", view.id, "Event Ping", ButtonStyle.Primary, sent),
+      eventButton(EVENT_CONTROLS.end, view.id, "End Event", ButtonStyle.Danger),
+      eventButton(
+        EVENT_CONTROLS.ping,
+        view.id,
+        "Event Ping",
+        ButtonStyle.Primary,
+        sent,
+      ),
     ];
   }
   return [];

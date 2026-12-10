@@ -221,7 +221,7 @@ export function digestIncident(
           components: [
             buttonRow(
               ...stuck.map((id) =>
-                actionButton(ACTION_BUTTONS.cancel, [id], `Cancel A-${id}`, {
+                actionButton(ACTION_BUTTONS.cancel.id(id), `Cancel A-${id}`, {
                   danger: true,
                 }),
               ),

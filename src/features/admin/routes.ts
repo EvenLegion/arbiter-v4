@@ -82,21 +82,21 @@ const show = command({
 });
 
 const showButton = button({
-  id: ACTION_BUTTONS.show,
+  id: ACTION_BUTTONS.show.route,
   requires: "staff",
   kind: "read",
-  run: (ix, app) => showAction(ix, app, Number(ix.args[0])),
+  run: (ix, app) => showAction(ix, app, ACTION_BUTTONS.show.read(ix.args)[0]),
 });
 
 const retryButton = button({
-  id: ACTION_BUTTONS.retry,
+  id: ACTION_BUTTONS.retry.route,
   requires: "staff",
   kind: "action",
   action: retryPressAction,
 });
 
 const cancelButton = button({
-  id: ACTION_BUTTONS.cancel,
+  id: ACTION_BUTTONS.cancel.route,
   requires: "staff",
   kind: "action",
   action: cancelPressAction,

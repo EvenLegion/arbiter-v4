@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
-import { actorOf, button, eventIdOf } from "../events/actions.ts";
+import { actorOf, button } from "../events/actions.ts";
+import { EVENT_CONTROLS } from "../events/controls.ts";
 import { createAttendance } from "../events/attendance.ts";
 import { reservedChannels } from "../events/channel-store.ts";
 import { eventState } from "../events/store.ts";
@@ -37,7 +38,7 @@ export const eventEnd = defineAction({
   kind: "event.end",
   input: button,
   async run(ctx, input) {
-    const eventId = eventIdOf(input.args);
+    const [eventId] = EVENT_CONTROLS.end.read(input.args);
     const actorId = actorOf(ctx);
     const now = ctx.clock.now();
     const attendance = createAttendance({

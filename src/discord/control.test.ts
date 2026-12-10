@@ -1,0 +1,53 @@
+import { expect, test } from "vitest";
+import { z } from "zod";
+import { EVENT_CONTROLS } from "../features/events/controls.ts";
+import { REVIEW_CONTROLS } from "../features/review/controls.ts";
+import { ACTION_BUTTONS } from "../incidents/action-buttons.ts";
+import { control, type Control } from "./control.ts";
+import { parseCustomId } from "./custom-id.ts";
+
+test("a control builds the custom ID it reads, and refuses one it cannot read as stale", () => {
+  const page = control(
+    "review:page",
+    z.tuple([z.coerce.number().int()]).rest(z.string()),
+  );
+  const built = parseCustomId(page.id(3));
+  expect(built).toEqual({ route: "review:page", args: ["3"] });
+  expect(page.read(built!.args)).toEqual([3]);
+  expect(page.read(["3", "extra"])).toEqual([3, "extra"]);
+  expect(() => page.read(["x"])).toThrow(
+    expect.objectContaining({ name: "UserError" }),
+  );
+});
+
+const rebuilds = <Args extends readonly (string | number)[]>(
+  of: Control<Args>,
+) => ({
+  route: of.route,
+  rebuild: (args: readonly string[]) => of.id(...of.read(args)),
+});
+
+const SHIPPED = [
+  ["events:start:42", rebuilds(EVENT_CONTROLS.start)],
+  ["events:cancel:42", rebuilds(EVENT_CONTROLS.cancel)],
+  ["events:ping:42", rebuilds(EVENT_CONTROLS.ping)],
+  ["events:end:42", rebuilds(EVENT_CONTROLS.end)],
+  ["review:page:42:3", rebuilds(REVIEW_CONTROLS.page)],
+  ["review:submit:42:with", rebuilds(REVIEW_CONTROLS.submit)],
+  [
+    "review:decide:42:123456789012345678:MERIT:2",
+    rebuilds(REVIEW_CONTROLS.decide),
+  ],
+  ["admin:retry:7:1", rebuilds(ACTION_BUTTONS.retry)],
+  ["admin:show:7", rebuilds(ACTION_BUTTONS.show)],
+  ["admin:cancel:7", rebuilds(ACTION_BUTTONS.cancel)],
+] as const;
+
+test.each(SHIPPED)(
+  "%s, as messages already in Discord carry it, reads and builds back the same",
+  (raw, of) => {
+    const parsed = parseCustomId(raw);
+    expect(parsed?.route).toBe(of.route);
+    expect(of.rebuild(parsed!.args)).toBe(raw);
+  },
+);

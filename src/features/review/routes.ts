@@ -1,9 +1,9 @@
 import { ApplicationCommandOptionType } from "discord-api-types/v10";
-import { UserError } from "../../actions/errors.ts";
-import { STALE_CONTROL } from "../../discord/replies.ts";
 import { button, command, type Route } from "../../discord/routes.ts";
+import { EVENT_CONTROLS } from "../events/controls.ts";
 import { eventNotFound } from "../events/view.ts";
 import { reviewDecide, reviewReady } from "./actions.ts";
+import { REVIEW_CONTROLS } from "./controls.ts";
 import { eventEnd } from "./end.ts";
 import { eventFinalize } from "./finalize.ts";
 import { eventResync } from "./resync.ts";
@@ -11,7 +11,7 @@ import { loadReview } from "./store.ts";
 import { reviewView } from "./view.ts";
 
 const end = button({
-  id: "events:end",
+  id: EVENT_CONTROLS.end.route,
   requires: "eventOperator",
   kind: "action",
   action: eventEnd,
@@ -36,14 +36,11 @@ const resync = command({
 });
 
 const page = button({
-  id: "review:page",
+  id: REVIEW_CONTROLS.page.route,
   requires: "eventOperator",
   kind: "read",
   run: async (ix, app) => {
-    const [eventId = NaN, requested = NaN] = ix.args.map(Number);
-    if (!Number.isSafeInteger(eventId) || !Number.isSafeInteger(requested)) {
-      throw new UserError(...STALE_CONTROL);
-    }
+    const [eventId, requested] = REVIEW_CONTROLS.page.read(ix.args);
     await ix.deferUpdate();
     const review = await loadReview(app.db, eventId, requested);
     if (review === undefined) throw eventNotFound();
@@ -53,14 +50,14 @@ const page = button({
 });
 
 const decide = button({
-  id: "review:decide",
+  id: REVIEW_CONTROLS.decide.route,
   requires: "eventOperator",
   kind: "action",
   action: reviewDecide,
 });
 
 const submit = button({
-  id: "review:submit",
+  id: REVIEW_CONTROLS.submit.route,
   requires: "eventOperator",
   kind: "action",
   action: eventFinalize,
