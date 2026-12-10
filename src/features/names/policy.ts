@@ -5,6 +5,8 @@ import {
   type PrefixDivision,
 } from "../nicknames/policy.ts";
 
+import type { Refusal } from "../../actions/errors.ts";
+
 export const REQUESTED_NAME_MAX_LENGTH = NICKNAME_MAX_LENGTH;
 export const REASON_MAX_LENGTH = 200;
 
@@ -64,3 +66,12 @@ export function fitsNickname(
 ): boolean {
   return composeNickname(name, divisions).length <= NICKNAME_MAX_LENGTH;
 }
+
+export const OWNER_NAME: Refusal = [
+  "Discord does not let me change the server owner's nickname, so I cannot take a name change request from you. Nothing was sent.",
+  "Change your nickname yourself in Discord with Edit Server Profile.",
+];
+
+export const requestRefusal = (member: {
+  readonly isOwner: boolean;
+}): Refusal | undefined => (member.isOwner ? OWNER_NAME : undefined);
