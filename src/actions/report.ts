@@ -64,6 +64,9 @@ export const MAY_HAVE_BEEN_SAVED =
 export const MAY_NOT_HAVE_BEEN_DONE =
   "may or may not have been done; it did not complete before I stopped retrying.";
 
+export const skippedForBug = (bug: string) =>
+  `may or may not have been done; it hit a bug (${bug}), so I skipped it.`;
+
 export const GRANT_AND_RERUN = "Give me that permission.";
 
 export const grantAndRetry = (ref: string) =>
@@ -143,6 +146,10 @@ export function buildReport(options: {
     if (step.status === "unknown" && step.effect === "commit") {
       lines.push(
         withRemedy(`${step.label}: ${MAY_HAVE_BEEN_SAVED}`, step, retry),
+      );
+    } else if (step.status === "unknown" && step.bug !== undefined) {
+      lines.push(
+        withRemedy(`${step.label}: ${skippedForBug(step.bug)}`, step, retry),
       );
     } else if (step.status === "unknown" && step.effect === "retry") {
       lines.push(

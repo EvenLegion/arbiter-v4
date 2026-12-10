@@ -33,3 +33,10 @@ export class Reschedule extends Error {
     this.delayMs = delayMs;
   }
 }
+
+export const isInterrupt = (error: unknown): boolean =>
+  error instanceof StepFailed ||
+  error instanceof Stopping ||
+  error instanceof LeaseLost ||
+  error instanceof Cancelled ||
+  error instanceof Reschedule;

@@ -97,7 +97,7 @@ stateDiagram-v2
     unknown --> [*]
 ```
 
-A `retry` step that throws anything but a permanent refusal or a refusal (`UserError`) is not recorded; the whole action goes back to QUEUED. A `retry` step interrupted when the action runs out of attempts is reported `unknown`. Once STE-2021 lands, an optional `retry` step that still fails on the last attempt is recorded `unknown` and skipped, and the action ends PARTIAL.
+A `retry` step that throws anything but a permanent refusal or a refusal (`UserError`) is not recorded; the whole action goes back to QUEUED. A `retry` step interrupted when the action runs out of attempts is reported `unknown`. An optional `retry` step that still fails on the last attempt, with a temporary error or a bug, or that is still rate-limited an hour after the action started, is recorded `unknown` and skipped, and the action ends PARTIAL (D670).
 
 | Step state | Line in the report |
 |---|---|
@@ -106,6 +106,7 @@ A `retry` step that throws anything but a permanent refusal or a refusal (`UserE
 | unknown (once) | "Label: may not have been delivered." |
 | unknown (commit) | "Label: may have been saved; the database did not confirm it. Check before trying again." |
 | unknown (retry) | "Label: may or may not have been done; it did not complete before I stopped retrying." |
+| unknown (retry, skipped for a bug) | "Label: may or may not have been done; it hit a bug (message), so I skipped it." |
 
 ### Item (one member of a bulk run)
 

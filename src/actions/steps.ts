@@ -4,8 +4,20 @@ import type { Db } from "../db/client.ts";
 import type { Discord, Priority } from "../discord/port.ts";
 import { discordReason } from "../discord/replies.ts";
 import { causeOf, recordCause, type Cause } from "./outcome.ts";
-import { classify, RATE_LIMITED_FOR_MS, type Classified } from "./errors.ts";
-import { Cancelled, LeaseLost, StepFailed, Stopping } from "./interrupts.ts";
+import { clip } from "../discord/message-parts.ts";
+import {
+  classify,
+  errorText,
+  RATE_LIMITED_FOR_MS,
+  type Classified,
+} from "./errors.ts";
+import {
+  Cancelled,
+  isInterrupt,
+  LeaseLost,
+  StepFailed,
+  Stopping,
+} from "./interrupts.ts";
 import { itemSummary, type Progress } from "./item-summary.ts";
 import { createForEachItem, type ForEachItem } from "./for-each-item.ts";
 import { saveSteps, type ActionRow, type Tx } from "./store.ts";
@@ -45,6 +57,7 @@ const stepRecord = z.discriminatedUnion("status", [
     label: z.string(),
     effect: z.enum(["commit", "retry"]).optional(),
     optional,
+    bug: z.string().optional().catch(undefined),
     remedy,
     seq,
   }),
@@ -94,7 +107,14 @@ type Once = { readonly required?: true };
 
 type Optional = { readonly required: false };
 
-const SKIPPED_ON_LAST_ATTEMPT: readonly Classified["kind"][] = ["transient"];
+const SKIPPED_ON_LAST_ATTEMPT: readonly Classified["kind"][] = [
+  "transient",
+  "bug",
+];
+
+const BUG_TEXT_LIMIT = 200;
+
+const firstLine = (text: string) => text.split(/\r\n|\r|\n/)[0] ?? "";
 
 type Write<T> = (tx: Tx) => Promise<T>;
 
@@ -227,6 +247,9 @@ export function startRun(options: {
   const ref = `A-${row.id}`;
   const owner = { id: row.id, workerId, attempts: row.attempts };
   const lastAttempt = row.attempts + 1 >= row.maxAttempts;
+  const limitedTooLong = () =>
+    clock.now().getTime() - (row.startedAt ?? row.createdAt).getTime() >
+    RATE_LIMITED_FOR_MS;
   const steps: Steps = ordered(stepsSchema.parse(row.steps));
   let saved = JSON.stringify(steps);
   let cancelled = row.cancelRequestedAt !== null;
@@ -330,10 +353,28 @@ export function startRun(options: {
         return fail(required, label, causeOf(classified));
       }
       if (mode === "retry") {
-        const skip = SKIPPED_ON_LAST_ATTEMPT.includes(classified.kind);
-        if (!required && skip && lastAttempt) {
-          services.log.warn({ err: error, ref, step: name }, "Step skipped");
-          steps[name] = { status: "unknown", label, effect: "retry", ...fix };
+        const skip =
+          classified.kind === "rate_limited"
+            ? limitedTooLong()
+            : lastAttempt && SKIPPED_ON_LAST_ATTEMPT.includes(classified.kind);
+        if (!required && skip && !isInterrupt(error)) {
+          const bug =
+            classified.kind === "bug"
+              ? { bug: clip(firstLine(errorText(error)), BUG_TEXT_LIMIT) }
+              : {};
+          const fields = { err: error, ref, step: name };
+          if (classified.kind === "bug") {
+            services.log.error(fields, "Bug; optional step skipped");
+          } else {
+            services.log.warn(fields, "Step skipped");
+          }
+          steps[name] = {
+            status: "unknown",
+            label,
+            effect: "retry",
+            ...bug,
+            ...fix,
+          };
           return fail(required, label, causeOf(classified));
         }
         if (classified.kind !== "user") interrupted = { name, label, ...fix };
@@ -415,9 +456,7 @@ export function startRun(options: {
     },
     stopping: options.stopping,
     cancelled: () => cancelled,
-    lastChance: () =>
-      clock.now().getTime() - (row.startedAt ?? row.createdAt).getTime() >
-      RATE_LIMITED_FOR_MS,
+    lastChance: limitedTooLong,
     progress: options.progress ?? (() => Promise.resolve()),
     lost,
     uncertain: () => {
