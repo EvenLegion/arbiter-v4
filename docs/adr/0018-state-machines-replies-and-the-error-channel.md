@@ -1,6 +1,6 @@
 # 0018: State machines, replies and the error channel
 
-Status: proposed 2026-12-08. Number 0017 is reserved for "Changes from v3" (STE-2066). Drafted while the owner (Spacesai1or) was away; they answered the four open choices on 2026-12-10 (D710, D711).
+Status: proposed 2026-12-08. Changes from v3 are in [ADR 0017](0017-changes-from-v3.md). Drafted while the owner (Spacesai1or) was away; they answered the four open choices on 2026-12-10 (D710, D711).
 
 ## Context
 
