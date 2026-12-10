@@ -107,6 +107,7 @@ Tests follow guarantees, not commands ([ADR 0010](docs/adr/0010-testing.md)). CI
 - `pnpm check` passes before you open the PR. After opening it, follow CI and reviews on the PR page, or with `gh pr checks <n>` and `gh pr view <n> --comments`.
 - Fix or answer every review finding: reply on its thread on GitHub and resolve it. After pushing a fix, ask Codex for a re-review by commenting `@codex review` on the PR. Maintainers may use their own tooling for these steps.
 - When behaviour changes, update the glossary, the ADR and the smoke checklist in the same PR.
+- A change of member- or staff-facing behaviour from v3 also adds a line to [ADR 0017](docs/adr/0017-changes-from-v3.md).
 - Do not merge your own PR. A maintainer merges when CI is green and Codex reports no major issues on the latest commit; architecture-sensitive PRs also get an architecture review ([ADR 0012](docs/adr/0012-automated-code-review.md)).
 
 ## Hard limits
