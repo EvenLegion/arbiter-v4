@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { NOTHING_MORE, UserError, type Refusal } from "../../actions/errors.ts";
 import { defineAction } from "../../actions/steps.ts";
-import { settleBadge } from "../badges/reconcile.ts";
+import { BADGE_REASONS, settleBadge } from "../badges/reconcile.ts";
 import { ensureUsers } from "../members/store.ts";
 import { baseNicknameFor } from "../members/policy.ts";
 import { checkGive } from "./policy.ts";
@@ -92,11 +92,15 @@ export const giveMerit = defineAction({
       const totals = await meritTotals(ctx.db, [userId]);
       return totals.get(userId) ?? 0;
     };
-    await ctx.step("badge", () => settleBadge(ctx, input.member, totalOf), {
-      label: "Badge role",
-      required: false,
-      remedy: badgeRemedy(input.member),
-    });
+    await ctx.step(
+      "badge",
+      () => settleBadge(ctx, input.member, totalOf, BADGE_REASONS.manualMerit),
+      {
+        label: "Badge role",
+        required: false,
+        remedy: badgeRemedy(input.member),
+      },
+    );
     await ctx.step(
       "dm",
       () =>

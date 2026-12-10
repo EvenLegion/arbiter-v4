@@ -5,7 +5,11 @@ import { ItemWarning } from "../../actions/errors.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { discordReason } from "../../discord/replies.ts";
-import { reconcileBadge, settleBadges } from "../badges/reconcile.ts";
+import {
+  BADGE_REASONS,
+  reconcileBadge,
+  settleBadges,
+} from "../badges/reconcile.ts";
 import { badgeEarnedText } from "../badges/view.ts";
 import { actorOf, button } from "../events/actions.ts";
 import { ensureUsers } from "../members/store.ts";
@@ -90,7 +94,12 @@ async function settleAwarded(
         if (item.left) throw new ItemWarning(LEFT);
         const member = { userId: item.key, roleIds: item.roleIds };
         try {
-          await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
+          await reconcileBadge(
+            ctx,
+            { ...member, isBot: false },
+            item.total,
+            BADGE_REASONS.eventReview,
+          );
         } catch (error) {
           if (
             error instanceof DiscordError &&
@@ -108,7 +117,12 @@ async function settleAwarded(
       label: "Confirm badge roles",
       remedy: RANK_SYNC,
       batch: (userIds) =>
-        settleBadges(ctx, userIds, (ids) => meritTotals(ctx.db, ids)),
+        settleBadges(
+          ctx,
+          userIds,
+          (ids) => meritTotals(ctx.db, ids),
+          BADGE_REASONS.eventReview,
+        ),
     },
     skipConfirm: (item) => item.left,
   });

@@ -3,7 +3,14 @@ import { FakeDiscord } from "../../discord/fake.ts";
 import { DiscordError } from "../../discord/port.ts";
 import { buildMember } from "../../testing/fixtures.ts";
 import { planBadge, planBadges } from "./policy.ts";
-import { reconcileBadge, settleBadge, settleBadges } from "./reconcile.ts";
+import {
+  BADGE_REASONS,
+  reconcileBadge,
+  settleBadge,
+  settleBadges,
+} from "./reconcile.ts";
+
+const reason = BADGE_REASONS.manualMerit;
 
 const badges = {
   roleIds: new Map([
@@ -19,20 +26,22 @@ function setup() {
   return { member, discord, ctx: { config: { badges }, discord } };
 }
 
-test("the new badge is added before the old one and the divider change", async () => {
+test("the new badge is added before the old one and the divider change, each with the cause's reason", async () => {
   const { member, discord, ctx } = setup();
-  await reconcileBadge(ctx, member, 6);
-  expect(discord.calls.map(({ method, args }) => [method, args[1]])).toEqual([
-    ["addRole", "aes-3"],
-    ["removeRole", "ferrum-1"],
-    ["addRole", "divider"],
+  await reconcileBadge(ctx, member, 6, reason);
+  expect(discord.calls.map(({ method, args }) => [method, ...args])).toEqual([
+    ["addRole", member.userId, "aes-3", reason],
+    ["removeRole", member.userId, "ferrum-1", reason],
+    ["addRole", member.userId, "divider", reason],
   ]);
 });
 
 test("when the add fails, no role is removed", async () => {
   const { member, discord, ctx } = setup();
   discord.failNext("addRole", new DiscordError("permission"));
-  await expect(reconcileBadge(ctx, member, 6)).rejects.toThrow(DiscordError);
+  await expect(reconcileBadge(ctx, member, 6, reason)).rejects.toThrow(
+    DiscordError,
+  );
   expect(discord.calls).toEqual([]);
   expect(discord.data.members[0]?.roleIds).toEqual(["ferrum-1"]);
 });
@@ -54,7 +63,7 @@ test("settling re-reads after a change, so a total that moved meanwhile leaves o
   };
   const totals = [4, 8];
   const totalOf = () => Promise.resolve(totals.shift() ?? 8);
-  await settleBadge(ctx, member.userId, totalOf);
+  await settleBadge(ctx, member.userId, totalOf, reason);
   expect(discord.data.members[0]?.roleIds).toEqual(["argentum-1"]);
 });
 
@@ -90,7 +99,7 @@ test("the plan for 200 members of whom 40 need a change has 40 items (plus a rep
 
   for (const item of items) {
     const member = { userId: item.userId, roleIds: item.badgeRoleIds };
-    await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
+    await reconcileBadge(ctx, { ...member, isBot: false }, item.total, reason);
   }
   const second = planBadges(badges, await discord.listMembers(), totals, skip);
   expect(second.members.filter((member) => member.change)).toEqual([]);
@@ -115,7 +124,7 @@ test("settling a batch re-reads after a change, so a total that moved leaves one
   const totals = [4, 8];
   const totalsOf = () =>
     Promise.resolve(new Map([[member.userId, totals.shift() ?? 8]]));
-  await settleBadges(ctx, [member.userId, left.userId], totalsOf);
+  await settleBadges(ctx, [member.userId, left.userId], totalsOf, reason);
   expect(discord.data.members[0]?.roleIds).toEqual(["argentum-1"]);
   expect(discord.calls.some((call) => call.args[0] === left.userId)).toBe(
     false,

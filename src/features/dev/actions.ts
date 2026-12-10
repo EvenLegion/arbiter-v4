@@ -14,6 +14,7 @@ import {
 } from "../nicknames/actions.ts";
 import { countSync, needsApply, type SyncRow } from "../nicknames/policy.ts";
 import { syncUsers } from "../nicknames/store.ts";
+import { BADGE_REASONS } from "../badges/reconcile.ts";
 import { reconcileBadges } from "../rank/actions.ts";
 import {
   EMPTY_NICKNAME,
@@ -117,6 +118,7 @@ export const syncMembers = defineAction({
             confirm: "badges-confirm",
             planLabel: "Badges: plan",
             confirmLabel: "Badges: confirm",
+            reason: BADGE_REASONS.devSync,
           });
     return membersSynced({ ...saved, nicknames: written.length, badges });
   },
