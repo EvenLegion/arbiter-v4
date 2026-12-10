@@ -54,6 +54,33 @@ test("the same problem within ten minutes is posted once, then counted in one li
   incidents.stop();
 });
 
+test("with a ping role set, only a new problem pings it; repeats and ready lines do not", async () => {
+  const discord = new FakeDiscord();
+  const role = "900000000000000002";
+  const incidents = createIncidents({
+    discord,
+    clock: systemClock,
+    log,
+    channelId: CHANNEL,
+    pingRoleId: role,
+  });
+  incidents.report(readyIncident("1.0.0"));
+  incidents.report(incident("a"));
+  incidents.report(incident("a"));
+  await vi.advanceTimersByTimeAsync(INCIDENT_LIMITS.dedupeMs + 1_000);
+  expect(
+    discord.data.messages.map(({ message }) => [
+      message.content,
+      message.allowed_mentions,
+    ]),
+  ).toEqual([
+    [undefined, { parse: [] }],
+    [`<@&${role}>`, { parse: [], roles: [role] }],
+    [undefined, { parse: [] }],
+  ]);
+  incidents.stop();
+});
+
 test("a storm posts five a minute, then one summary of what did not fit", async () => {
   const discord = new FakeDiscord();
   const incidents = reporter(discord, CHANNEL);

@@ -1,6 +1,6 @@
 # 0018: State machines, replies and the error channel
 
-Status: proposed 2026-12-08. Number 0017 is reserved for "Changes from v3" (STE-2066). Drafted while the owner (Spacesai1or) was away; the choices marked "open" wait for their answer.
+Status: proposed 2026-12-08. Number 0017 is reserved for "Changes from v3" (STE-2066). Drafted while the owner (Spacesai1or) was away; they answered the four open choices on 2026-12-10 (D710, D711).
 
 ## Context
 
@@ -40,7 +40,7 @@ Each flow has named states, and for every state that is not an end state the doc
 
 ### 2. A failed action can be started again
 
-`/staff actions retry action:<n>` and the Retry button on an error-channel post move an action from `FAILED` to `QUEUED`. Who may use them is open; the default is any staff member, as for `/staff actions cancel`.
+`/staff actions retry action:<n>` and the Retry button on an error-channel post move an action from `FAILED` to `QUEUED`. Any staff member may use them, as for `/staff actions cancel` (Q858).
 
 - Allowed when the action is `FAILED`, its stored cause is one a retry can fix (not a refusal or a give-up), and it did not stop at a `once` step whose outcome is unknown.
 - Kept: every `done` step and its result; every `once` step that is `started` or `unknown`, so nothing is sent twice; every `DONE` and `WARNED` item.
@@ -83,7 +83,7 @@ The standard is enforced in three places rather than by review:
 - A step may carry a `remedy`, stored on a `failed` or `unknown` step record and printed after the reason.
 - `UserError` takes the refusal and the way forward as two arguments, so the compiler asks every author for both.
 
-This changes D134 and D270: a simple button now gets a private note while its action is queued or waiting to retry. (Open: the owner may keep the earlier behaviour.)
+This changes D134 and D270: a simple button now gets a private note while its action is queued or waiting to retry. The owner kept it (Q859).
 
 ### 4. The error channel
 
@@ -105,7 +105,9 @@ Arbiter posts problems to one staff channel, named by `ERROR_CHANNEL_ID`. A post
 
 Refusals are answers, not problems, and are not posted, except a setup problem: a refusal only the bot's owner can fix, such as a missing merit type or division role. It is posted once per problem under the key `setup:<what>`, in red, naming where it is set, and the reply says whether the owner was told.
 
-**What a post holds:** what failed; who or what triggered it; the action's reference and the command that shows it; the step; the cause in plain words; attempts; what to do; and Retry, Show and Cancel buttons where pressing is safe. It is built from the stored report, never from the raw error. It never holds a reply token, a secret, SQL, statement values or an action's payload. Member mentions and Discord IDs are allowed (open: the owner confirms).
+**What a post holds:** what failed; who or what triggered it; the action's reference and the command that shows it; the step; the cause in plain words; attempts; what to do; and Retry, Show and Cancel buttons where pressing is safe. It is built from the stored report, never from the raw error. It never holds a reply token, a secret, SQL, statement values or an action's payload. Member mentions and Discord IDs are allowed (Q856).
+
+**Who is pinged:** with `ERROR_PING_ROLE_ID` set, a post about a new problem (an error or a warning) mentions that role, and its `allowed_mentions` allow that role only. A repeats line, an `info` post (the ready and stopping lines, the daily summary, a recovery such as "Connected to Discord again") and anything else never pings. Unset, nothing pings (Q857).
 
 **Incidents are best-effort and live in memory.** Posting one never changes, delays or fails the work it describes, and writes nothing to Postgres. The incident sender is the one place that catches an error and only logs it. The log still records everything, so the channel adds to the log and does not replace it. A crash between an action ending and its post loses the post; the daily digest's count of failed and partly done actions covers that.
 
@@ -154,8 +156,8 @@ An instance never posts about work it did not do: not an action it did not end, 
 ## Consequences
 
 - Two more columns on `Action` (`retries`, `retriedByDiscordUserId`), added by an expand-only migration.
-- One optional environment variable, `ERROR_CHANNEL_ID`, and an optional `ERROR_PING_ROLE_ID` (open: whether anything is mentioned).
-- Staff can restart a failed action that may be retried (who may is open; the default is any staff member), as they can already cancel any action.
+- One optional environment variable, `ERROR_CHANNEL_ID`, and an optional `ERROR_PING_ROLE_ID`, the role a new problem pings (Q857).
+- Staff can restart a failed action that may be retried (any staff member, Q858), as they can already cancel any action.
 - A crash can lose an incident. The digest and the log cover it.
 - D43 (an unhandled error stops the process) stands, but a failed error reply no longer counts as one, and a crash is posted before the exit when Discord still answers.
 - D322 (a failed deploy is reported by its job) stands. The ready and stopping lines add what happened on the server.
