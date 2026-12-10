@@ -13,7 +13,7 @@ import {
 } from "../../db/testing/test-database.ts";
 import { customId } from "../../discord/custom-id.ts";
 import { FakeDiscord } from "../../discord/fake.ts";
-import { DiscordError } from "../../discord/port.ts";
+import { DiscordError, type ChannelAccess } from "../../discord/port.ts";
 import { createTestApp, type TestApp } from "../../testing/app.ts";
 import { buildEvent, buildMember, snowflake } from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
@@ -21,6 +21,15 @@ import { claimPing, releasePing, transitionEvent } from "./store.ts";
 import { pingMessage } from "./view.ts";
 
 const host = buildMember();
+const readable: ChannelAccess = {
+  view: true,
+  readHistory: true,
+  send: true,
+  startThreads: true,
+  sendInThreads: true,
+  embed: true,
+  attach: true,
+};
 
 let database: TestDatabase;
 let bot: TestApp;
@@ -31,6 +40,7 @@ beforeAll(async () => {
   database = await createTestDatabase();
   discord = new FakeDiscord({ members: [host] });
   bot = await createTestApp({ db: database.db, discord });
+  discord.data.channels[bot.app.config.channels.eventPing] = readable;
 });
 
 afterAll(async () => {
@@ -134,7 +144,7 @@ test("the ping is claimed once; a second claim, from the same or another action,
   expect(await sentAt(eventId)).toBeNull();
 });
 
-test("a send Discord refused releases the claim; after an unknown outcome the ping channel decides", async () => {
+test("a send Discord refused releases the claim; after an unknown outcome the ping channel decides, unless it cannot be read", async () => {
   const refused = await activeEvent();
   discord.failNext("sendMessage", new DiscordError("permission"));
   expect(await ping(refused)).toMatchObject({ status: "FAILED" });
@@ -166,6 +176,17 @@ test("a send Discord refused releases the claim; after an unknown outcome the pi
     report: { headline: "Event Ping sent successfully." },
   });
   expect(await sentAt(posted)).not.toBeNull();
+
+  const unreadable = await activeEvent();
+  const pingChannel = bot.app.config.channels.eventPing;
+  discord.data.channels[pingChannel] = { ...readable, readHistory: false };
+  discord.failNext("sendMessage", new DiscordError("unavailable"));
+  expect(await ping(unreadable)).toMatchObject({
+    status: "FAILED",
+    report: { headline: expect.stringContaining("Ping not confirmed") },
+  });
+  expect(await sentAt(unreadable)).not.toBeNull();
+  discord.data.channels[pingChannel] = readable;
 });
 
 test("a rate-limited send is retried under the same claim and nonce, and released without sending once the event has ended", async () => {

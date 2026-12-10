@@ -7,6 +7,7 @@ import {
 } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { DiscordError } from "../../discord/port.ts";
 import { discordKindOf, discordReason } from "../../discord/replies.ts";
 import { actorOf, button } from "./actions.ts";
 import { EVENT_CONTROLS } from "./controls.ts";
@@ -64,11 +65,18 @@ async function checkPing(
   );
   const posted = await ctx.step(
     "ping-check",
-    async () =>
-      (await ctx.discord.findOwnMessage(channelId, {
-        after: new Date(Date.parse(claim.at) - CLOCK_SKEW_MS),
-        content: content ?? "",
-      })) !== null,
+    async () => {
+      const access = await ctx.discord.channelAccess(channelId);
+      if (access?.view !== true || !access.readHistory) {
+        throw new DiscordError("permission", "cannot read the ping channel");
+      }
+      return (
+        (await ctx.discord.findOwnMessage(channelId, {
+          after: new Date(Date.parse(claim.at) - CLOCK_SKEW_MS),
+          content: content ?? "",
+        })) !== null
+      );
+    },
     { label: "Event Ping check in the ping channel", result: z.boolean() },
   );
   return posted ? { kind: "sent" } : { kind: "missing" };
