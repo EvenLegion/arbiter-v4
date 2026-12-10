@@ -71,6 +71,8 @@ export function createEchoFilter(clock: Clock): EchoFilter {
         discord.editMessage(channelId, messageId, message),
       findMessage: (channelId, footer) =>
         discord.findMessage(channelId, footer),
+      findOwnMessage: (channelId, search) =>
+        discord.findOwnMessage(channelId, search),
       sendDm: (userId, message, options) =>
         discord.sendDm(userId, message, options),
       editReply: (token, message) => discord.editReply(token, message),

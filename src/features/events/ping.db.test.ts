@@ -18,6 +18,7 @@ import { createTestApp, type TestApp } from "../../testing/app.ts";
 import { buildEvent, buildMember, snowflake } from "../../testing/fixtures.ts";
 import { ensureUsers } from "../members/store.ts";
 import { claimPing, releasePing, transitionEvent } from "./store.ts";
+import { pingMessage } from "./view.ts";
 
 const host = buildMember();
 
@@ -133,19 +134,38 @@ test("the ping is claimed once; a second claim, from the same or another action,
   expect(await sentAt(eventId)).toBeNull();
 });
 
-test("a send Discord refused releases the claim; an unknown outcome keeps it", async () => {
+test("a send Discord refused releases the claim; after an unknown outcome the ping channel decides", async () => {
   const refused = await activeEvent();
   discord.failNext("sendMessage", new DiscordError("permission"));
   expect(await ping(refused)).toMatchObject({ status: "FAILED" });
   expect(await sentAt(refused)).toBeNull();
 
-  const unknown = await activeEvent();
+  const missing = await activeEvent();
   discord.failNext("sendMessage", new DiscordError("unavailable"));
-  expect(await ping(unknown)).toMatchObject({
+  expect(await ping(missing)).toMatchObject({
     status: "FAILED",
-    report: { headline: expect.stringContaining("Ping not confirmed") },
+    report: { headline: expect.stringContaining("Event Ping works again") },
   });
-  expect(await sentAt(unknown)).not.toBeNull();
+  expect(await sentAt(missing)).toBeNull();
+
+  const posted = await activeEvent();
+  const [row] = await database.db
+    .select({ name: event.name, channelId: eventChannel.channelId })
+    .from(event)
+    .innerJoin(eventChannel, eq(eventChannel.eventSessionId, event.id))
+    .where(eq(event.id, posted));
+  const { pingRoleId } = bot.app.config.events;
+  discord.data.messages.push({
+    messageId: snowflake(900_000 + posted),
+    channelId: bot.app.config.channels.eventPing,
+    message: pingMessage(pingRoleId, row!.name, row!.channelId),
+  });
+  discord.failNext("sendMessage", new DiscordError("unavailable"));
+  expect(await ping(posted)).toMatchObject({
+    status: "SUCCEEDED",
+    report: { headline: "Event Ping sent successfully." },
+  });
+  expect(await sentAt(posted)).not.toBeNull();
 });
 
 test("a rate-limited send is retried under the same claim and nonce, and released without sending once the event has ended", async () => {

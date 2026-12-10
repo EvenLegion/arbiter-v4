@@ -92,6 +92,10 @@ export interface Discord {
     channelId: string,
     footer: string,
   ): Promise<{ messageId: string } | null>;
+  findOwnMessage(
+    channelId: string,
+    search: { readonly after: Date; readonly content: string },
+  ): Promise<{ messageId: string } | null>;
   sendMessage(
     channelId: string,
     message: Message,

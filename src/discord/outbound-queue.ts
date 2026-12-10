@@ -238,6 +238,8 @@ export function queuedDiscord(
     archiveThread: (threadId) => at(() => inner.archiveThread(threadId)),
     findMessage: (channelId, footer) =>
       at(() => inner.findMessage(channelId, footer)),
+    findOwnMessage: (channelId, search) =>
+      at(() => inner.findOwnMessage(channelId, search)),
     sendMessage: (channelId, message, options) =>
       at(() => inner.sendMessage(channelId, message, options)),
     editMessage: (channelId, messageId, message) =>

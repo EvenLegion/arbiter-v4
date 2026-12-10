@@ -6,6 +6,7 @@ import {
   type RequestData,
   type RouteLike,
   Routes,
+  SnowflakeUtil,
   Status,
   ThreadAutoArchiveDuration,
 } from "discord.js";
@@ -29,6 +30,14 @@ const recentMessages = z.array(
     embeds: z.array(
       z.object({ footer: z.object({ text: z.string() }).optional() }),
     ),
+  }),
+);
+
+const ownMessages = z.array(
+  z.object({
+    id: z.string(),
+    author: z.object({ id: z.string() }),
+    content: z.string(),
   }),
 );
 
@@ -194,6 +203,25 @@ export function liveDiscord(
     return match === undefined ? null : { messageId: match.id };
   }
 
+  async function findOwnMessage(
+    channelId: string,
+    search: { readonly after: Date; readonly content: string },
+  ) {
+    const after = SnowflakeUtil.generate({
+      timestamp: search.after.getTime(),
+    }).toString();
+    const messages = ownMessages.parse(
+      await call("get", Routes.channelMessages(channelId), {
+        query: new URLSearchParams({ after, limit: "100" }),
+      }),
+    );
+    const own = guild.client.user.id;
+    const match = messages.find(
+      (m) => m.author.id === own && m.content === search.content,
+    );
+    return match === undefined ? null : { messageId: match.id };
+  }
+
   const adapter: Discord = {
     getMember: async (userId) => {
       const member = guild.members.cache.get(userId);
@@ -283,6 +311,7 @@ export function liveDiscord(
     createThread,
     findThread,
     findMessage,
+    findOwnMessage,
     listThreads,
     threadExists: async (threadId) => {
       try {

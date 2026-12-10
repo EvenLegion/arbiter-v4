@@ -236,6 +236,19 @@ export class FakeDiscord implements Discord {
     );
   }
 
+  findOwnMessage(
+    channelId: string,
+    search: { readonly after: Date; readonly content: string },
+  ) {
+    const found = this.data.messages.find(
+      (m) => m.channelId === channelId && m.message.content === search.content,
+    );
+    return this.read(
+      "findOwnMessage",
+      found === undefined ? null : { messageId: found.messageId },
+    );
+  }
+
   async editMessage(channelId: string, messageId: string, message: Message) {
     await this.write("editMessage", [channelId, messageId, message]);
   }
