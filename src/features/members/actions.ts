@@ -3,7 +3,7 @@ import { z } from "zod";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
 import type { MemberEvent } from "../../discord/interactions.ts";
 import { DiscordError, type Member } from "../../discord/port.ts";
-import { settleBadge } from "../badges/reconcile.ts";
+import { BADGE_REASONS, settleBadge } from "../badges/reconcile.ts";
 import { heldDivisionRoles } from "../divisions/policy.ts";
 import { reconcileDivisions } from "../divisions/reconcile.ts";
 import { meritTotals } from "../merits/store.ts";
@@ -27,7 +27,12 @@ export const profile = z.object({
   avatarUrl: z.string(),
 });
 
-const restoreBadge = (ctx: ActionContext, userId: string, first?: Member) =>
+const restoreBadge = (
+  ctx: ActionContext,
+  userId: string,
+  reason: string,
+  first?: Member,
+) =>
   settleBadge(
     ctx,
     userId,
@@ -35,6 +40,7 @@ const restoreBadge = (ctx: ActionContext, userId: string, first?: Member) =>
       const totals = await meritTotals(ctx.db, [id]);
       return totals.get(id) ?? 0;
     },
+    reason,
     first,
   );
 
@@ -78,11 +84,15 @@ export const memberJoined = defineAction({
     const divisions =
       isBot === true ? undefined : await settleDivisions(ctx, member.userId);
     const fresh = divisions?.kind === "settled" ? divisions.member : undefined;
-    await ctx.step("badge", () => restoreBadge(ctx, member.userId, fresh), {
-      label: "Badge role",
-      required: false,
-      remedy: badgeRemedy(member.userId),
-    });
+    await ctx.step(
+      "badge",
+      () => restoreBadge(ctx, member.userId, BADGE_REASONS.rejoin, fresh),
+      {
+        label: "Badge role",
+        required: false,
+        remedy: badgeRemedy(member.userId),
+      },
+    );
     return `Welcomed <@${member.userId}>.`;
   },
 });
@@ -202,11 +212,15 @@ export const memberRolesChanged = defineAction({
     const { userId } = input;
     const replaced = `<@${userId}> is a replaced account, so its divisions, nickname and badge were left alone.`;
     const badge = (first?: Member) =>
-      ctx.step("badge", () => restoreBadge(ctx, userId, first), {
-        label: "Badge role",
-        required: false,
-        remedy: badgeRemedy(userId),
-      });
+      ctx.step(
+        "badge",
+        () => restoreBadge(ctx, userId, BADGE_REASONS.roleChange, first),
+        {
+          label: "Badge role",
+          required: false,
+          remedy: badgeRemedy(userId),
+        },
+      );
     const scope = reconcilesFor(ctx.divisions.list(), input);
     if (scope !== "full") {
       if (await isMergedAccount(ctx.db, userId)) return replaced;

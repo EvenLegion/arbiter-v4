@@ -14,7 +14,11 @@ import {
   type BadgeRoleIssue,
   type BadgesPlan,
 } from "../badges/policy.ts";
-import { reconcileBadge, settleBadges } from "../badges/reconcile.ts";
+import {
+  BADGE_REASONS,
+  reconcileBadge,
+  settleBadges,
+} from "../badges/reconcile.ts";
 import { isMergedAccount, mergedAccounts } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import {
@@ -102,6 +106,7 @@ export async function reconcileBadges(
     confirm: "confirm",
     planLabel: "Plan",
     confirmLabel: "Confirm",
+    reason: BADGE_REASONS.rankSync,
   },
 ): Promise<number> {
   const items = await ctx.step(
@@ -126,7 +131,12 @@ export async function reconcileBadges(
       label: "Badge roles",
       one: async (item) => {
         const member = { userId: item.key, roleIds: item.roleIds };
-        await reconcileBadge(ctx, { ...member, isBot: false }, item.total);
+        await reconcileBadge(
+          ctx,
+          { ...member, isBot: false },
+          item.total,
+          names.reason,
+        );
       },
     },
     confirm: {
@@ -134,7 +144,8 @@ export async function reconcileBadges(
       name: names.confirm,
       label: names.confirmLabel,
       remedy: "Run the same command again; it checks each member again.",
-      batch: (userIds) => settleBadges(ctx, userIds, totalsOf(ctx)),
+      batch: (userIds) =>
+        settleBadges(ctx, userIds, totalsOf(ctx), names.reason),
     },
   });
   return items.length;
@@ -175,8 +186,14 @@ export const reconcileMemberBadge = defineAction({
       "badge",
       async () => {
         const member = { userId: input.member, roleIds: planned.roleIds };
-        await reconcileBadge(ctx, { ...member, isBot: false }, planned.total);
-        await settleBadges(ctx, [input.member], totalsOf(ctx));
+        const reason = BADGE_REASONS.rankSync;
+        await reconcileBadge(
+          ctx,
+          { ...member, isBot: false },
+          planned.total,
+          reason,
+        );
+        await settleBadges(ctx, [input.member], totalsOf(ctx), reason);
       },
       { label: "Badge role" },
     );
