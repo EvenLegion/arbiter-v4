@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   cannotManage,
   checkSingle,
-  confirmedRecipients,
   didNotAttend,
   eventMedalRefusal,
   MEDAL_REFUSALS,
@@ -134,19 +133,4 @@ test.each([
   ["ACTIVE", MEDAL_REFUSALS.notFinalized],
 ] as const)("an event medal run on a %s event", (state, expected) => {
   expect(eventMedalRefusal(state)).toBe(expected);
-});
-
-test("medal DMs go only to batches whose role was confirmed, and to none once confirmation stopped early", () => {
-  const batches = [
-    { key: "1", userIds: [A, B] },
-    { key: "2", userIds: [C] },
-    { key: "3", userIds: [D] },
-  ];
-  const failed = { key: "2" };
-  expect(
-    confirmedRecipients(batches, { skipped: 0, problems: [failed] }),
-  ).toEqual([A, B, D]);
-  expect(
-    confirmedRecipients(batches, { skipped: 1, problems: [failed] }),
-  ).toEqual([]);
 });

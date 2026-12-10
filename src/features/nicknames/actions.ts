@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { settle, SETTLE_ROUNDS } from "../../actions/reconcile.ts";
+import {
+  applyAndConfirm,
+  settle,
+  SETTLE_ROUNDS,
+} from "../../actions/reconcile.ts";
 import { ItemWarning, UserError } from "../../actions/errors.ts";
 import {
   defineAction,
@@ -242,29 +246,24 @@ export const syncNicknames = defineAction({
       },
       { label: "Plan", result: planResult },
     );
-    if (plan.items.length > 0) {
-      const summary = await ctx.forEachItem(
-        "members",
-        plan.items,
-        async (item) => {
+    await applyAndConfirm(ctx, plan.items, {
+      apply: {
+        name: "members",
+        label: "Nicknames",
+        one: async (item) => {
           if (item.tooLong) throw new NicknameTooLong(item.nickname);
           await writeNickname(ctx, item, { reason: SYNC_REASON, includeStaff });
         },
-        { label: "Nicknames" },
-      );
-      const failed = new Set(summary.problems.map((problem) => problem.key));
-      const written = plan.items.filter((item) => !failed.has(item.key));
-      await ctx.step(
-        "confirm",
-        () =>
+      },
+      confirm: {
+        stored: "step",
+        name: "confirm",
+        label: "Confirm (if not done, run the sync again)",
+        remedy: "Run the sync again; it only changes what is still wrong.",
+        all: (written) =>
           confirmNicknames(ctx, written, { reason: SYNC_REASON, includeStaff }),
-        {
-          label: "Confirm (if not done, run the sync again)",
-          required: false,
-          remedy: "Run the sync again; it only changes what is still wrong.",
-        },
-      );
-    }
+      },
+    });
     return syncFinished(plan.counts);
   },
 });

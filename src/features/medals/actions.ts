@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { settle, SETTLE_ROUNDS } from "../../actions/reconcile.ts";
+import {
+  applyAndConfirm,
+  settle,
+  SETTLE_ROUNDS,
+} from "../../actions/reconcile.ts";
 import { NOTHING_MORE, UserError } from "../../actions/errors.ts";
 import {
   defineAction,
@@ -7,11 +11,9 @@ import {
   type Services,
 } from "../../actions/steps.ts";
 import { DiscordError } from "../../discord/port.ts";
-import { CONFIRM_BATCH, confirmBatches } from "../badges/reconcile.ts";
 import { meritRecipients } from "../review/store.ts";
 import {
   checkSingle,
-  confirmedRecipients,
   eventMedalRefusal,
   MEDAL_REFUSALS,
   medalEventSince,
@@ -188,29 +190,23 @@ export const giveEventMedal = defineAction({
     const { roleName, eventName, members } = plan;
     if (members.length === 0) return nothingToGive(roleName, eventName);
     const reason = medalReason(roleName, eventName);
-    const added = await ctx.forEachItem(
-      "roles",
-      members,
-      (member) => ctx.discord.addRole(member.key, roleId, reason),
-      { label: "Medal roles", remedy: MEDAL_ROLE_REMEDY },
-    );
-    const failed = new Set(added.problems.map((problem) => problem.key));
-    const changed = members.flatMap((member) =>
-      failed.has(member.key) ? [] : [member.key],
-    );
-    if (changed.length === 0) return givenMany(roleName, eventName, 0);
-    const batches = confirmBatches(changed);
-    const confirmed = await ctx.forEachItem(
-      "confirm",
-      batches,
-      (batch) => settleRole(ctx, batch.userIds, roleId, reason),
-      {
-        label: `Confirm (batches of ${CONFIRM_BATCH})`,
-        required: false,
-        remedy: MEDAL_CONFIRM_REMEDY,
+    const { changed, confirmed } = await applyAndConfirm(ctx, members, {
+      apply: {
+        name: "roles",
+        label: "Medal roles",
+        remedy: MEDAL_ROLE_REMEDY,
+        one: (member) => ctx.discord.addRole(member.key, roleId, reason),
       },
-    );
-    const notify = confirmedRecipients(batches, confirmed).map(item);
+      confirm: {
+        stored: "fan-out",
+        name: "confirm",
+        label: "Confirm",
+        remedy: MEDAL_CONFIRM_REMEDY,
+        batch: (userIds) => settleRole(ctx, userIds, roleId, reason),
+      },
+    });
+    if (changed.length === 0) return givenMany(roleName, eventName, 0);
+    const notify = (confirmed ?? []).map(item);
     if (notify.length > 0) {
       await ctx.forEachItem(
         "dms",

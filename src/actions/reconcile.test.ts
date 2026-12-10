@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { DiscordError } from "../discord/port.ts";
-import { settle } from "./reconcile.ts";
+import { confirmedRecipients, settle } from "./reconcile.ts";
 
 test("settling stops once nothing changed, and gives up with the caller's words after the last round", async () => {
   const rounds: (readonly string[])[] = [];
@@ -39,4 +39,19 @@ test("settling stops once nothing changed, and gives up with the caller's words 
     () => "never",
   );
   expect(calls).toBe(0);
+});
+
+test("only members of confirmed batches count as confirmed, and none once confirming stopped early", () => {
+  const batches = [
+    { key: "1", userIds: ["a", "b"] },
+    { key: "2", userIds: ["c"] },
+    { key: "3", userIds: ["d"] },
+  ];
+  const failed = { key: "2" };
+  expect(
+    confirmedRecipients(batches, { skipped: 0, problems: [failed] }),
+  ).toEqual(["a", "b", "d"]);
+  expect(
+    confirmedRecipients(batches, { skipped: 1, problems: [failed] }),
+  ).toEqual([]);
 });
