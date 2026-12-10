@@ -65,7 +65,26 @@ function componentsOf(incident: Incident): Pick<Message, "components"> {
   return id === undefined ? {} : { components: [actionButtons(Number(id))] };
 }
 
-export function renderIncident(incident: Incident): Message {
+export const pingsStaff = (incident: Incident): boolean =>
+  incident.severity !== "info" && incident.repeats === undefined;
+
+function mentions(
+  incident: Incident,
+  pingRoleId: string | undefined,
+): Pick<Message, "content" | "allowed_mentions"> {
+  if (pingRoleId === undefined || !pingsStaff(incident)) {
+    return { allowed_mentions: { parse: [] } };
+  }
+  return {
+    content: `<@&${pingRoleId}>`,
+    allowed_mentions: { parse: [], roles: [pingRoleId] },
+  };
+}
+
+export function renderIncident(
+  incident: Incident,
+  pingRoleId?: string,
+): Message {
   const parts: [string, string | undefined][] = [
     ["Triggered by", incident.triggeredBy],
     [
@@ -97,8 +116,8 @@ export function renderIncident(incident: Incident): Message {
     ...(fields.length === 0 ? {} : { fields }),
   };
   return {
+    ...mentions(incident, pingRoleId),
     embeds: [embed],
-    allowed_mentions: { parse: [] },
     ...componentsOf(incident),
     ...(incident.problems === undefined || incident.problems.length === 0
       ? {}

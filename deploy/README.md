@@ -34,7 +34,7 @@ No production host, user, key or database URL is in this repository or its setti
 | That user's SSH private key (its public key in the user's `authorized_keys`) | `production` environment secret `DEPLOY_SSH_KEY`                           |
 | The host's SSH key line, from `ssh-keyscan <host>` checked against the VPS   | `production` environment secret `DEPLOY_KNOWN_HOSTS`                       |
 | A token that can pull the private image (`read:packages`)                    | `docker login ghcr.io` as the deploy user on the VPS                       |
-| The production `.env` (v3's file without the lines ADR 0009 removes), plus `EVENT_FEEDBACK_FORM_URL` set to v3's link ending `&usp=pp_url&entry.85184095={event}` (D294) | `/opt/arbiter-v4/.env` on the VPS, readable only by the deploy user        |
+| The production `.env` (v3's file without the lines ADR 0009 removes), plus `EVENT_FEEDBACK_FORM_URL` set to v3's link ending `&usp=pp_url&entry.85184095={event}` (D294), and `ERROR_CHANNEL_ID` and `ERROR_PING_ROLE_ID` set to the production staff error channel and tech role (ADR 0018) | `/opt/arbiter-v4/.env` on the VPS, readable only by the deploy user        |
 | `RELEASE_TOKEN`, so the version PR runs CI                                   | repository secret                                                          |
 | `DEPLOY_ENABLED=true`, last                                                  | repository variable                                                        |
 

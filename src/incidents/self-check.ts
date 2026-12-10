@@ -89,6 +89,18 @@ export function setupFindings(
   return findings;
 }
 
+export function pingRoleFindings(
+  roleId: string | undefined,
+  guildRoles: readonly Role[],
+): string[] {
+  if (roleId === undefined || guildRoles.some((role) => role.id === roleId)) {
+    return [];
+  }
+  return [
+    `\`ERROR_PING_ROLE_ID\` (${roleId}) is not a role in this server, so new problems in the error channel ping no one.`,
+  ];
+}
+
 export function emojiFindings(
   emojiIds: ReadonlyMap<number, string>,
   emojis: readonly Emoji[],
@@ -209,8 +221,10 @@ export function createSelfCheck(options: {
         ),
       ];
       const emojiIds = config.badges.emojiIds;
+      const guildRoles = await discord.listRoles();
       const findings = [
-        ...setupFindings(channels, roles, await discord.listRoles()),
+        ...setupFindings(channels, roles, guildRoles),
+        ...pingRoleFindings(config.errorPingRoleId, guildRoles),
         ...(emojiIds.size === 0
           ? []
           : emojiFindings(emojiIds, await discord.listEmojis())),

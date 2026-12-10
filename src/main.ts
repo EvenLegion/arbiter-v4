@@ -91,6 +91,7 @@ const incidents = createIncidents({
   clock: systemClock,
   log,
   channelId: config.channels.error,
+  pingRoleId: config.errorPingRoleId,
 });
 reportIncident = (incident) => {
   incidents.report(incident);

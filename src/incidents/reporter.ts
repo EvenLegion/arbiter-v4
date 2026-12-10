@@ -90,8 +90,9 @@ export function createIncidents(options: {
   readonly clock: Clock;
   readonly log: Log;
   readonly channelId: string | undefined;
+  readonly pingRoleId?: string | undefined;
 }): Incidents {
-  const { discord, clock, log, channelId } = options;
+  const { discord, clock, log, channelId, pingRoleId } = options;
   const now = () => clock.now().getTime();
   const windows = new Map<string, Window>();
   const timers = new Set<NodeJS.Timeout>();
@@ -154,9 +155,13 @@ export function createIncidents(options: {
   };
 
   const send = async ({ incident, nonce }: Queued) => {
-    await discord.sendMessage(channelId ?? "", renderIncident(incident), {
-      nonce,
-    });
+    await discord.sendMessage(
+      channelId ?? "",
+      renderIncident(incident, pingRoleId),
+      {
+        nonce,
+      },
+    );
   };
 
   const logRefusal = (error: unknown) => {

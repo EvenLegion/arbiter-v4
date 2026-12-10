@@ -96,6 +96,7 @@ export async function createApp(
       clock: parts.clock,
       log: parts.log,
       channelId: parts.config.channels.error,
+      pingRoleId: parts.config.errorPingRoleId,
     });
   const services = { ...parts, discord, divisions, incidents };
   const tracker = createTracker(services);
