@@ -63,6 +63,18 @@ const SHIPPED = [
   ["rank:browse:2", rebuilds(RANK_CONTROLS.browse)],
 ] as const;
 
+test("a merits page button without a member or a whole page is stale; a missing page is page 0, as it always was", () => {
+  for (const args of [[], ["someone", "2"], ["123456789012345678", "two"]]) {
+    expect(() => MERIT_CONTROLS.page.read(args)).toThrow(
+      expect.objectContaining({ name: "UserError" }),
+    );
+  }
+  expect(MERIT_CONTROLS.page.read(["123456789012345678"])).toEqual([
+    "123456789012345678",
+    0,
+  ]);
+});
+
 test("a ladder page button that cannot be read opens page 1, as it always has", () => {
   expect(RANK_CONTROLS.browse.read(["x"])).toEqual([1]);
   expect(DIVISION_CONTROLS.breakdown.read([])).toEqual([1]);
