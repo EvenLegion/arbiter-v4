@@ -5,7 +5,6 @@ import {
   historyPage,
   mayReadHistory,
   pageCount,
-  pageRequest,
 } from "./policy.ts";
 
 const MEMBER = "100000000000000001";
@@ -24,23 +23,6 @@ describe("who may read whose history", () => {
     ["staff anyone", { userId: MEMBER, staff: true }, OTHER, true],
   ] as const)("%s", (_name, reader, target, allowed) => {
     expect(mayReadHistory(reader, target)).toBe(allowed);
-  });
-
-  test("the same rule on paging", () => {
-    const request = pageRequest([OTHER, "2"]);
-    expect(request).toEqual({ targetUserId: OTHER, page: 2 });
-    const target = request?.targetUserId ?? "";
-    expect(mayReadHistory({ userId: MEMBER, staff: false }, target)).toBe(
-      false,
-    );
-    expect(mayReadHistory({ userId: MEMBER, staff: true }, target)).toBe(true);
-    expect(mayReadHistory({ userId: OTHER, staff: false }, target)).toBe(true);
-  });
-
-  test("a page button without a member or page is not a request", () => {
-    expect(pageRequest([])).toBeNull();
-    expect(pageRequest(["someone", "2"])).toBeNull();
-    expect(pageRequest([MEMBER, "two"])).toBeNull();
   });
 });
 

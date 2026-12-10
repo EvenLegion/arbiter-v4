@@ -7,6 +7,7 @@ import {
 } from "../../actions/steps.ts";
 import { DiscordError, type Member } from "../../discord/port.ts";
 import { nicknameStep } from "../members/actions.ts";
+import { NAME_CONTROLS } from "./controls.ts";
 import {
   divisionPrefixes,
   normalizeRequestedName,
@@ -43,8 +44,6 @@ const nameRequest = z.object({
   reviewThreadId: z.string().nullable(),
   reviewerDiscordUserId: z.string().nullable(),
 });
-
-const requestId = z.coerce.number().int().positive();
 
 function pingRoleIds(ctx: ActionContext): string[] {
   const ids = ctx.divisions
@@ -224,7 +223,7 @@ export const requestName = defineAction({
 export const reviewName = defineAction({
   kind: "name.review",
   input: z.object({
-    args: z.tuple([requestId, z.enum(["approve", "deny"])]),
+    args: NAME_CONTROLS.review.args,
     messageId: z.string(),
   }),
   async run(ctx, { args: [id, decision], messageId }) {
@@ -293,7 +292,7 @@ export const reviewName = defineAction({
 export const editName = defineAction({
   kind: "name.edit",
   input: z.object({
-    args: z.tuple([requestId, z.string()]),
+    args: NAME_CONTROLS.rename.args,
     fields: z.object({ [REQUESTED_NAME_FIELD]: z.string() }),
   }),
   async run(ctx, { args: [id, messageId], fields }) {

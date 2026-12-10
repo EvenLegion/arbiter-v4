@@ -4,7 +4,6 @@ import type { App } from "../../app.ts";
 import type { Actor } from "../../discord/interactions.ts";
 import { choiceName } from "../../discord/message-parts.ts";
 import type { Message } from "../../discord/port.ts";
-import { STALE_CONTROL } from "../../discord/replies.ts";
 import {
   autocomplete,
   button,
@@ -22,7 +21,6 @@ import {
   historyPage,
   mayReadHistory,
   pageCount,
-  pageRequest,
   signed,
 } from "./policy.ts";
 import {
@@ -31,6 +29,7 @@ import {
   meritSummary,
   recentEvents,
 } from "./store.ts";
+import { MERIT_CONTROLS } from "./controls.ts";
 import { historyView } from "./view.ts";
 
 const NOT_FOUND: Refusal = [
@@ -110,16 +109,15 @@ const merits = command({
 });
 
 const page = button({
-  id: "merits:page",
+  id: MERIT_CONTROLS.page.route,
   requires: "member",
   kind: "read",
   run: async (ix, app) => {
-    const request = pageRequest(ix.args);
-    if (request === null) throw new UserError(...STALE_CONTROL);
+    const [targetUserId, requested] = MERIT_CONTROLS.page.read(ix.args);
     await ix.deferUpdate();
     await app.discord.editReply(
       ix.token,
-      await history(app, ix.actor, request.targetUserId, request.page),
+      await history(app, ix.actor, targetUserId, requested),
     );
   },
 });

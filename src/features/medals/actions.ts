@@ -20,6 +20,7 @@ import {
   medalRecipients,
   medalRole,
 } from "./policy.ts";
+import { MEDAL_CONTROLS } from "./controls.ts";
 import { medalEvent, singleEligibility } from "./store.ts";
 import {
   alreadyHas,
@@ -169,7 +170,7 @@ const planned = z.object({
 export const giveEventMedal = defineAction({
   kind: "medal.give-event",
   input: z.object({
-    args: z.tuple([snowflake, z.string().regex(/^\d+$/)]),
+    args: MEDAL_CONTROLS.confirm.args,
     messageId: z.string(),
   }),
   bulk: true,

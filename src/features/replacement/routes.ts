@@ -3,6 +3,7 @@ import { UserError } from "../../actions/errors.ts";
 import type { App } from "../../app.ts";
 import { button, command, type Route } from "../../discord/routes.ts";
 import { meritTotals } from "../merits/store.ts";
+import { REPLACEMENT_CONTROLS } from "./controls.ts";
 import { parseUserId, previewBlockers, rolesToCopy } from "./policy.ts";
 import { membershipRoleIds, previewReplacement } from "./store.ts";
 import { capabilityRoleIds } from "../divisions/policy.ts";
@@ -83,7 +84,7 @@ export const replacementRoutes: readonly Route[] = [
     },
   }),
   button({
-    id: "replacement:confirm",
+    id: REPLACEMENT_CONTROLS.confirm.route,
     requires: "staff",
     kind: "action",
     action: { kind: "member.replace" },

@@ -20,7 +20,7 @@ import {
 import { projectMembers } from "../dev/policy.ts";
 import { syncUsers } from "../nicknames/store.ts";
 import { divisionChoices, grantsCapability } from "./policy.ts";
-import { ladderPage } from "../rank/policy.ts";
+import { DIVISION_CONTROLS } from "./controls.ts";
 import { breakdownByDivision } from "./store.ts";
 import { breakdownView, divisionSyncPreview } from "./view.ts";
 
@@ -83,7 +83,7 @@ const sync = command({
 });
 
 const page = button({
-  id: "divisions:breakdown",
+  id: DIVISION_CONTROLS.breakdown.route,
   requires: "staff",
   kind: "read",
   run: async (ix, app) => {
@@ -91,7 +91,7 @@ const page = button({
     await app.discord.editReply(
       ix.token,
       breakdownView({
-        page: ladderPage(Number(ix.args[0] ?? 1)),
+        page: DIVISION_CONTROLS.breakdown.read(ix.args)[0],
         breakdown: await breakdownByDivision(app.db),
       }),
     );
@@ -117,7 +117,7 @@ const postSelectorCommand = command({
 });
 
 const select = button({
-  id: "divisions:select",
+  id: DIVISION_CONTROLS.select.route,
   requires: "legionnaire",
   kind: "action",
   action: selectDivision,

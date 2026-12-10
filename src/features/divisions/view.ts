@@ -4,7 +4,7 @@ import {
   type APIButtonComponent,
 } from "discord-api-types/v10";
 import { QUIET } from "../../actions/report.ts";
-import { customId } from "../../discord/custom-id.ts";
+import { DIVISION_CONTROLS } from "./controls.ts";
 import {
   COLOR,
   field,
@@ -52,7 +52,7 @@ function table(
 const pageTo = (label: string, target: number) =>
   pageButton(
     label,
-    customId("divisions:breakdown", target),
+    DIVISION_CONTROLS.breakdown.id(target),
     target,
     LADDER_PAGES,
   );
@@ -105,7 +105,7 @@ export function breakdownView(options: {
           type: ComponentType.Button,
           style: ButtonStyle.Secondary,
           label: `Page ${page}/${LADDER_PAGES}`,
-          custom_id: customId("divisions:position", page),
+          custom_id: DIVISION_CONTROLS.position.id(page),
           disabled: true,
         },
         pageTo("Next", page + 1),
@@ -161,7 +161,7 @@ export function selectorView(options: {
       type: ComponentType.Button,
       style: ButtonStyle.Primary,
       label: d.name,
-      custom_id: customId("divisions:select", d.code),
+      custom_id: DIVISION_CONTROLS.select.id(d.code),
       ...(emoji === undefined ? {} : { emoji }),
     };
   });
@@ -207,7 +207,7 @@ export function selectorView(options: {
         type: ComponentType.Button,
         style: ButtonStyle.Danger,
         label: "Leave Division",
-        custom_id: customId("divisions:select", LEAVE),
+        custom_id: DIVISION_CONTROLS.select.id(LEAVE),
       }),
     ],
   };

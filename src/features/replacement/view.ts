@@ -1,6 +1,6 @@
 import { NOTHING_MORE, type Refusal } from "../../actions/errors.ts";
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
-import { customId } from "../../discord/custom-id.ts";
+import { REPLACEMENT_CONTROLS } from "./controls.ts";
 import {
   clip as clipTo,
   MESSAGE_LIMIT,
@@ -184,7 +184,7 @@ export function previewView(options: {
         type: ComponentType.Button,
         style: ButtonStyle.Danger,
         label: "Confirm",
-        custom_id: customId("replacement:confirm", old, next),
+        custom_id: REPLACEMENT_CONTROLS.confirm.id(old, next),
       }),
     ],
   };

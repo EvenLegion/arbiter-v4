@@ -10,6 +10,7 @@ import { isMergedAccount } from "../members/store.ts";
 import { meritTotals } from "../merits/store.ts";
 import { NicknameTooLong } from "../nicknames/policy.ts";
 import { settleNickname } from "../nicknames/reconcile.ts";
+import { REPLACEMENT_CONTROLS } from "./controls.ts";
 import { rolesToCopy } from "./policy.ts";
 import {
   membershipRoleIds,
@@ -18,8 +19,6 @@ import {
 } from "./store.ts";
 import { capabilityRoleIds } from "../divisions/policy.ts";
 import { newReplacedSince, replacedText } from "./view.ts";
-
-const snowflake = z.string().regex(/^\d{17,20}$/);
 
 const ROLE_COPY_REMEDY =
   "Give that role to the new account by hand. While the old account is still in the server, running `/staff member migrate` again with the same accounts also copies it.";
@@ -128,7 +127,7 @@ export const replaceMember = defineAction({
   kind: "member.replace",
   priority: "interactive",
   input: z.object({
-    args: z.tuple([snowflake, snowflake]),
+    args: REPLACEMENT_CONTROLS.confirm.args,
     messageId: z.string(),
   }),
   async run(ctx, { args: [oldId, newId] }) {
