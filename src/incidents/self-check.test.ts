@@ -8,6 +8,7 @@ import { createLog } from "../log.ts";
 import type { Incident } from "./render.ts";
 import {
   createSelfCheck,
+  emojiFindings,
   selfCheckIncident,
   setupFindings,
 } from "./self-check.ts";
@@ -98,6 +99,21 @@ test("each channel is checked for what it is used for", () => {
     "I cannot see <#1> (`X_ID`).",
   ]);
   expect(finding("send", null)[0]).toContain("is not a channel I can find");
+});
+
+test("a badge emoji I cannot find or that is animated is a finding", () => {
+  const ids = new Map([
+    [1, "1"],
+    [2, "2"],
+    [3, "3"],
+  ]);
+  const findings = emojiFindings(ids, [
+    { id: "2", animated: true },
+    { id: "3", animated: false },
+  ]);
+  expect(findings).toHaveLength(2);
+  expect(findings[0]).toContain("is not one I can use");
+  expect(findings[1]).toContain("is animated");
 });
 
 test("a long list of findings is cut to fit and says how many more are in the log", () => {

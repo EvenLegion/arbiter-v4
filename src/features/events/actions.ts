@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { GaveUp, UserError } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
+import { endedBy } from "../../actions/outcome.ts";
 import {
   defineAction,
   enteredFirstTime,
@@ -37,6 +38,7 @@ import {
   setupLine,
   startLine,
   setupFailedKept,
+  setupFailedNote,
   STILL_SETTING_UP,
   threadFailed,
   threadStarter,
@@ -116,9 +118,40 @@ const cancelOutcome = z.union([
   z.undefined(),
 ]);
 
+async function closeLeftoverThread(
+  ctx: ActionContext,
+  threadId: string,
+  failed: StepFailed,
+): Promise<void> {
+  const reason = endedBy(failed.reason).replace(/\.$/, "");
+  await ctx.step(
+    "cancel-note",
+    () =>
+      ctx.discord.sendMessage(
+        threadId,
+        { content: setupFailedNote(reason, ctx.action.ref) },
+        { nonce: `${ctx.action.id}:cancel-note` },
+      ),
+    {
+      label: "Setup failure noted in the thread",
+      mode: "once",
+      required: false,
+    },
+  );
+  await ctx.step("cancel-archive", () => ctx.discord.archiveThread(threadId), {
+    label: "Event thread archived",
+    required: false,
+    remedy: `Archive <#${threadId}> by hand.`,
+  });
+}
+
 async function orCancel<T>(
   ctx: ActionContext,
-  draft: { readonly eventId: number; readonly channelId: string },
+  draft: {
+    readonly eventId: number;
+    readonly channelId: string;
+    readonly threadId?: string;
+  },
   run: () => Promise<T>,
 ): Promise<T> {
   try {
@@ -145,6 +178,9 @@ async function orCancel<T>(
           ? saved
           : null;
     if (kept !== null) throw new GaveUp(...setupFailedKept(kept));
+    if (draft.threadId !== undefined) {
+      await closeLeftoverThread(ctx, draft.threadId, error);
+    }
     throw new GaveUp(...threadFailed(draft.channelId));
   }
 }
@@ -225,7 +261,9 @@ export const eventSetup = defineAction({
       { label: "Event thread saved" },
     );
     const thread = trackingThread(ctx, eventId, { threadId });
-    await orCancel(ctx, reserved, () => thread.summary("thread"));
+    await orCancel(ctx, { ...reserved, threadId }, () =>
+      thread.summary("thread"),
+    );
     await thread.summary("voice");
     await thread.post("opened", setupLine(name, actorId));
     await ctx.step(

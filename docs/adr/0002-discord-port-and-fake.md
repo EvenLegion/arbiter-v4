@@ -23,6 +23,7 @@ export interface Discord {
   fetchMember(userId: string): Promise<Member | null>; // REST, not the cache
   listMembers(): Promise<Member[]>;
   listRoles(): Promise<Role[]>;
+  listEmojis(): Promise<Emoji[]>; // server emojis it can see and its own application emojis
   addRole(userId: string, roleId: string, reason: string): Promise<void>;
   removeRole(userId: string, roleId: string, reason: string): Promise<void>;
   setNickname(userId: string, nickname: string | null, reason: string): Promise<void>;

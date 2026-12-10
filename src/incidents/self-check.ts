@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import type { Clock } from "../clock.ts";
-import type { Config } from "../config.ts";
+import { badgeEmojiEnvName, type Config } from "../config.ts";
 import { plural } from "../discord/message-parts.ts";
-import type { ChannelAccess, Discord, Role } from "../discord/port.ts";
+import type { ChannelAccess, Discord, Emoji, Role } from "../discord/port.ts";
 import { configuredBadgeRoles } from "../features/badges/policy.ts";
+import { TIERS } from "../features/rank/policy.ts";
 import type { Log } from "../log.ts";
 import type { Incident } from "./render.ts";
 import { slotNonce } from "./reporter.ts";
@@ -86,6 +87,30 @@ export function setupFindings(
     }
   }
   return findings;
+}
+
+export function emojiFindings(
+  emojiIds: ReadonlyMap<number, string>,
+  emojis: readonly Emoji[],
+): string[] {
+  const byId = new Map(emojis.map((emoji) => [emoji.id, emoji]));
+  return TIERS.flatMap((tier) => {
+    const id = emojiIds.get(tier.tier);
+    if (id === undefined) return [];
+    const setting = `\`${badgeEmojiEnvName(tier)}\` (${id})`;
+    const emoji = byId.get(id);
+    if (emoji === undefined) {
+      return [
+        `The ${tier.label} badge emoji ${setting} is not one I can use, so it shows as text.`,
+      ];
+    }
+    if (emoji.animated) {
+      return [
+        `The ${tier.label} badge emoji ${setting} is animated, so it shows broken.`,
+      ];
+    }
+    return [];
+  });
 }
 
 function fitted(findings: readonly string[]): string {
@@ -183,11 +208,13 @@ export function createSelfCheck(options: {
               ],
         ),
       ];
-      const findings = setupFindings(
-        channels,
-        roles,
-        await discord.listRoles(),
-      );
+      const emojiIds = config.badges.emojiIds;
+      const findings = [
+        ...setupFindings(channels, roles, await discord.listRoles()),
+        ...(emojiIds.size === 0
+          ? []
+          : emojiFindings(emojiIds, await discord.listEmojis())),
+      ];
       last = findings;
       for (const finding of findings) log.warn({ finding }, "Setup check");
       if (findings.length > 0) {

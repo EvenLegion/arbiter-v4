@@ -214,6 +214,7 @@ export function queuedDiscord(
     fetchMember: (userId) => at(() => inner.fetchMember(userId)),
     listMembers: () => inner.listMembers(),
     listRoles: () => inner.listRoles(),
+    listEmojis: () => at(() => inner.listEmojis()),
     channelAccess: (channelId) => inner.channelAccess(channelId),
     listVoiceChannels: () => inner.listVoiceChannels(),
     gatewayReady: () => inner.gatewayReady(),

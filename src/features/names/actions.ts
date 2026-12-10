@@ -7,7 +7,11 @@ import {
 } from "../../actions/steps.ts";
 import { DiscordError, type Member } from "../../discord/port.ts";
 import { nicknameStep } from "../members/actions.ts";
-import { divisionPrefixes, normalizeRequestedName } from "./policy.ts";
+import {
+  divisionPrefixes,
+  normalizeRequestedName,
+  requestRefusal,
+} from "./policy.ts";
 import {
   createNameRequest,
   editNameRequest,
@@ -166,6 +170,8 @@ export const requestName = defineAction({
   kind: "name.request",
   input: z.object({ requested_name: z.string(), reason: z.string() }),
   async run(ctx, input) {
+    const refusal = requestRefusal(await actingMember(ctx));
+    if (refusal !== undefined) throw new UserError(...refusal);
     const { name, strippedPrefix } = normalized(ctx, input.requested_name);
     const reason = input.reason.trim();
     if (reason === "")

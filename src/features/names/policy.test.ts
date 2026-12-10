@@ -8,7 +8,9 @@ import {
   HAS_SPACE,
   NAME_REQUIRED,
   normalizeRequestedName,
+  OWNER_NAME,
   PREFIX_INCLUDED,
+  requestRefusal,
 } from "./policy.ts";
 
 const prefixes = divisionPrefixes([
@@ -66,3 +68,8 @@ test.each([
     expect(fitsNickname(name, divisions)).toBe(fits);
   },
 );
+
+test("the server owner cannot request a name change; anyone else may", () => {
+  expect(requestRefusal({ isOwner: true })).toBe(OWNER_NAME);
+  expect(requestRefusal({ isOwner: false })).toBeUndefined();
+});
