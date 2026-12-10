@@ -7,6 +7,7 @@ import {
   gte,
   ilike,
   inArray,
+  or,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -249,7 +250,11 @@ export function manualTypes(db: Db, text: string) {
     .where(
       and(
         eq(meritType.isManualAwardable, true),
-        ilike(meritType.name, containing(text)),
+        or(
+          ilike(sql`${meritType.code}::text`, containing(text)),
+          ilike(meritType.name, containing(text)),
+          ilike(meritType.description, containing(text)),
+        ),
       ),
     )
     .orderBy(desc(meritType.meritAmount), asc(meritType.name))
@@ -267,7 +272,13 @@ export function recentEvents(db: Db, since: Date, text: string) {
     .from(event)
     .innerJoin(eventTier, eq(eventTier.id, event.eventTierId))
     .where(
-      and(gte(event.createdAt, since), ilike(event.name, containing(text))),
+      and(
+        gte(event.createdAt, since),
+        or(
+          ilike(event.name, containing(text)),
+          ilike(eventTier.name, containing(text)),
+        ),
+      ),
     )
     .orderBy(desc(event.createdAt), desc(event.id))
     .limit(CHOICES);

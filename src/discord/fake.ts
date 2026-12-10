@@ -2,6 +2,7 @@ import type {
   ChannelAccess,
   Discord,
   DiscordError,
+  Emoji,
   Member,
   Message,
   NewThread,
@@ -33,6 +34,7 @@ export interface FakeMessage {
 export interface FakeData {
   members: Member[];
   roles: Role[];
+  emojis: Emoji[];
   channels: Record<string, ChannelAccess>;
   voiceChannels: VoiceChannel[];
   voice: Record<string, Member[]>;
@@ -53,6 +55,7 @@ export class FakeDiscord implements Discord {
     this.data = {
       members: [],
       roles: [],
+      emojis: [],
       channels: {},
       voiceChannels: [],
       voice: {},
@@ -102,6 +105,10 @@ export class FakeDiscord implements Discord {
 
   listRoles() {
     return this.read("listRoles", [...this.data.roles]);
+  }
+
+  listEmojis() {
+    return this.read("listEmojis", [...this.data.emojis]);
   }
 
   async addRole(userId: string, roleId: string, reason: string) {

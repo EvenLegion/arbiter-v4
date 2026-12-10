@@ -64,6 +64,11 @@ export const requestNotFound = (requestId: number): UserError =>
     "Nothing was changed. Nothing more to do.",
   );
 
+export const OWNER_NAME: Refusal = [
+  "Discord does not let me change the server owner's nickname, so I cannot take a name change request from you. Nothing was sent.",
+  "Change your nickname yourself in Discord with Edit Server Profile.",
+];
+
 export const TOO_LONG_TO_REQUEST: Refusal = [
   "Requested name is too long once any division prefix is added.",
   "Please submit a shorter name that fits Discord nickname limits.",

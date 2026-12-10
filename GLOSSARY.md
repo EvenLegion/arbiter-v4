@@ -216,7 +216,7 @@ What an ended action means, decided from its status, its cause and its steps: wh
 The way to repair one "not done" line of a report, given by the step: what to fix and what to run after. Stored with a failed or unknown step and printed after its reason; a step that gives none gets a default by the Discord error, such as "Nothing more to do." for closed DMs (ADR 0018).
 
 **Setup check**:
-The check the bot runs once after it starts: each channel setting points at a channel it can use for its purpose, and it can assign every badge and division role. Its findings are logged and posted as one error-channel incident; it never stops startup (D470).
+The check the bot runs once after it starts: each channel setting points at a channel it can use for its purpose, it can assign every badge and division role, and every configured badge emoji is one it can use and is not animated. Its findings are logged and posted as one error-channel incident; it never stops startup (D470).
 
 **Retry (of an action)**:
 Starting a `FAILED` action again with `/staff actions retry`: it keeps every finished step and continues where it stopped. Not the same as a step's automatic retries inside one run (ADR 0018, proposed).

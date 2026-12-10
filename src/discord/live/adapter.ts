@@ -227,6 +227,12 @@ export function liveDiscord(
           manageable: editable,
           managed,
         })),
+    listEmojis: async () => {
+      const own = await mapped(() => guild.client.application.emojis.fetch());
+      return [...guild.client.emojis.cache.values(), ...own.values()].map(
+        ({ id, animated }) => ({ id, animated }),
+      );
+    },
     listVoiceChannels: async () =>
       guild.channels.cache
         .filter((channel) => channel.isVoiceBased())

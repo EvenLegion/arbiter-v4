@@ -207,6 +207,24 @@ test("a draft whose setup ran out of retries before posting its summary stops ho
   ]);
 });
 
+test("a setup whose thread summary is refused cancels the draft, notes why in the thread and archives it", async () => {
+  const voice = channel(5);
+  inVoice(voice, host.userId);
+  discord.failNext("sendMessage", new DiscordError("permission"));
+  const row = await setup(host.userId, "Refused Op");
+  await bot.app.actions.drain();
+  expect(await load(row.id)).toMatchObject({ status: "FAILED" });
+  expect((await eventsOn(voice)).map((e) => e.state)).toEqual(["CANCELLED"]);
+  const notes = writes("sendMessage")
+    .map((call) => JSON.stringify(call.args))
+    .filter((args) => args.includes("Setup failed:"));
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toContain(
+    `Setup failed: I was missing a Discord permission. The draft was cancelled. Details: A-${row.id}`,
+  );
+  expect(writes("archiveThread")).toHaveLength(1);
+});
+
 test("Start is refused while setup is still creating the thread, and setup that then gives up does not claim it cancelled an event cancelled meanwhile", async () => {
   const voice = channel(40);
   inVoice(voice, host.userId);

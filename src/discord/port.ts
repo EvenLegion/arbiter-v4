@@ -23,6 +23,11 @@ export interface Member {
   readonly isOwner: boolean;
 }
 
+export interface Emoji {
+  readonly id: string;
+  readonly animated: boolean;
+}
+
 export interface Role {
   readonly id: string;
   readonly name: string;
@@ -58,6 +63,7 @@ export interface Discord {
   fetchMember(userId: string): Promise<Member | null>;
   listMembers(): Promise<Member[]>;
   listRoles(): Promise<Role[]>;
+  listEmojis(): Promise<Emoji[]>;
   addRole(userId: string, roleId: string, reason: string): Promise<void>;
   removeRole(userId: string, roleId: string, reason: string): Promise<void>;
   setNickname(

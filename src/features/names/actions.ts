@@ -13,6 +13,7 @@ import {
   editNameRequest,
   findNameRequest,
   linkReviewThread,
+  OWNER_NAME,
   pendingReviewThread,
   unlinkReviewThread,
   reviewNameRequest,
@@ -166,6 +167,7 @@ export const requestName = defineAction({
   kind: "name.request",
   input: z.object({ requested_name: z.string(), reason: z.string() }),
   async run(ctx, input) {
+    if ((await actingMember(ctx)).isOwner) throw new UserError(...OWNER_NAME);
     const { name, strippedPrefix } = normalized(ctx, input.requested_name);
     const reason = input.reason.trim();
     if (reason === "")

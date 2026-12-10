@@ -211,6 +211,9 @@ export const threadFailed = (channelId: string): Refusal => [
   "Run `/event setup` again; if it fails the same way, ask staff to check my permissions in the tracking channel.",
 ];
 
+export const setupFailedNote = (reason: string, ref: string): string =>
+  `Setup failed: ${reason}. The draft was cancelled. Details: ${ref}`;
+
 export const setupFailedKept = (state: EventState): Refusal => [
   `I could not set up the event thread. The event is now ${stateLabel(state)}, so I left it as it is.`,
   nextFor(state),

@@ -49,6 +49,7 @@ export function createEchoFilter(clock: Clock): EchoFilter {
       fetchMember: (userId) => discord.fetchMember(userId),
       listMembers: () => discord.listMembers(),
       listRoles: () => discord.listRoles(),
+      listEmojis: () => discord.listEmojis(),
       setNickname: (userId, nickname, reason) =>
         discord.setNickname(userId, nickname, reason),
       listVoiceChannels: () => discord.listVoiceChannels(),
