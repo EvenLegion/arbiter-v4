@@ -192,10 +192,12 @@ stateDiagram-v2
     Claimed --> Unsent: Discord refused it for certain (claim released)
     Claimed --> Unconfirmed: unclear answer or crash
     Sent --> [*]
-    Unconfirmed --> [*]: button stays disabled
+    Unconfirmed --> Sent: the ping is in the ping channel
+    Unconfirmed --> Unsent: the ping is not there (claim released)
+    Unconfirmed --> [*]: the check could not run; button stays disabled
 ```
 
-The presser sees "Event Ping sent successfully.", or "Event Ping failed before Discord accepted it: reason Nothing was sent; please try again.", or "I could not confirm that the Event Ping was sent. Check #channel…". Unconfirmed has no way back; STE-2084 covers it.
+The presser sees "Event Ping sent successfully.", or "Event Ping failed before Discord accepted it: reason Nothing was sent; please try again.", or "Event Ping was not sent: Discord did not confirm it, and it is not in #channel. Event Ping works again…", or, when the ping channel could not be read, "Ping not confirmed… Check #channel…" with the button left disabled (STE-2084, D302).
 
 ### Review decision
 

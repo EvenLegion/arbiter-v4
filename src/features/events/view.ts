@@ -345,9 +345,17 @@ export function pingNotSent(
   );
 }
 
+export const PING_MISSING =
+  "was not confirmed by Discord and is not in the ping channel; retry is allowed";
+
+export const pingMissing = (channelId: string): Refusal => [
+  `Event Ping was not sent: Discord did not confirm it, and it is not in <#${channelId}>.`,
+  "Event Ping works again. Press it to try again.",
+];
+
 export const pingUnconfirmed = (channelId: string): Refusal => [
   "Ping not confirmed: Discord did not confirm that the Event Ping was sent.",
-  `Check <#${channelId}>. The button stays disabled so the role is not pinged twice; if the ping is missing, ping the role there by hand.`,
+  `Check <#${channelId}>. I could not check it there, so the button stays disabled to avoid a second ping; if the ping is missing, ping the role there by hand.`,
 ];
 
 export const summaryRemedy = (eventId: number) =>

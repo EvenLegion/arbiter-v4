@@ -7,6 +7,7 @@ import {
 } from "../../actions/errors.ts";
 import { StepFailed } from "../../actions/interrupts.ts";
 import { defineAction, type ActionContext } from "../../actions/steps.ts";
+import { DiscordError } from "../../discord/port.ts";
 import { discordKindOf, discordReason } from "../../discord/replies.ts";
 import { actorOf, button } from "./actions.ts";
 import { EVENT_CONTROLS } from "./controls.ts";
@@ -14,10 +15,12 @@ import { definiteRefusal } from "./policy.ts";
 import { claimPing, pingState, releasePing, type PingClaim } from "./store.ts";
 import { trackingThread } from "./thread.ts";
 import {
+  PING_MISSING,
   PING_REFUSED,
   PING_SENT,
   pingAudit,
   pingMessage,
+  pingMissing,
   pingNotSent,
   pingRefusal,
   pingUnconfirmed,
@@ -45,6 +48,39 @@ const answer = z.discriminatedUnion("kind", [
 ]);
 
 type Answer = z.output<typeof answer>;
+
+type Missing = { readonly kind: "missing" };
+
+const CLOCK_SKEW_MS = 10_000;
+
+async function checkPing(
+  ctx: ActionContext,
+  claim: PingClaim & { readonly at: string },
+): Promise<Answer | Missing> {
+  const channelId = ctx.config.channels.eventPing;
+  const { content } = pingMessage(
+    ctx.config.events.pingRoleId,
+    claim.name,
+    claim.parentChannelId,
+  );
+  const posted = await ctx.step(
+    "ping-check",
+    async () => {
+      const access = await ctx.discord.channelAccess(channelId);
+      if (access?.view !== true || !access.readHistory) {
+        throw new DiscordError("permission", "cannot read the ping channel");
+      }
+      return (
+        (await ctx.discord.findOwnMessage(channelId, {
+          after: new Date(Date.parse(claim.at) - CLOCK_SKEW_MS),
+          content: content ?? "",
+        })) !== null
+      );
+    },
+    { label: "Event Ping check in the ping channel", result: z.boolean() },
+  );
+  return posted ? { kind: "sent" } : { kind: "missing" };
+}
 
 function firstSentence(message: string): Refusal {
   const end = message.indexOf(". ");
@@ -115,26 +151,35 @@ export const eventPing = defineAction({
         mode: "once",
         result: answer,
       })
-      .catch(async (error: unknown) => {
+      .catch(async (error: unknown): Promise<Answer | Missing> => {
         if (!(error instanceof StepFailed)) throw error;
-        await thread.summary();
-        throw new GaveUp(...pingUnconfirmed(ctx.config.channels.eventPing));
+        return checkPing(ctx, claim).catch(async (failed: unknown) => {
+          if (!(failed instanceof StepFailed)) throw failed;
+          await thread.summary();
+          throw new GaveUp(...pingUnconfirmed(ctx.config.channels.eventPing));
+        });
       });
-    if (sent.kind === "sent") {
-      await thread.summary();
-    } else {
+    if (sent.kind !== "sent") {
       await ctx.commit(
         "release",
         (tx) => releasePing(tx, eventId, new Date(claim.at)),
         { label: "Event Ping claim released" },
       );
-      await thread.summary();
     }
+    await thread.summary();
     if (sent.kind === "ended") {
       throw new UserError(...(sent.refusal ?? firstSentence(sent.reason)));
     }
-    const outcome = sent.kind === "sent" ? PING_SENT : PING_REFUSED;
+    const outcome =
+      sent.kind === "sent"
+        ? PING_SENT
+        : sent.kind === "missing"
+          ? PING_MISSING
+          : PING_REFUSED;
     await thread.post("audit", pingAudit(claim.name, actorId, outcome));
+    if (sent.kind === "missing") {
+      throw new GaveUp(...pingMissing(ctx.config.channels.eventPing));
+    }
     if (sent.kind === "refused") {
       throw pingNotSent(
         sent.discord ?? discordKindOf(sent.reason),
