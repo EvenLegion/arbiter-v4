@@ -9,6 +9,7 @@ import type { Incident } from "./render.ts";
 import {
   createSelfCheck,
   emojiFindings,
+  pingRoleFindings,
   selfCheckIncident,
   setupFindings,
 } from "./self-check.ts";
@@ -130,4 +131,15 @@ test("a first finding too long to fit is clipped, not dropped", () => {
   const body = selfCheckIncident(["y".repeat(3_000), "z"], 0).body ?? "";
   expect(body.split("\n")[0]).toMatch(/^- y+…$/);
   expect(body).toMatch(/…and 1 more in the log\.$/);
+});
+
+test("the error ping role is reported only when it names no role in the server", () => {
+  const roles = [
+    { id: "7", name: "Tech", position: 1, manageable: false, managed: false },
+  ];
+  expect(pingRoleFindings(undefined, roles)).toEqual([]);
+  expect(pingRoleFindings("7", roles)).toEqual([]);
+  expect(pingRoleFindings("8", roles)).toEqual([
+    "`ERROR_PING_ROLE_ID` (8) is not a role in this server, so new problems in the error channel ping no one.",
+  ]);
 });
